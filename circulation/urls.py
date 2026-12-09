@@ -1,0 +1,40 @@
+from django.urls import path
+
+from . import views
+
+app_name = 'circulation'
+
+urlpatterns = [
+    path('issue/', views.issue_book_view, name='issue_book'),
+    path('return/', views.return_book_view, name='return_book'),
+    path('active/', views.active_issues_view, name='active_issues'),
+    path('overdue/', views.overdue_issues_view, name='overdue_issues'),
+    path('history/', views.issue_history_view, name='issue_history'),
+    path('issues/<int:pk>/renew/', views.renew_issue_view, name='renew_issue'),
+    path('issues/<int:pk>/pay-fine/', views.mark_fine_paid_view, name='mark_fine_paid'),
+    path('issues/<int:pk>/waive-fine/', views.waive_fine_view, name='waive_fine'),
+    # Reservations, Wishlist & Notifications
+    path('reserve/<int:book_id>/', views.reserve_book_view, name='reserve_book'),
+    path(
+        'reservations/<int:pk>/cancel/',
+        views.cancel_reservation_view,
+        name='cancel_reservation',
+    ),
+    path('my-reservations/', views.my_reservations_view, name='my_reservations'),
+    path('wishlist/', views.wishlist_view, name='wishlist'),
+    path(
+        'wishlist/toggle/<int:book_id>/',
+        views.toggle_wishlist_view,
+        name='toggle_wishlist',
+    ),
+    path(
+        'notifications/<int:pk>/read/',
+        views.mark_notification_read_view,
+        name='notification_read',
+    ),
+    path(
+        'notifications/mark-all-read/',
+        views.mark_all_notifications_read_view,
+        name='notifications_mark_all_read',
+    ),
+]

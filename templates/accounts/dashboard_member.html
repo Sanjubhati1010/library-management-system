@@ -1,0 +1,283 @@
+{% extends 'base.html' %}
+
+{% block title %}Member Home - LibraryHub{% endblock %}
+
+{% block content %}
+<section class="lms-card lms-card-accent-top p-4 p-md-5 mb-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div class="d-flex align-items-center gap-3">
+            <span class="lms-avatar-circle fs-4 flex-shrink-0" style="width: 3.75rem; height: 3.75rem;">
+                {{ user.first_name|default:user.username|slice:":1"|upper }}{{ user.last_name|slice:":1"|upper }}
+            </span>
+            <div>
+                <div class="lms-eyebrow mb-1">Member Reading Desk</div>
+                <h1 class="h2 font-serif fw-bold mb-1">Welcome, {{ user.get_full_name|default:user.username }}</h1>
+                <p class="text-body-secondary small mb-0">
+                    Track your borrowed volumes, upcoming due dates, reading goal, and shelf badges.
+                </p>
+            </div>
+        </div>
+        {% if user.member_code %}
+            <div class="p-3 rounded-3 border bg-body-tertiary text-md-end flex-shrink-0">
+                <div class="lms-eyebrow">Member Code</div>
+                <div class="fs-5 fw-bold lms-mono mb-2">{{ user.member_code }}</div>
+                <a href="{% url 'accounts:member_card' user.pk %}" class="btn btn-lms-brass btn-sm px-3">
+                    <i class="bi bi-qr-code me-1"></i>QR Library Card
+                </a>
+            </div>
+        {% endif %}
+    </div>
+</section>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="lms-card p-3 h-100">
+            <div class="small text-body-secondary fw-medium mb-1">Currently Borrowed</div>
+            <div class="h3 font-serif fw-bold mb-0">{{ current_issues|length }} / 3</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="lms-card p-3 h-100">
+            <div class="small text-body-secondary fw-medium mb-1">Books Read</div>
+            <div class="h3 font-serif fw-bold mb-0">{{ books_read_count }}</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="lms-card p-3 h-100 {% if total_unpaid_fines > 0 %}border-danger{% endif %}">
+            <div class="small text-body-secondary fw-medium mb-1">Total Outstanding Fines</div>
+            <div class="h3 font-serif fw-bold mb-0 {% if total_unpaid_fines > 0 %}text-danger{% endif %}">
+                Rs {{ total_unpaid_fines }}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="lms-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 font-serif fw-bold mb-0">
+                    <i class="bi bi-bullseye text-primary me-2"></i>{{ reading_goal.year }} Reading Goal
+                </h2>
+                {% if reading_goal.target_books %}
+                    <span class="lms-pill lms-pill-success lms-mono">
+                        {{ reading_goal.books_read_year }} / {{ reading_goal.target_books }} ({{ reading_goal.progress_percent }}%)
+                    </span>
+                {% endif %}
+            </div>
+            <div class="d-flex align-items-center gap-4 mb-3">
+                <div class="lms-goal-ring" style="--progress: {{ reading_goal.progress_percent }};">
+                    <div class="lms-goal-ring-inner">
+                        <span class="fw-bold lms-mono">{% if reading_goal.target_books %}{{ reading_goal.progress_percent }}%{% else %}0%{% endif %}</span>
+                        <span class="text-body-secondary" style="font-size: 0.65rem;">READ</span>
+                    </div>
+                </div>
+                <div class="flex-grow-1">
+                    {% if reading_goal.target_books %}
+                        <p class="small text-body-secondary mb-2">
+                            You have completed <strong>{{ reading_goal.books_read_year }}</strong> of your
+                            <strong>{{ reading_goal.target_books }}</strong> book target for {{ reading_goal.year }}.
+                        </p>
+                    {% else %}
+                        <p class="small text-body-secondary mb-2">
+                            Set a yearly reading target to track your progress across the year.
+                        </p>
+                    {% endif %}
+                    <form method="post" action="{% url 'accounts:set_reading_goal' %}" class="row g-2 align-items-end">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <div class="col-8">
+                            <label for="id_target_books" class="form-label small fw-medium text-body-secondary">Yearly Target</label>
+                            {{ reading_goal_form.target_books }}
+                        </div>
+                        <div class="col-4">
+                            <button type="submit" class="btn btn-lms-primary w-100">Save</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="lms-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 font-serif fw-bold mb-0">
+                    <i class="bi bi-award text-warning me-2"></i>My Badges
+                </h2>
+                <a href="{% url 'accounts:my_profile' %}" class="btn btn-lms-brass btn-sm px-3">
+                    View Profile
+                </a>
+            </div>
+            <div class="row g-2">
+                {% for badge in badges %}
+                    <div class="col-4">
+                        <div class="lms-badge-stamp text-center h-100 {% if badge.earned %}earned{% else %}opacity-75{% endif %}">
+                            <i class="bi {{ badge.icon }} fs-4 d-block mb-1 {% if badge.earned %}text-warning{% else %}text-body-secondary{% endif %}"></i>
+                            <div class="font-serif fw-semibold small">{{ badge.name }}</div>
+                            <div class="text-body-secondary lms-mono" style="font-size: 0.72rem;">
+                                {% if badge.earned %}Earned{% else %}{{ badge.progress }}/{{ badge.target }}{% endif %}
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="lms-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 font-serif fw-bold mb-0">
+                    <i class="bi bi-book text-primary me-2"></i>My Current Books
+                </h2>
+                <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-brass btn-sm px-3">
+                    Browse Books
+                </a>
+            </div>
+            {% if current_issues %}
+                <div class="lms-table-wrap">
+                    <table class="table table-striped table-hover align-middle lms-table">
+                        <thead>
+                            <tr>
+                                <th>Book</th>
+                                <th>Due Date</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for issue in current_issues %}
+                                <tr class="{% if issue.is_overdue %}table-danger{% endif %}">
+                                    <td>
+                                        <a href="{% url 'catalog:book_detail' issue.book.pk %}" class="fw-semibold text-decoration-none">
+                                            {{ issue.book.title }}
+                                        </a>
+                                    </td>
+                                    <td class="lms-mono small">{{ issue.due_date|date:"M d, Y" }}</td>
+                                    <td>
+                                        {% if issue.is_overdue %}
+                                            <span class="lms-pill lms-pill-danger">Overdue ({{ issue.days_overdue }}d)</span>
+                                        {% else %}
+                                            <span class="lms-pill lms-pill-success">On Time</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="text-body-secondary small mb-0">You have no active borrowed books right now.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="lms-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 font-serif fw-bold mb-0">
+                    <i class="bi bi-clock-history text-success me-2"></i>Reading History
+                </h2>
+                <a href="{% url 'accounts:my_history' %}" class="btn btn-lms-brass btn-sm px-3">
+                    Full History
+                </a>
+            </div>
+            {% if reading_history %}
+                <div class="lms-table-wrap">
+                    <table class="table table-striped table-hover align-middle lms-table">
+                        <thead>
+                            <tr>
+                                <th>Book</th>
+                                <th>Returned</th>
+                                <th>Fine</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for issue in reading_history %}
+                                <tr>
+                                    <td>
+                                        <a href="{% url 'catalog:book_detail' issue.book.pk %}" class="fw-medium text-decoration-none">
+                                            {{ issue.book.title }}
+                                        </a>
+                                    </td>
+                                    <td class="small lms-mono">{{ issue.return_date|date:"M d, Y" }}</td>
+                                    <td class="small lms-mono">
+                                        {% if issue.fine_amount > 0 %}
+                                            Rs {{ issue.fine_amount }}
+                                        {% else %}
+                                            —
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="text-body-secondary small mb-0">No completed reading history yet.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-md-6 col-lg-3">
+        <div class="lms-card lms-card-hover p-4 h-100 d-flex flex-column">
+            <div class="lms-icon-pill bg-primary-subtle text-primary mb-3">
+                <i class="bi bi-search"></i>
+            </div>
+            <h2 class="h5 font-serif fw-semibold">Browse Books</h2>
+            <p class="text-body-secondary small flex-grow-1">
+                Search available titles by author, subject, or ISBN.
+            </p>
+            <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-brass btn-sm mt-2">
+                Explore Catalog
+            </a>
+        </div>
+    </div>
+    <div class="col-md-6 col-lg-3">
+        <div class="lms-card lms-card-hover p-4 h-100 d-flex flex-column">
+            <div class="lms-icon-pill bg-warning-subtle text-warning mb-3">
+                <i class="bi bi-bookmark-check"></i>
+            </div>
+            <h2 class="h5 font-serif fw-semibold">Reservations</h2>
+            <p class="text-body-secondary small flex-grow-1">
+                Monitor your queued reservations and pickup readiness.
+            </p>
+            <a href="{% url 'circulation:my_reservations' %}" class="btn btn-lms-brass btn-sm mt-2">
+                View Reservations
+            </a>
+        </div>
+    </div>
+    <div class="col-md-6 col-lg-3">
+        <div class="lms-card lms-card-hover p-4 h-100 d-flex flex-column">
+            <div class="lms-icon-pill bg-success-subtle text-success mb-3">
+                <i class="bi bi-person-vcard"></i>
+            </div>
+            <h2 class="h5 font-serif fw-semibold">My Profile</h2>
+            <p class="text-body-secondary small flex-grow-1">
+                Edit your phone number or update your password.
+            </p>
+            <a href="{% url 'accounts:my_profile' %}" class="btn btn-lms-brass btn-sm mt-2">
+                View Profile
+            </a>
+        </div>
+    </div>
+    <div class="col-md-6 col-lg-3">
+        <div class="lms-card lms-card-hover p-4 h-100 d-flex flex-column">
+            <div class="lms-icon-pill bg-warning-subtle text-warning mb-3">
+                <i class="bi bi-qr-code"></i>
+            </div>
+            <h2 class="h5 font-serif fw-semibold">Library Card</h2>
+            <p class="text-body-secondary small flex-grow-1">
+                Access and print your personal QR library membership card.
+            </p>
+            <a href="{% url 'accounts:member_card' user.pk %}" class="btn btn-lms-brass btn-sm mt-2">
+                Open QR Card
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}

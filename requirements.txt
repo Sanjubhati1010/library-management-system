@@ -1,0 +1,5 @@
+django
+pillow
+qrcode
+requests
+python-dotenv

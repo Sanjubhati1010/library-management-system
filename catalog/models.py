@@ -1,0 +1,140 @@
+import hashlib
+
+from django.apps import apps
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+
+COVER_PALETTE = (
+    '#1e3a5f',  # Deep Navy
+    '#6b1d2f',  # Burgundy
+    '#14532d',  # Forest Emerald
+    '#4c1d95',  # Royal Plum
+    '#7c2d12',  # Burnt Sienna
+    '#134e4a',  # Deep Teal
+    '#3f2e21',  # Espresso Brown
+    '#312e81',  # Midnight Indigo
+)
+
+
+class Category(models.Model):
+    """Book category for organizing catalog items."""
+
+    name = models.CharField(max_length=120, unique=True)
+
+    class Meta:
+        ordering = ['name']
+        verbose_name_plural = 'Categories'
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Book(models.Model):
+    """Library catalog book record with inventory counts and shelf metadata."""
+
+    title = models.CharField(max_length=255)
+    author = models.CharField(max_length=255)
+    isbn = models.CharField(max_length=13, unique=True)
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='books',
+    )
+    publisher = models.CharField(max_length=255, blank=True)
+    publication_year = models.PositiveIntegerField(null=True, blank=True)
+    pages = models.PositiveIntegerField(null=True, blank=True)
+    language = models.CharField(max_length=64, default='English', blank=True)
+    description = models.TextField(blank=True)
+    cover_url = models.URLField(blank=True)
+    shelf_location = models.CharField(max_length=100, blank=True)
+    total_copies = models.PositiveIntegerField(default=1)
+    available_copies = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', 'title']
+
+    def clean(self):
+        super().clean()
+        if (
+            self.available_copies is not None
+            and self.total_copies is not None
+            and self.available_copies > self.total_copies
+        ):
+            raise ValidationError({
+                'available_copies': 'Available copies cannot exceed total copies.',
+            })
+
+    @property
+    def is_available(self) -> bool:
+        return self.available_copies > 0
+
+    @property
+    def cover_image_url(self) -> str:
+        """Return configured cover_url or fallback Open Library ISBN cover URL."""
+        if self.cover_url:
+            return self.cover_url
+        return f'https://covers.openlibrary.org/b/isbn/{self.isbn}-L.jpg?default=false'
+
+    @property
+    def cover_palette_color(self) -> str:
+        """Pick a consistent color from the 8-color palette based on title hash."""
+        digest = hashlib.md5(self.title.encode('utf-8')).hexdigest()
+        return COVER_PALETTE[int(digest, 16) % len(COVER_PALETTE)]
+
+    def has_active_issues(self) -> bool:
+        """Return True if copies are currently issued or active circulation records exist."""
+        try:
+            issue_model = apps.get_model('circulation', 'Issue')
+        except LookupError:
+            issue_model = None
+
+        if issue_model is not None:
+            has_open_issue = issue_model.objects.filter(
+                book=self,
+                return_date__isnull=True,
+            ).exists()
+            if has_open_issue:
+                return True
+
+        return self.available_copies < self.total_copies
+
+    def __str__(self) -> str:
+        return f'{self.title} ({self.isbn})'
+
+
+class BookReview(models.Model):
+    """Member rating (1-5 stars) and review for a borrowed book."""
+
+    book = models.ForeignKey(
+        Book,
+        on_delete=models.CASCADE,
+        related_name='reviews',
+    )
+    member = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='book_reviews',
+    )
+    rating = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(5)]
+    )
+    comment = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at', '-id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['book', 'member'],
+                name='unique_book_member_review',
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f'{self.book.title} - {self.member.username} ({self.rating}/5)'

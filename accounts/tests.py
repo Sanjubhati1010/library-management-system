@@ -1,0 +1,382 @@
+from datetime import timedelta
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from catalog.models import Book, Category
+from circulation.models import Issue
+
+User = get_user_model()
+
+
+class AuthenticationAndRoleTests(TestCase):
+    """Verify auth pages, role-based redirects, access rules, and layout elements."""
+
+    def setUp(self):
+        self.admin_user = User.objects.create_user(
+            username='admin_u',
+            password='Password123!',
+            email='admin_u@example.com',
+            role=User.Role.ADMIN,
+        )
+        self.librarian_user = User.objects.create_user(
+            username='librarian_u',
+            password='Password123!',
+            email='librarian_u@example.com',
+            role=User.Role.LIBRARIAN,
+        )
+        self.member_user = User.objects.create_user(
+            username='member_u',
+            password='Password123!',
+            first_name='Alice',
+            last_name='Reader',
+            email='member_u@example.com',
+            role=User.Role.MEMBER,
+            member_code=f'LIB-{timezone.now().year}-0001',
+        )
+
+    def test_login_and_register_pages_render(self):
+        login_resp = self.client.get(reverse('accounts:login'))
+        register_resp = self.client.get(reverse('accounts:register'))
+
+        self.assertEqual(login_resp.status_code, 200)
+        self.assertEqual(register_resp.status_code, 200)
+        self.assertContains(login_resp, 'data-bs-theme')
+        self.assertContains(login_resp, 'localStorage')
+        self.assertContains(login_resp, 'themeToggle')
+
+    def test_member_registration_defaults_to_member_role(self):
+        resp = self.client.post(
+            reverse('accounts:register'),
+            {
+                'username': 'newmember',
+                'first_name': 'Ada',
+                'last_name': 'Lovelace',
+                'email': 'ada@example.com',
+                'phone': '555-0199',
+                'password1': 'StrongPass123!',
+                'password2': 'StrongPass123!',
+            },
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        created = User.objects.get(username='newmember')
+        self.assertEqual(created.role, User.Role.MEMBER)
+        self.assertTrue(created.is_active_member)
+        self.assertRegex(created.member_code, rf'^LIB-{timezone.now().year}-\d{{4}}$')
+        self.assertRedirects(resp, reverse('accounts:member_dashboard'))
+
+    def test_home_redirects_by_role(self):
+        self.client.force_login(self.admin_user)
+        self.assertRedirects(
+            self.client.get(reverse('home')),
+            reverse('accounts:admin_dashboard'),
+        )
+
+        self.client.force_login(self.librarian_user)
+        self.assertRedirects(
+            self.client.get(reverse('home')),
+            reverse('accounts:librarian_dashboard'),
+        )
+
+        self.client.force_login(self.member_user)
+        self.assertRedirects(
+            self.client.get(reverse('home')),
+            reverse('accounts:member_dashboard'),
+        )
+
+    def test_member_access_control_and_navbar(self):
+        self.client.force_login(self.member_user)
+
+        for url_name in (
+            'accounts:member_dashboard',
+            'accounts:browse_books',
+            'accounts:my_reservations',
+            'accounts:my_history',
+        ):
+            resp = self.client.get(reverse(url_name))
+            self.assertEqual(resp.status_code, 200, url_name)
+
+        dash_resp = self.client.get(reverse('accounts:member_dashboard'))
+        self.assertContains(dash_resp, 'Browse Books')
+        self.assertContains(dash_resp, 'Reservations')
+        self.assertNotContains(dash_resp, 'Manage Books')
+
+        for forbidden_name in (
+            'accounts:admin_dashboard',
+            'accounts:librarian_dashboard',
+            'accounts:manage_books',
+            'accounts:manage_members',
+            'accounts:manage_circulation',
+        ):
+            resp = self.client.get(reverse(forbidden_name))
+            self.assertEqual(resp.status_code, 403, forbidden_name)
+
+    def test_librarian_access_control(self):
+        self.client.force_login(self.librarian_user)
+
+        for url_name in (
+            'accounts:librarian_dashboard',
+            'accounts:manage_books',
+            'accounts:manage_members',
+            'accounts:manage_circulation',
+            'accounts:browse_books',
+        ):
+            resp = self.client.get(reverse(url_name))
+            self.assertEqual(resp.status_code, 200, url_name)
+
+        self.assertEqual(
+            self.client.get(reverse('accounts:admin_dashboard')).status_code,
+            403,
+        )
+
+    def test_admin_access_control_and_logout(self):
+        self.client.force_login(self.admin_user)
+        for url_name in (
+            'accounts:admin_dashboard',
+            'accounts:librarian_dashboard',
+            'accounts:manage_books',
+            'accounts:manage_members',
+            'accounts:manage_circulation',
+            'accounts:browse_books',
+        ):
+            resp = self.client.get(reverse(url_name))
+            self.assertEqual(resp.status_code, 200, url_name)
+
+        logout_resp = self.client.post(reverse('accounts:logout'), follow=True)
+        self.assertRedirects(logout_resp, reverse('accounts:login'))
+        self.assertContains(logout_resp, 'You have been signed out.')
+
+
+class MemberManagementAndQRCardTests(TestCase):
+    """Test Phase 3 member CRUD, search/pagination, profile, and QR library card."""
+
+    def setUp(self):
+        self.year = timezone.now().year
+        self.librarian = User.objects.create_user(
+            username='staff_lib',
+            password='Password123!',
+            role=User.Role.LIBRARIAN,
+        )
+        self.member_one = User.objects.create_user(
+            username='alice_m',
+            password='Password123!',
+            first_name='Alice',
+            last_name='Smith',
+            email='alice@example.com',
+            phone='555-1111',
+            role=User.Role.MEMBER,
+            member_code=f'LIB-{self.year}-0001',
+        )
+        self.member_two = User.objects.create_user(
+            username='bob_m',
+            password='Password123!',
+            first_name='Bob',
+            last_name='Jones',
+            email='bob@example.com',
+            phone='555-2222',
+            role=User.Role.MEMBER,
+            member_code=f'LIB-{self.year}-0002',
+        )
+
+    def test_member_list_search_and_pagination(self):
+        for i in range(3, 16):
+            User.objects.create_user(
+                username=f'member_{i}',
+                password='Password123!',
+                first_name=f'Member{i}',
+                last_name='User',
+                email=f'member{i}@example.com',
+                role=User.Role.MEMBER,
+                member_code=f'LIB-{self.year}-{i:04d}',
+            )
+
+        self.client.force_login(self.librarian)
+        p1 = self.client.get(reverse('accounts:manage_members'))
+        self.assertEqual(p1.status_code, 200)
+        self.assertEqual(len(p1.context['page_obj']), 12)
+
+        p2 = self.client.get(reverse('accounts:manage_members'), {'page': 2})
+        self.assertEqual(len(p2.context['page_obj']), 3)
+
+        by_name = self.client.get(reverse('accounts:manage_members'), {'q': 'Alice Smith'})
+        self.assertEqual(by_name.context['page_obj'].paginator.count, 1)
+
+        by_email = self.client.get(reverse('accounts:manage_members'), {'q': 'bob@example.com'})
+        self.assertEqual(by_email.context['page_obj'].paginator.count, 1)
+
+        by_code = self.client.get(
+            reverse('accounts:manage_members'),
+            {'q': f'LIB-{self.year}-0002'},
+        )
+        self.assertEqual(by_code.context['page_obj'].paginator.count, 1)
+
+    def test_staff_can_add_edit_and_deactivate_member(self):
+        self.client.force_login(self.librarian)
+
+        resp = self.client.post(
+            reverse('accounts:member_create'),
+            {
+                'username': 'carol_m',
+                'first_name': 'Carol',
+                'last_name': 'Danvers',
+                'email': 'carol@example.com',
+                'phone': '555-3333',
+                'is_active_member': 'on',
+                'password1': 'StrongPass123!',
+                'password2': 'StrongPass123!',
+            },
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        carol = User.objects.get(username='carol_m')
+        self.assertEqual(carol.role, User.Role.MEMBER)
+        self.assertEqual(carol.member_code, f'LIB-{self.year}-0003')
+
+        edit_resp = self.client.post(
+            reverse('accounts:member_edit', args=[carol.pk]),
+            {
+                'first_name': 'Carol',
+                'last_name': 'Vance',
+                'email': 'carol.v@example.com',
+                'phone': '555-4444',
+                'is_active_member': 'on',
+            },
+            follow=True,
+        )
+        self.assertEqual(edit_resp.status_code, 200)
+        carol.refresh_from_db()
+        self.assertEqual(carol.last_name, 'Vance')
+        self.assertEqual(carol.phone, '555-4444')
+
+        toggle_resp = self.client.post(
+            reverse('accounts:member_toggle_active', args=[carol.pk]),
+            follow=True,
+        )
+        self.assertEqual(toggle_resp.status_code, 200)
+        carol.refresh_from_db()
+        self.assertFalse(carol.is_active_member)
+
+    def test_member_profile_and_qr_card_permissions(self):
+        # Member can view own profile and QR card, not another member's
+        self.client.force_login(self.member_one)
+        own_profile = self.client.get(reverse('accounts:member_detail', args=[self.member_one.pk]))
+        self.assertEqual(own_profile.status_code, 200)
+        self.assertContains(own_profile, 'Borrowing History')
+
+        own_card = self.client.get(reverse('accounts:member_card', args=[self.member_one.pk]))
+        self.assertEqual(own_card.status_code, 200)
+        self.assertContains(own_card, self.member_one.member_code)
+        self.assertContains(own_card, 'data:image/png;base64,')
+        self.assertContains(own_card, 'window.print()')
+
+        own_qr = self.client.get(reverse('accounts:member_qr', args=[self.member_one.pk]))
+        self.assertEqual(own_qr.status_code, 200)
+        self.assertEqual(own_qr['Content-Type'], 'image/png')
+        self.assertTrue(own_qr.content.startswith(b'\x89PNG'))
+
+        self.assertEqual(
+            self.client.get(reverse('accounts:member_detail', args=[self.member_two.pk])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(reverse('accounts:member_card', args=[self.member_two.pk])).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(reverse('accounts:member_qr', args=[self.member_two.pk])).status_code,
+            403,
+        )
+
+        # Librarian can view any member's profile and QR card
+        self.client.force_login(self.librarian)
+        self.assertEqual(
+            self.client.get(reverse('accounts:member_detail', args=[self.member_two.pk])).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(reverse('accounts:member_card', args=[self.member_two.pk])).status_code,
+            200,
+        )
+
+    def test_member_can_edit_own_phone_and_change_password(self):
+        self.client.force_login(self.member_one)
+
+        phone_resp = self.client.post(
+            reverse('accounts:profile_edit'),
+            {'phone': '555-9876'},
+            follow=True,
+        )
+        self.assertRedirects(phone_resp, reverse('accounts:my_profile'))
+        self.member_one.refresh_from_db()
+        self.assertEqual(self.member_one.phone, '555-9876')
+
+        pw_resp = self.client.post(
+            reverse('accounts:password_change'),
+            {
+                'old_password': 'Password123!',
+                'new_password1': 'NewStrongPass456!',
+                'new_password2': 'NewStrongPass456!',
+            },
+            follow=True,
+        )
+        self.assertRedirects(pw_resp, reverse('accounts:my_profile'))
+        self.member_one.refresh_from_db()
+        self.assertTrue(self.member_one.check_password('NewStrongPass456!'))
+
+    def test_badges_reading_goal_and_open_redirect_protection(self):
+        year = timezone.localdate().year
+        cats = [Category.objects.create(name=f'Cat {i}') for i in range(5)]
+        for i in range(10):
+            book = Book.objects.create(
+                title=f'Badge Book {i}',
+                author='Author',
+                isbn=f'9780999000{i:03d}',
+                category=cats[i % 5],
+            )
+            Issue.objects.create(
+                book=book,
+                member=self.member_one,
+                due_date=timezone.localdate() + timedelta(days=5),
+                return_date=timezone.localdate(),
+            )
+
+        self.client.force_login(self.member_one)
+
+        # Set reading goal and check progress bar
+        goal_resp = self.client.post(
+            reverse('accounts:set_reading_goal'),
+            {'target_books': 20, 'next': 'https://evil.example.com/phish'},
+            follow=True,
+        )
+        # External next URL must be ignored
+        self.assertRedirects(goal_resp, reverse('accounts:member_dashboard'))
+        self.assertContains(goal_resp, '10 / 20 (50%)')
+
+        # Invalid goal shows validation error message
+        bad_goal = self.client.post(
+            reverse('accounts:set_reading_goal'),
+            {'target_books': 0},
+            follow=True,
+        )
+        self.assertContains(bad_goal, 'Invalid reading goal')
+
+        # Profile displays all 3 earned badges
+        profile = self.client.get(reverse('accounts:my_profile'))
+        self.assertContains(profile, 'Bookworm')
+        self.assertContains(profile, 'Early Bird')
+        self.assertContains(profile, 'Explorer')
+        self.assertEqual(profile.content.decode('utf-8').count('Earned'), 3)
+
+    @override_settings(DEBUG=False, ALLOWED_HOSTS=['testserver'])
+    def test_custom_404_and_403_pages(self):
+        self.client.force_login(self.member_one)
+        r404 = self.client.get('/nonexistent-library-page/')
+        self.assertEqual(r404.status_code, 404)
+        self.assertContains(r404, 'Page Not Found (404)', status_code=404)
+
+        r403 = self.client.get(reverse('accounts:admin_dashboard'))
+        self.assertEqual(r403.status_code, 403)
+        self.assertContains(r403, 'Access Restricted (403)', status_code=403)

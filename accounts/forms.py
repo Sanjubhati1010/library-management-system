@@ -1,0 +1,209 @@
+from django import forms
+from django.contrib.auth.forms import (
+    AuthenticationForm,
+    PasswordChangeForm,
+    UserCreationForm,
+)
+
+from .models import ReadingGoal, User
+
+
+def _apply_bootstrap_classes(form, placeholders=None):
+    """Apply Bootstrap 5 classes and optional placeholders to form fields."""
+    placeholders = placeholders or {}
+    for name, field in form.fields.items():
+        if isinstance(field.widget, forms.CheckboxInput):
+            field.widget.attrs['class'] = 'form-check-input'
+        else:
+            field.widget.attrs['class'] = 'form-control'
+        if name in placeholders:
+            field.widget.attrs['placeholder'] = placeholders[name]
+
+
+class CustomAuthenticationForm(AuthenticationForm):
+    """Login form styled with Bootstrap 5 classes."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_bootstrap_classes(
+            self,
+            {
+                'username': 'Enter your username',
+                'password': 'Enter your password',
+            },
+        )
+        self.fields['username'].widget.attrs['autofocus'] = True
+
+
+class MemberRegistrationForm(UserCreationForm):
+    """Self-service registration form creating member accounts by default."""
+
+    first_name = forms.CharField(
+        max_length=150,
+        required=True,
+        widget=forms.TextInput(attrs={'placeholder': 'First name'}),
+    )
+    last_name = forms.CharField(
+        max_length=150,
+        required=True,
+        widget=forms.TextInput(attrs={'placeholder': 'Last name'}),
+    )
+    email = forms.EmailField(
+        required=True,
+        widget=forms.EmailInput(attrs={'placeholder': 'you@example.com'}),
+    )
+    phone = forms.CharField(
+        max_length=20,
+        required=False,
+        widget=forms.TextInput(attrs={'placeholder': '+1 555 0100 (optional)'}),
+    )
+
+    class Meta:
+        model = User
+        fields = ('username', 'first_name', 'last_name', 'email', 'phone')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_bootstrap_classes(
+            self,
+            {
+                'username': 'Choose a username',
+                'password1': 'Create a password',
+                'password2': 'Confirm your password',
+            },
+        )
+
+    def save(self, commit: bool = True) -> User:
+        user = super().save(commit=False)
+        user.role = User.Role.MEMBER
+        user.is_active_member = True
+        if not user.member_code:
+            user.member_code = User.generate_member_code()
+        if commit:
+            user.save()
+        return user
+
+
+class MemberCreateForm(UserCreationForm):
+    """Staff form to create a new library member with auto-generated member code."""
+
+    first_name = forms.CharField(max_length=150, required=True)
+    last_name = forms.CharField(max_length=150, required=True)
+    email = forms.EmailField(required=True)
+    phone = forms.CharField(max_length=20, required=False)
+    is_active_member = forms.BooleanField(
+        required=False,
+        initial=True,
+        label='Active member',
+    )
+
+    class Meta:
+        model = User
+        fields = (
+            'username',
+            'first_name',
+            'last_name',
+            'email',
+            'phone',
+            'is_active_member',
+        )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_bootstrap_classes(
+            self,
+            {
+                'username': 'Member username',
+                'first_name': 'First name',
+                'last_name': 'Last name',
+                'email': 'member@example.com',
+                'phone': '+1 555 0100',
+                'password1': 'Temporary password',
+                'password2': 'Confirm password',
+            },
+        )
+
+    def save(self, commit: bool = True) -> User:
+        user = super().save(commit=False)
+        user.role = User.Role.MEMBER
+        user.is_active_member = bool(self.cleaned_data.get('is_active_member', True))
+        if not user.member_code:
+            user.member_code = User.generate_member_code()
+        if commit:
+            user.save()
+        return user
+
+
+class MemberUpdateForm(forms.ModelForm):
+    """Staff form to edit an existing member's details and active status."""
+
+    first_name = forms.CharField(max_length=150, required=True)
+    last_name = forms.CharField(max_length=150, required=True)
+    email = forms.EmailField(required=True)
+
+    class Meta:
+        model = User
+        fields = ('first_name', 'last_name', 'email', 'phone', 'is_active_member')
+        labels = {
+            'is_active_member': 'Active member',
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_bootstrap_classes(
+            self,
+            {
+                'phone': '+1 555 0100',
+            },
+        )
+
+
+class MemberSelfProfileForm(forms.ModelForm):
+    """Self-service form allowing members to update their phone number."""
+
+    class Meta:
+        model = User
+        fields = ('phone',)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_bootstrap_classes(
+            self,
+            {'phone': 'Enter your phone number'},
+        )
+
+
+class CustomPasswordChangeForm(PasswordChangeForm):
+    """Password change form styled with Bootstrap 5."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _apply_bootstrap_classes(
+            self,
+            {
+                'old_password': 'Current password',
+                'new_password1': 'New password',
+                'new_password2': 'Confirm new password',
+            },
+        )
+
+
+class ReadingGoalForm(forms.ModelForm):
+    """Form allowing a member to set their yearly books-read target."""
+
+    class Meta:
+        model = ReadingGoal
+        fields = ('target_books',)
+        widgets = {
+            'target_books': forms.NumberInput(
+                attrs={
+                    'class': 'form-control',
+                    'min': 1,
+                    'max': 500,
+                    'placeholder': 'e.g., 12',
+                }
+            )
+        }
+        labels = {
+            'target_books': 'Yearly Target (Books)',
+        }

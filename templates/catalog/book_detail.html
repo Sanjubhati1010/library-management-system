@@ -1,0 +1,369 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ book.title }} - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+    <a href="{% url 'catalog:book_list' %}" class="text-decoration-none small fw-medium">
+        <i class="bi bi-arrow-left me-1"></i>Back to Catalog
+    </a>
+</div>
+
+<div class="lms-card lms-card-accent-top p-4 p-md-5 mb-4">
+    <div class="row g-4 g-lg-5">
+        <!-- Left column: 3D Cover, Availability Progress, Role Actions -->
+        <div class="col-md-4 col-lg-3">
+            <div class="lms-detail-cover-stage lms-skeleton-img mb-4">
+                <img
+                    src="{{ book.cover_image_url }}"
+                    alt="{{ book.title }}"
+                    loading="lazy"
+                    class="w-100 h-100 object-fit-cover"
+                    onload="this.parentElement.classList.remove('lms-skeleton-img')"
+                    onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none'); this.parentElement.classList.remove('lms-skeleton-img');"
+                >
+                <div class="d-none w-100 h-100">
+                    {% include 'catalog/_generated_cover.html' with book=book large=True %}
+                </div>
+            </div>
+
+            <div class="p-3 rounded-3 border bg-body-tertiary mb-3">
+                <div class="d-flex justify-content-between align-items-center small mb-2">
+                    <span class="fw-semibold">Availability</span>
+                    <span class="lms-mono fw-semibold">{{ book.available_copies }} of {{ book.total_copies }} copies available</span>
+                </div>
+                <div class="progress rounded-pill" style="height: 8px;" role="progressbar" aria-valuenow="{{ availability_percent }}" aria-valuemin="0" aria-valuemax="100">
+                    <div
+                        class="progress-bar {% if book.is_available %}bg-success{% else %}bg-danger{% endif %}"
+                        style="width: {{ availability_percent }}%;"
+                    ></div>
+                </div>
+            </div>
+
+            <div class="d-grid gap-2">
+                {% if user.is_superuser or user.role == 'admin' or user.role == 'librarian' %}
+                    {% if book.is_available %}
+                        <a href="{% url 'circulation:issue_book' %}?book={{ book.pk }}" class="btn btn-lms-primary">
+                            <i class="bi bi-journal-plus me-1"></i>Issue Copy
+                        </a>
+                    {% endif %}
+                    <a href="{% url 'catalog:book_update' book.pk %}" class="btn btn-lms-brass">
+                        <i class="bi bi-pencil me-1"></i>Edit Book
+                    </a>
+                    {% if book.has_active_issues %}
+                        <button type="button" class="btn btn-outline-danger" disabled title="Cannot delete while copies are issued">
+                            <i class="bi bi-trash me-1"></i>Delete Blocked (Active Issues)
+                        </button>
+                    {% else %}
+                        <a href="{% url 'catalog:book_delete' book.pk %}" class="btn btn-outline-danger">
+                            <i class="bi bi-trash me-1"></i>Delete Book
+                        </a>
+                    {% endif %}
+                {% endif %}
+
+                {% if active_reservation %}
+                    {% if active_reservation.status == 'waiting' %}
+                        <div class="alert alert-warning py-2 px-3 small mb-1">
+                            <i class="bi bi-hourglass-split me-1"></i>
+                            You are #{{ active_reservation.queue_position }} in the queue
+                        </div>
+                    {% else %}
+                        <div class="alert alert-success py-2 px-3 small mb-1">
+                            <i class="bi bi-bell-fill me-1"></i>
+                            Ready for pickup (expires {{ active_reservation.expires_at|date:"M d, H:i" }})
+                        </div>
+                    {% endif %}
+                    <form method="post" action="{% url 'circulation:cancel_reservation' active_reservation.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button type="submit" class="btn btn-outline-danger w-100">
+                            Cancel Reservation
+                        </button>
+                    </form>
+                {% elif not book.is_available and not holds_book %}
+                    <form method="post" action="{% url 'circulation:reserve_book' book.pk %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-lms-primary w-100">
+                            <i class="bi bi-bookmark-plus me-1"></i>Reserve Book
+                            {% if waiting_count %}({{ waiting_count }} waiting){% endif %}
+                        </button>
+                    </form>
+                {% elif holds_book %}
+                    <div class="alert alert-info py-2 px-3 small mb-0 text-center">
+                        <i class="bi bi-book me-1"></i>Currently checked out to you
+                    </div>
+                {% endif %}
+
+                <form method="post" action="{% url 'circulation:toggle_wishlist' book.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    {% if in_wishlist %}
+                        <button type="submit" class="btn btn-outline-danger w-100">
+                            <i class="bi bi-heart-fill me-1"></i>Saved in Wishlist
+                        </button>
+                    {% else %}
+                        <button type="submit" class="btn btn-lms-brass w-100">
+                            <i class="bi bi-heart me-1"></i>Add to Wishlist
+                        </button>
+                    {% endif %}
+                </form>
+            </div>
+        </div>
+
+        <!-- Right column: Metadata, Shelf Location Card, Description -->
+        <div class="col-md-8 col-lg-9 d-flex flex-column">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                {% if book.category %}
+                    <a href="{% url 'catalog:book_list' %}?category={{ book.category.pk }}" class="lms-pill lms-pill-neutral text-decoration-none">
+                        {{ book.category.name }}
+                    </a>
+                {% endif %}
+                <span class="lms-stamp {% if book.is_available %}lms-stamp-available{% else %}lms-stamp-issued{% endif %}">
+                    {% if book.is_available %}AVAILABLE{% else %}ALL ISSUED{% endif %}
+                </span>
+                {% if review_count %}
+                    <span class="badge rounded-pill text-bg-warning">
+                        <i class="bi bi-star-fill me-1"></i>{{ avg_rating|floatformat:1 }} / 5 ({{ review_count }} review{{ review_count|pluralize }})
+                    </span>
+                {% endif %}
+            </div>
+
+            <h1 class="display-6 font-serif fw-bold mb-1">{{ book.title }}</h1>
+            <p class="fs-5 text-body-secondary mb-4">by {{ book.author }}</p>
+
+            <div class="lms-find-card d-flex align-items-center gap-3 mb-4">
+                <div class="lms-icon-pill bg-warning-subtle text-warning flex-shrink-0">
+                    <i class="bi bi-geo-alt-fill"></i>
+                </div>
+                <div>
+                    <div class="lms-eyebrow">Shelf Location</div>
+                    <div class="fw-semibold lms-mono">
+                        Find it: {{ book.shelf_location|default:"Ask at circulation desk" }}
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-3 mb-4">
+                <div class="col-sm-6 col-lg-3">
+                    <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                        <div class="small text-body-secondary">ISBN</div>
+                        <div class="fw-semibold lms-mono">{{ book.isbn }}</div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-lg-3">
+                    <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                        <div class="small text-body-secondary">Publisher</div>
+                        <div class="fw-semibold">{{ book.publisher|default:"—" }}</div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-lg-2">
+                    <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                        <div class="small text-body-secondary">Year</div>
+                        <div class="fw-semibold lms-mono">{{ book.publication_year|default:"—" }}</div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-lg-2">
+                    <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                        <div class="small text-body-secondary">Pages</div>
+                        <div class="fw-semibold lms-mono">{{ book.pages|default:"—" }}{% if book.pages %} pp{% endif %}</div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-lg-2">
+                    <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                        <div class="small text-body-secondary">Language</div>
+                        <div class="fw-semibold">{{ book.language|default:"—" }}</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lms-section-divider">
+                <i class="bi bi-book small"></i>
+            </div>
+
+            <div>
+                <h2 class="h6 fw-semibold text-uppercase text-body-secondary mb-2">Synopsis</h2>
+                <p class="mb-0 lh-lg">{{ book.description|default:"No description provided for this book."|linebreaksbr }}</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Reviews & Ratings Section -->
+<div class="lms-card p-4 p-md-5 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h2 class="h4 font-serif fw-bold mb-1">Reader Reviews &amp; Ratings</h2>
+            <p class="text-body-secondary small mb-0">
+                {% if review_count %}
+                    <span class="text-warning me-1">
+                        <i class="bi bi-star-fill"></i>
+                        <strong>{{ avg_rating|floatformat:1 }} / 5</strong>
+                    </span>
+                    across {{ review_count }} review{{ review_count|pluralize }}.
+                {% else %}
+                    No reviews yet. Borrowers can share the first rating!
+                {% endif %}
+            </p>
+        </div>
+        {% if user.is_superuser or user.role == 'admin' or user.role == 'librarian' %}
+            <a href="{% url 'catalog:review_list' %}" class="btn btn-lms-brass btn-sm px-3">
+                <i class="bi bi-shield-check me-1"></i>All Reviews Moderation
+            </a>
+        {% endif %}
+    </div>
+
+    {% if review_count %}
+        <div class="p-3 rounded-3 border bg-body-tertiary mb-4">
+            <div class="row g-2 align-items-center">
+                {% for row in rating_breakdown %}
+                    <div class="col-12 col-md-6">
+                        <div class="d-flex align-items-center gap-2 small">
+                            <span class="text-nowrap fw-medium lms-mono" style="width: 58px;">{{ row.stars }} star</span>
+                            <div class="progress flex-grow-1" style="height: 10px;">
+                                <div class="progress-bar bg-warning" style="width: {{ row.percent }}%;"></div>
+                            </div>
+                            <span class="text-body-secondary text-end lms-mono" style="width: 64px;">{{ row.percent }}% ({{ row.count }})</span>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+
+    <div class="row g-4">
+        <div class="col-lg-5">
+            <div class="p-4 rounded-3 border bg-body-tertiary h-100">
+                <h3 class="h6 font-serif fw-bold mb-3">
+                    {% if existing_review %}Update Your Review{% else %}Write a Review{% endif %}
+                </h3>
+                {% if has_borrowed_before %}
+                    <form method="post" action="{% url 'catalog:book_review' book.pk %}">
+                        {% csrf_token %}
+                        <div class="mb-3">
+                            <label for="{{ review_form.rating.id_for_label }}" class="form-label small fw-medium">Rating (1-5 Stars)</label>
+                            {{ review_form.rating }}
+                        </div>
+                        <div class="mb-3">
+                            <label for="{{ review_form.comment.id_for_label }}" class="form-label small fw-medium">Comment</label>
+                            {{ review_form.comment }}
+                        </div>
+                        <button type="submit" class="btn btn-lms-primary px-4">
+                            {% if existing_review %}Update Review{% else %}Submit Review{% endif %}
+                        </button>
+                    </form>
+                {% else %}
+                    <p class="text-body-secondary small mb-0">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Only members who have borrowed this book can submit a rating or review.
+                    </p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            {% if reviews %}
+                <div class="d-grid gap-3">
+                    {% for review in reviews %}
+                        <div class="border rounded-3 p-3">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="lms-avatar-circle">
+                                        {{ review.member.first_name|default:review.member.username|slice:":1"|upper }}{{ review.member.last_name|slice:":1"|upper }}
+                                    </span>
+                                    <div>
+                                        <div class="fw-semibold small">{{ review.member.get_full_name|default:review.member.username }}</div>
+                                        <div class="text-body-secondary lms-mono" style="font-size: 0.72rem;">
+                                            {{ review.updated_at|date:"M d, Y" }}
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="text-warning fw-semibold small lms-mono">
+                                        <i class="bi bi-star-fill me-1"></i>{{ review.rating }}/5
+                                    </span>
+                                    {% if user.is_superuser or user.role == 'admin' or user.role == 'librarian' %}
+                                        <form method="post" action="{% url 'catalog:review_delete' review.pk %}" class="d-inline">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill" title="Delete review">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% if review.comment %}
+                                <p class="small mb-0">{{ review.comment }}</p>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="text-center py-4 text-body-secondary">
+                    <i class="bi bi-chat-square-text fs-2 d-block mb-2"></i>
+                    <p class="mb-0 small">No member reviews posted yet.</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- More by Author & Similar Books -->
+{% if more_by_author %}
+    <section class="mb-4">
+        <h2 class="h4 font-serif fw-bold mb-3">More by {{ book.author }}</h2>
+        <div class="lms-shelf-row">
+            {% for item in more_by_author %}
+                <a href="{% url 'catalog:book_detail' item.pk %}" class="lms-shelf-book">
+                    <div class="lms-shelf-cover lms-skeleton-img mb-2">
+                        <img
+                            src="{{ item.cover_image_url }}"
+                            alt="{{ item.title }}"
+                            loading="lazy"
+                            class="w-100 h-100 object-fit-cover"
+                            onload="this.parentElement.classList.remove('lms-skeleton-img')"
+                            onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none'); this.parentElement.classList.remove('lms-skeleton-img');"
+                        >
+                        <div class="d-none w-100 h-100">
+                            {% include 'catalog/_generated_cover.html' with book=item %}
+                        </div>
+                    </div>
+                    <div class="font-serif fw-semibold small text-truncate">{{ item.title }}</div>
+                    <div class="small text-body-secondary lms-mono">{{ item.publication_year|default:"" }}</div>
+                </a>
+            {% endfor %}
+        </div>
+        <div class="lms-shelf-ledge" aria-hidden="true"></div>
+    </section>
+{% endif %}
+
+{% if similar_books %}
+    <section class="mb-2">
+        <h2 class="h4 font-serif fw-bold mb-3">
+            Similar books{% if book.category %} in {{ book.category.name }}{% endif %}
+        </h2>
+        <div class="lms-shelf-row">
+            {% for item in similar_books %}
+                <a href="{% url 'catalog:book_detail' item.pk %}" class="lms-shelf-book">
+                    <div class="lms-shelf-cover lms-skeleton-img mb-2">
+                        <img
+                            src="{{ item.cover_image_url }}"
+                            alt="{{ item.title }}"
+                            loading="lazy"
+                            class="w-100 h-100 object-fit-cover"
+                            onload="this.parentElement.classList.remove('lms-skeleton-img')"
+                            onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none'); this.parentElement.classList.remove('lms-skeleton-img');"
+                        >
+                        <div class="d-none w-100 h-100">
+                            {% include 'catalog/_generated_cover.html' with book=item %}
+                        </div>
+                    </div>
+                    <div class="font-serif fw-semibold small text-truncate">{{ item.title }}</div>
+                    <div class="small text-body-secondary text-truncate">{{ item.author }}</div>
+                </a>
+            {% endfor %}
+        </div>
+        <div class="lms-shelf-ledge" aria-hidden="true"></div>
+    </section>
+{% endif %}
+{% endblock %}

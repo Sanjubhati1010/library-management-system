@@ -1,0 +1,109 @@
+{% extends 'base.html' %}
+
+{% block title %}Audit Logs - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Audit Logs</h1>
+        <p class="text-body-secondary mb-0">Traceability log for issues, returns, renewals, book deletions, and waived fines.</p>
+    </div>
+    <a href="{% url 'accounts:admin_dashboard' %}" class="btn btn-outline-secondary rounded-pill px-3">
+        <i class="bi bi-arrow-left me-1"></i>Dashboard
+    </a>
+</div>
+
+<form method="get" class="lms-card p-3 p-md-4 mb-4">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-6">
+            <label for="auditSearch" class="form-label small fw-medium text-body-secondary">Search</label>
+            <input
+                type="text"
+                id="auditSearch"
+                name="q"
+                value="{{ query }}"
+                class="form-control"
+                placeholder="Username, book title, ISBN, or details..."
+            >
+        </div>
+        <div class="col-md-4">
+            <label for="auditAction" class="form-label small fw-medium text-body-secondary">Action Type</label>
+            <select id="auditAction" name="action" class="form-select">
+                <option value="">All Actions</option>
+                {% for val, label in action_choices %}
+                    <option value="{{ val }}" {% if action_filter == val %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-lms-primary flex-grow-1">Filter</button>
+            {% if query or action_filter %}
+                <a href="{% url 'analytics:audit_logs' %}" class="btn btn-outline-secondary">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            {% endif %}
+        </div>
+    </div>
+</form>
+
+<div class="lms-card p-3 p-md-4">
+    <div class="lms-table-wrap">
+        <table class="table table-striped table-hover align-middle lms-table">
+            <thead>
+                <tr>
+                    <th>Timestamp</th>
+                    <th>User</th>
+                    <th>Action</th>
+                    <th>Target</th>
+                    <th>Details</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in page_obj %}
+                    <tr>
+                        <td class="small text-body-secondary text-nowrap">{{ log.timestamp|date:"M d, Y H:i:s" }}</td>
+                        <td class="fw-medium">{{ log.user.username|default:"System" }}</td>
+                        <td>
+                            <span class="badge rounded-pill {% if log.action == 'book_delete' %}text-bg-danger{% elif log.action == 'fine_waive' %}text-bg-info{% elif log.action == 'issue' %}text-bg-primary{% elif log.action == 'return' %}text-bg-success{% else %}text-bg-warning{% endif %}">
+                                {{ log.get_action_display }}
+                            </span>
+                        </td>
+                        <td class="fw-medium">{{ log.target|default:"—" }}</td>
+                        <td class="small text-body-secondary">{{ log.details|default:"—" }}</td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="5" class="text-center text-body-secondary py-5">No audit log records found.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if page_obj.has_other_pages %}
+    <nav aria-label="Audit log pagination" class="mt-4">
+        <ul class="pagination justify-content-center mb-0">
+            <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
+                {% if page_obj.has_previous %}
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Previous</a>
+                {% else %}
+                    <span class="page-link">Previous</span>
+                {% endif %}
+            </li>
+            {% for num in page_obj.paginator.page_range %}
+                <li class="page-item {% if page_obj.number == num %}active{% endif %}">
+                    <a class="page-link" href="?page={{ num }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">{{ num }}</a>
+                </li>
+            {% endfor %}
+            <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
+                {% if page_obj.has_next %}
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Next</a>
+                {% else %}
+                    <span class="page-link">Next</span>
+                {% endif %}
+            </li>
+        </ul>
+    </nav>
+{% endif %}
+{% endblock %}

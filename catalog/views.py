@@ -1,0 +1,519 @@
+import re
+from datetime import timedelta
+
+import requests
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.db.models import Avg, Count, F, Q
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_GET, require_POST
+
+from accounts.permissions import safe_redirect, staff_required
+from analytics.models import AuditLog
+from circulation.models import Issue, Reservation, Wishlist
+from circulation.services import (
+    notify_next_waiting_reservation,
+    notify_wishlist_available,
+)
+
+from .forms import BookForm, BookReviewForm, CategoryForm
+from .models import Book, BookReview, Category
+
+OPEN_LIBRARY_BOOKS_URL = 'https://openlibrary.org/api/books'
+
+
+@login_required
+def book_list_view(request):
+    """Display paginated catalog books with search, filtering, sorting, and curated shelves."""
+    books = (
+        Book.objects.select_related('category')
+        .annotate(
+            avg_rating=Avg('reviews__rating'),
+            review_count=Count('reviews', distinct=True),
+            borrow_count=Count('issues', distinct=True),
+        )
+    )
+
+    query = request.GET.get('q', '').strip()
+    title_filter = request.GET.get('title', '').strip()
+    author_filter = request.GET.get('author', '').strip()
+    isbn_filter = request.GET.get('isbn', '').strip()
+    category_id = request.GET.get('category', '').strip()
+    available_only = request.GET.get('available_only') in ('1', 'true', 'on')
+    sort_by = request.GET.get('sort', 'newest').strip()
+
+    if query:
+        clean_q_isbn = re.sub(r'[\s-]+', '', query)
+        books = books.filter(
+            Q(title__icontains=query)
+            | Q(author__icontains=query)
+            | Q(isbn__icontains=clean_q_isbn)
+        )
+    if title_filter:
+        books = books.filter(title__icontains=title_filter)
+    if author_filter:
+        books = books.filter(author__icontains=author_filter)
+    if isbn_filter:
+        clean_isbn = re.sub(r'[\s-]+', '', isbn_filter)
+        books = books.filter(isbn__icontains=clean_isbn)
+    if category_id:
+        books = books.filter(category_id=category_id)
+    if available_only:
+        books = books.filter(available_copies__gt=0)
+
+    if sort_by == 'title':
+        books = books.order_by('title', '-created_at')
+    elif sort_by == 'top_rated':
+        books = books.order_by(F('avg_rating').desc(nulls_last=True), '-review_count', 'title')
+    elif sort_by == 'most_borrowed':
+        books = books.order_by('-borrow_count', 'title')
+    else:
+        sort_by = 'newest'
+        books = books.order_by('-created_at', 'title')
+
+    paginator = Paginator(books, 12)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    query_params = request.GET.copy()
+    query_params.pop('page', None)
+
+    chip_base_params = request.GET.copy()
+    chip_base_params.pop('page', None)
+    chip_base_params.pop('category', None)
+
+    show_shelves = (
+        not query
+        and not title_filter
+        and not author_filter
+        and not isbn_filter
+        and not category_id
+        and not available_only
+        and page_obj.number == 1
+    )
+    popular_books = []
+    new_arrivals = []
+    if show_shelves:
+        month_ago = timezone.localdate() - timedelta(days=30)
+        popular_books = list(
+            Book.objects.select_related('category')
+            .annotate(
+                recent_borrows=Count(
+                    'issues',
+                    filter=Q(issues__issue_date__gte=month_ago),
+                    distinct=True,
+                ),
+                total_borrows=Count('issues', distinct=True),
+            )
+            .filter(total_borrows__gt=0)
+            .order_by('-recent_borrows', '-total_borrows', 'title')[:10]
+        )
+        new_arrivals = list(
+            Book.objects.select_related('category')
+            .order_by('-created_at', '-id')[:10]
+        )
+
+    held_book_ids = set(
+        Issue.objects.filter(
+            member=request.user,
+            return_date__isnull=True,
+        ).values_list('book_id', flat=True)
+    )
+    reserved_book_ids = set(
+        Reservation.objects.filter(
+            member=request.user,
+            status__in=[Reservation.Status.WAITING, Reservation.Status.NOTIFIED],
+        ).values_list('book_id', flat=True)
+    )
+
+    context = {
+        'page_obj': page_obj,
+        'categories': Category.objects.all(),
+        'query': query,
+        'selected_category': category_id,
+        'available_only': available_only,
+        'sort_by': sort_by,
+        'filter_querystring': query_params.urlencode(),
+        'chip_base_querystring': chip_base_params.urlencode(),
+        'show_shelves': show_shelves,
+        'popular_books': popular_books,
+        'new_arrivals': new_arrivals,
+        'held_book_ids': held_book_ids,
+        'reserved_book_ids': reserved_book_ids,
+    }
+    return render(request, 'catalog/book_list.html', context)
+
+
+@login_required
+def book_detail_view(request, pk):
+    """Display book details, metadata, shelf location, availability, and ratings."""
+    book = get_object_or_404(Book.objects.select_related('category'), pk=pk)
+    active_reservation = Reservation.objects.filter(
+        book=book,
+        member=request.user,
+        status__in=[Reservation.Status.WAITING, Reservation.Status.NOTIFIED],
+    ).first()
+    holds_book = Issue.objects.filter(
+        book=book,
+        member=request.user,
+        return_date__isnull=True,
+    ).exists()
+    in_wishlist = Wishlist.objects.filter(book=book, member=request.user).exists()
+    waiting_count = Reservation.objects.filter(
+        book=book,
+        status=Reservation.Status.WAITING,
+    ).count()
+
+    reviews = list(book.reviews.select_related('member').all())
+    total_reviews = len(reviews)
+    avg_rating = (
+        sum(r.rating for r in reviews) / total_reviews
+        if total_reviews
+        else None
+    )
+    breakdown_counts = {star: 0 for star in range(1, 6)}
+    for r in reviews:
+        breakdown_counts[r.rating] += 1
+    rating_breakdown = [
+        {
+            'stars': star,
+            'count': breakdown_counts[star],
+            'percent': round((breakdown_counts[star] / total_reviews) * 100) if total_reviews else 0,
+        }
+        for star in range(5, 0, -1)
+    ]
+
+    has_borrowed_before = Issue.objects.filter(
+        book=book,
+        member=request.user,
+    ).exists()
+    existing_review = next(
+        (r for r in reviews if r.member_id == request.user.pk),
+        None,
+    )
+    review_form = BookReviewForm(instance=existing_review)
+
+    availability_percent = (
+        round((book.available_copies / book.total_copies) * 100)
+        if book.total_copies
+        else 0
+    )
+    more_by_author = list(
+        Book.objects.select_related('category')
+        .filter(author__iexact=book.author)
+        .exclude(pk=book.pk)[:6]
+    )
+    similar_books = []
+    if book.category_id:
+        similar_books = list(
+            Book.objects.select_related('category')
+            .filter(category_id=book.category_id)
+            .exclude(pk=book.pk)
+            .order_by('-created_at', 'title')[:6]
+        )
+
+    return render(
+        request,
+        'catalog/book_detail.html',
+        {
+            'book': book,
+            'active_reservation': active_reservation,
+            'holds_book': holds_book,
+            'in_wishlist': in_wishlist,
+            'waiting_count': waiting_count,
+            'reviews': reviews,
+            'avg_rating': avg_rating,
+            'review_count': total_reviews,
+            'rating_breakdown': rating_breakdown,
+            'has_borrowed_before': has_borrowed_before,
+            'existing_review': existing_review,
+            'review_form': review_form,
+            'availability_percent': availability_percent,
+            'more_by_author': more_by_author,
+            'similar_books': similar_books,
+        },
+    )
+
+
+@login_required
+@require_POST
+def book_review_submit_view(request, pk):
+    """Allow members who have borrowed a book to post or update a 1-5 star review."""
+    book = get_object_or_404(Book, pk=pk)
+    has_borrowed = Issue.objects.filter(book=book, member=request.user).exists()
+    if not has_borrowed:
+        raise PermissionDenied('Only members who have borrowed this book can review it.')
+
+    existing_review = BookReview.objects.filter(book=book, member=request.user).first()
+    form = BookReviewForm(request.POST, instance=existing_review)
+    if form.is_valid():
+        review = form.save(commit=False)
+        review.book = book
+        review.member = request.user
+        review.save()
+        messages.success(request, 'Thank you! Your review has been saved.')
+    else:
+        messages.error(request, 'Please select a valid rating between 1 and 5.')
+    return redirect('catalog:book_detail', pk=book.pk)
+
+
+@staff_required
+def review_list_view(request):
+    """Display all member reviews for admin/librarian moderation."""
+    query = request.GET.get('q', '').strip()
+    rating_filter = request.GET.get('rating', '').strip()
+
+    reviews = BookReview.objects.select_related('book', 'member').all()
+    if query:
+        reviews = reviews.filter(
+            Q(book__title__icontains=query)
+            | Q(member__username__icontains=query)
+            | Q(comment__icontains=query)
+        )
+    if rating_filter.isdigit():
+        reviews = reviews.filter(rating=int(rating_filter))
+
+    paginator = Paginator(reviews, 20)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    params = request.GET.copy()
+    params.pop('page', None)
+
+    return render(
+        request,
+        'catalog/review_list.html',
+        {
+            'page_obj': page_obj,
+            'query': query,
+            'rating_filter': rating_filter,
+            'filter_querystring': params.urlencode(),
+        },
+    )
+
+
+@staff_required
+@require_POST
+def review_delete_view(request, pk):
+    """Allow admin or librarian to delete an inappropriate review."""
+    review = get_object_or_404(BookReview.objects.select_related('book'), pk=pk)
+    book_pk = review.book_id
+    book_title = review.book.title
+    review.delete()
+    messages.info(request, f'Removed review on "{book_title}".')
+    return safe_redirect(request, reverse('catalog:book_detail', args=[book_pk]))
+
+
+@staff_required
+def book_create_view(request):
+    """Create a new catalog book (admin and librarian only)."""
+    if request.method == 'POST':
+        form = BookForm(request.POST)
+        if form.is_valid():
+            book = form.save()
+            messages.success(request, f'"{book.title}" has been added to the catalog.')
+            return redirect('catalog:book_detail', pk=book.pk)
+        messages.error(request, 'Please fix the errors below before saving.')
+    else:
+        form = BookForm()
+
+    return render(
+        request,
+        'catalog/book_form.html',
+        {'form': form, 'is_edit': False},
+    )
+
+
+@staff_required
+def book_update_view(request, pk):
+    """Update an existing catalog book (admin and librarian only)."""
+    book = get_object_or_404(Book, pk=pk)
+    previous_available = book.available_copies
+    if request.method == 'POST':
+        form = BookForm(request.POST, instance=book)
+        if form.is_valid():
+            book = form.save()
+            if previous_available == 0 and book.available_copies > 0:
+                notified = notify_next_waiting_reservation(book)
+                exclude_ids = {notified.member_id} if notified else set()
+                notify_wishlist_available(book, exclude_member_ids=exclude_ids)
+            messages.success(request, f'"{book.title}" has been updated.')
+            return redirect('catalog:book_detail', pk=book.pk)
+        messages.error(request, 'Please fix the errors below before saving.')
+    else:
+        form = BookForm(instance=book)
+
+    return render(
+        request,
+        'catalog/book_form.html',
+        {'form': form, 'book': book, 'is_edit': True},
+    )
+
+
+@staff_required
+def book_delete_view(request, pk):
+    """Delete a book if it has no active issues (admin and librarian only)."""
+    book = get_object_or_404(Book, pk=pk)
+    if book.has_active_issues():
+        messages.error(
+            request,
+            f'Cannot delete "{book.title}" because it currently has active issued copies.',
+        )
+        return redirect('catalog:book_detail', pk=book.pk)
+
+    if request.method == 'POST':
+        title = book.title
+        isbn = book.isbn
+        book_pk = book.pk
+        book.delete()
+        AuditLog.objects.create(
+            user=request.user,
+            action=AuditLog.Action.BOOK_DELETE,
+            target=f'{title} ({isbn})',
+            details=f'Deleted book record #{book_pk}.',
+        )
+        messages.success(request, f'"{title}" has been removed from the catalog.')
+        return redirect('catalog:book_list')
+
+    return render(request, 'catalog/book_confirm_delete.html', {'book': book})
+
+
+@staff_required
+def category_list_view(request):
+    """List all categories with book counts."""
+    categories = Category.objects.annotate(book_count=Count('books'))
+    return render(
+        request,
+        'catalog/category_list.html',
+        {'categories': categories},
+    )
+
+
+@staff_required
+def category_create_view(request):
+    """Create a new category."""
+    if request.method == 'POST':
+        form = CategoryForm(request.POST)
+        if form.is_valid():
+            category = form.save()
+            messages.success(request, f'Category "{category.name}" created.')
+            return redirect('catalog:category_list')
+    else:
+        form = CategoryForm()
+
+    return render(
+        request,
+        'catalog/category_form.html',
+        {'form': form, 'is_edit': False},
+    )
+
+
+@staff_required
+def category_update_view(request, pk):
+    """Update an existing category."""
+    category = get_object_or_404(Category, pk=pk)
+    if request.method == 'POST':
+        form = CategoryForm(request.POST, instance=category)
+        if form.is_valid():
+            category = form.save()
+            messages.success(request, f'Category "{category.name}" updated.')
+            return redirect('catalog:category_list')
+    else:
+        form = CategoryForm(instance=category)
+
+    return render(
+        request,
+        'catalog/category_form.html',
+        {'form': form, 'category': category, 'is_edit': True},
+    )
+
+
+@staff_required
+def category_delete_view(request, pk):
+    """Delete a category after confirmation."""
+    category = get_object_or_404(Category, pk=pk)
+    if request.method == 'POST':
+        name = category.name
+        category.delete()
+        messages.success(request, f'Category "{name}" deleted.')
+        return redirect('catalog:category_list')
+
+    return render(
+        request,
+        'catalog/category_confirm_delete.html',
+        {'category': category, 'book_count': category.books.count()},
+    )
+
+
+@staff_required
+@require_GET
+def isbn_lookup_view(request):
+    """Query Open Library API by ISBN and return normalized book metadata JSON."""
+    raw_isbn = request.GET.get('isbn', '').strip()
+    clean_isbn = re.sub(r'[\s-]+', '', raw_isbn).upper()
+
+    if not re.fullmatch(r'(\d{9}[\dX]|\d{13})', clean_isbn):
+        return JsonResponse(
+            {'error': 'Please enter a valid 10- or 13-digit ISBN.'},
+            status=400,
+        )
+
+    bibkey = f'ISBN:{clean_isbn}'
+    try:
+        response = requests.get(
+            OPEN_LIBRARY_BOOKS_URL,
+            params={'bibkeys': bibkey, 'format': 'json', 'jscmd': 'data'},
+            timeout=8,
+        )
+        response.raise_for_status()
+        payload = response.json()
+    except requests.RequestException:
+        return JsonResponse(
+            {
+                'error': (
+                    'Unable to reach Open Library right now. '
+                    'Please check your internet connection or fill details manually.'
+                )
+            },
+            status=503,
+        )
+    except ValueError:
+        return JsonResponse(
+            {'error': 'Received an invalid response from Open Library.'},
+            status=502,
+        )
+
+    book_data = payload.get(bibkey)
+    if not book_data:
+        return JsonResponse(
+            {'error': f'No book details found for ISBN {clean_isbn}.'},
+            status=404,
+        )
+
+    authors = ', '.join(
+        author.get('name', '').strip()
+        for author in book_data.get('authors', [])
+        if author.get('name')
+    )
+    publishers = ', '.join(
+        pub.get('name', '').strip()
+        for pub in book_data.get('publishers', [])
+        if pub.get('name')
+    )
+    cover = book_data.get('cover') or {}
+    cover_url = (
+        cover.get('large')
+        or cover.get('medium')
+        or cover.get('small')
+        or ''
+    )
+
+    return JsonResponse({
+        'isbn': clean_isbn,
+        'title': book_data.get('title', ''),
+        'author': authors,
+        'publisher': publishers,
+        'cover_url': cover_url,
+    })

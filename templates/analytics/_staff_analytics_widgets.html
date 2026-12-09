@@ -1,0 +1,276 @@
+<div class="row row-cols-1 row-cols-sm-2 row-cols-lg-5 g-3 mb-4">
+    <div class="col">
+        <div class="lms-card p-3 h-100 d-flex flex-column justify-content-between">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-body-secondary fw-medium">Total Books</span>
+                <span class="lms-icon-pill bg-primary-subtle text-primary" style="width:2.1rem;height:2.1rem;font-size:0.95rem;">
+                    <i class="bi bi-journal-bookmark"></i>
+                </span>
+            </div>
+            <div class="d-flex justify-content-between align-items-end">
+                <div class="h3 font-serif fw-bold mb-0">{{ total_books }}</div>
+                <svg class="lms-sparkline" viewBox="0 0 72 24" aria-hidden="true">
+                    <polyline fill="none" stroke="var(--lms-primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="{{ sparkline_steady }}"/>
+                </svg>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="lms-card p-3 h-100 d-flex flex-column justify-content-between">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-body-secondary fw-medium">Total Members</span>
+                <span class="lms-icon-pill bg-success-subtle text-success" style="width:2.1rem;height:2.1rem;font-size:0.95rem;">
+                    <i class="bi bi-people"></i>
+                </span>
+            </div>
+            <div class="d-flex justify-content-between align-items-end">
+                <div class="h3 font-serif fw-bold mb-0">{{ total_members }}</div>
+                <svg class="lms-sparkline" viewBox="0 0 72 24" aria-hidden="true">
+                    <polyline fill="none" stroke="var(--lms-primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="{{ sparkline_steady }}"/>
+                </svg>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="lms-card p-3 h-100 d-flex flex-column justify-content-between">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-body-secondary fw-medium">Currently Issued</span>
+                <span class="lms-icon-pill bg-warning-subtle text-warning" style="width:2.1rem;height:2.1rem;font-size:0.95rem;">
+                    <i class="bi bi-book"></i>
+                </span>
+            </div>
+            <div class="d-flex justify-content-between align-items-end">
+                <div class="h3 font-serif fw-bold mb-0">{{ currently_issued }}</div>
+                <svg class="lms-sparkline" viewBox="0 0 72 24" aria-hidden="true">
+                    <polyline fill="none" stroke="var(--lms-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="{{ sparkline_issues }}"/>
+                </svg>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="lms-card p-3 h-100 d-flex flex-column justify-content-between {% if overdue_count > 0 %}border-danger{% endif %}">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-body-secondary fw-medium">Overdue</span>
+                <span class="lms-icon-pill bg-danger-subtle text-danger" style="width:2.1rem;height:2.1rem;font-size:0.95rem;">
+                    <i class="bi bi-exclamation-triangle"></i>
+                </span>
+            </div>
+            <div class="d-flex justify-content-between align-items-end">
+                <div class="h3 font-serif fw-bold mb-0 {% if overdue_count > 0 %}text-danger{% endif %}">{{ overdue_count }}</div>
+                <svg class="lms-sparkline" viewBox="0 0 72 24" aria-hidden="true">
+                    <polyline fill="none" stroke="var(--lms-terracotta)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="{{ sparkline_fines }}"/>
+                </svg>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="lms-card p-3 h-100 d-flex flex-column justify-content-between">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-body-secondary fw-medium">Unpaid Fines</span>
+                <span class="lms-icon-pill bg-warning-subtle text-warning" style="width:2.1rem;height:2.1rem;font-size:0.95rem;">
+                    <i class="bi bi-cash-coin"></i>
+                </span>
+            </div>
+            <div class="d-flex justify-content-between align-items-end">
+                <div class="h3 font-serif fw-bold mb-0">Rs {{ total_unpaid_fines }}</div>
+                <svg class="lms-sparkline" viewBox="0 0 72 24" aria-hidden="true">
+                    <polyline fill="none" stroke="var(--lms-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="{{ sparkline_fines }}"/>
+                </svg>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Needs Attention Panel -->
+<section class="lms-card p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <div class="lms-eyebrow">Daily Action Queue</div>
+            <h2 class="h4 font-serif fw-bold mb-0">Needs Attention</h2>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="lms-pill lms-pill-danger">{{ overdue_count }} Overdue</span>
+            <span class="lms-pill lms-pill-warning">{{ waiting_reservations_count }} Reservations</span>
+            <span class="lms-pill lms-pill-neutral">{{ unpaid_fines_count }} Unpaid Fines</span>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h3 class="h6 fw-bold mb-0 text-danger">
+                    <i class="bi bi-exclamation-circle me-1"></i>Overdue Books
+                </h3>
+                <a href="{% url 'circulation:overdue_issues' %}" class="small text-decoration-none">View all</a>
+            </div>
+            {% if overdue_alerts %}
+                <div class="lms-table-wrap" style="max-height: 300px;">
+                    <table class="table table-striped table-hover align-middle lms-table">
+                        <thead>
+                            <tr>
+                                <th>Book</th>
+                                <th>Borrower</th>
+                                <th>Late</th>
+                                <th>Fine</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for issue in overdue_alerts %}
+                                <tr class="table-danger">
+                                    <td class="fw-semibold small">{{ issue.book.title }}</td>
+                                    <td class="small">
+                                        {{ issue.member.get_full_name|default:issue.member.username }}
+                                        <span class="lms-mono text-body-secondary">({{ issue.member.member_code|default:issue.member.username }})</span>
+                                    </td>
+                                    <td><span class="lms-pill lms-pill-danger lms-mono">{{ issue.days_overdue }}d</span></td>
+                                    <td class="lms-mono small fw-semibold text-danger">Rs {{ issue.current_fine_preview }}</td>
+                                    <td class="text-end">
+                                        <form method="post" action="{% url 'analytics:send_overdue_reminder' issue.pk %}" class="d-inline">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                            <button type="submit" class="btn btn-sm btn-danger px-2 py-1 text-nowrap">
+                                                <i class="bi bi-send me-1"></i>Send reminder
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="p-4 text-center border rounded-3 bg-body-tertiary text-body-secondary small">
+                    <i class="bi bi-check-circle text-success me-1"></i>No overdue loans right now.
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="col-lg-5 d-flex flex-column gap-3">
+            <div class="border rounded-3 p-3 bg-body-tertiary">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h3 class="h6 fw-bold mb-0">
+                        <i class="bi bi-bookmark-check text-warning me-1"></i>Reservations Waiting
+                    </h3>
+                    <span class="lms-pill lms-pill-warning lms-mono">{{ waiting_reservations_count }}</span>
+                </div>
+                {% if waiting_reservations_alerts %}
+                    <ul class="list-unstyled mb-0 small d-grid gap-2">
+                        {% for res in waiting_reservations_alerts %}
+                            <li class="d-flex justify-content-between align-items-center border-bottom pb-1">
+                                <span class="text-truncate me-2">
+                                    <strong>{{ res.book.title }}</strong> &mdash; {{ res.member.username }}
+                                </span>
+                                <span class="lms-pill {% if res.status == 'notified' %}lms-pill-success{% else %}lms-pill-warning{% endif %}">
+                                    {{ res.get_status_display }}
+                                </span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="small text-body-secondary mb-0">No active reservation holds.</p>
+                {% endif %}
+            </div>
+
+            <div class="border rounded-3 p-3 bg-body-tertiary">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h3 class="h6 fw-bold mb-0">
+                        <i class="bi bi-cash-stack text-danger me-1"></i>Unpaid Fines
+                    </h3>
+                    <a href="{% url 'circulation:issue_history' %}?fine_status=unpaid" class="small text-decoration-none">Settle</a>
+                </div>
+                {% if unpaid_fines_alerts %}
+                    <ul class="list-unstyled mb-0 small d-grid gap-2">
+                        {% for fine_issue in unpaid_fines_alerts %}
+                            <li class="d-flex justify-content-between align-items-center border-bottom pb-1">
+                                <span class="text-truncate me-2">
+                                    {{ fine_issue.member.get_full_name|default:fine_issue.member.username }} &middot; {{ fine_issue.book.title }}
+                                </span>
+                                <span class="lms-mono fw-semibold text-danger">Rs {{ fine_issue.fine_amount }}</span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="small text-body-secondary mb-0">All settled fines are clear.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Charts Row -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-8">
+        <div class="lms-card p-4 h-100">
+            <h2 class="h6 fw-bold text-uppercase text-body-secondary mb-3">
+                Books Issued Per Month (Last 12 Months)
+            </h2>
+            <div style="height: 260px;">
+                <canvas id="issuesPerMonthChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="lms-card p-4 h-100">
+            <h2 class="h6 fw-bold text-uppercase text-body-secondary mb-3">
+                Top 5 Categories
+            </h2>
+            <div style="height: 260px;">
+                <canvas id="topCategoriesChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="lms-card p-4 h-100">
+            <h2 class="h6 fw-bold text-uppercase text-body-secondary mb-3">
+                Most Borrowed Books
+            </h2>
+            <div style="height: 260px;">
+                <canvas id="mostBorrowedChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="lms-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <h2 class="h6 fw-bold text-uppercase text-body-secondary mb-0">
+                        Issue Activity Heatmap
+                    </h2>
+                    <div class="small text-body-secondary lms-mono">
+                        {{ heatmap.start_date|date:"M d" }} &ndash; {{ heatmap.end_date|date:"M d, Y" }}
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-1 small text-body-secondary">
+                    <span>Less</span>
+                    <span class="heatmap-cell heatmap-level-0"></span>
+                    <span class="heatmap-cell heatmap-level-1"></span>
+                    <span class="heatmap-cell heatmap-level-2"></span>
+                    <span class="heatmap-cell heatmap-level-3"></span>
+                    <span class="heatmap-cell heatmap-level-4"></span>
+                    <span>More</span>
+                </div>
+            </div>
+            <div class="heatmap-grid" aria-label="Issue activity calendar heatmap">
+                {% for week in heatmap.weeks %}
+                    <div class="heatmap-week">
+                        {% for cell in week %}
+                            {% if cell %}
+                                <span
+                                    class="heatmap-cell heatmap-level-{{ cell.level }}"
+                                    title="{{ cell.date|date:'M d, Y' }}: {{ cell.count }} issue{{ cell.count|pluralize }}"
+                                ></span>
+                            {% else %}
+                                <span class="heatmap-cell opacity-0"></span>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>

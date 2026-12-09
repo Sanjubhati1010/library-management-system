@@ -1,0 +1,116 @@
+{% extends 'base.html' %}
+
+{% block title %}My Reservations - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">My Reservations</h1>
+        <p class="text-body-secondary mb-0">Track your queue position, pickup notifications, and reservation history.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'circulation:wishlist' %}" class="btn btn-outline-secondary rounded-pill px-3">
+            <i class="bi bi-heart me-1"></i>Wishlist
+        </a>
+        <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-primary rounded-pill px-4">
+            <i class="bi bi-search me-1"></i>Browse Catalog
+        </a>
+    </div>
+</div>
+
+<div class="lms-card p-4 mb-4">
+    <h2 class="h5 fw-bold mb-3">
+        <i class="bi bi-hourglass-split text-primary me-2"></i>Active Reservations
+    </h2>
+
+    {% if active_reservations %}
+        <div class="row g-3">
+            {% for res in active_reservations %}
+                <div class="col-md-6">
+                    <div class="border rounded-4 p-3 h-100 d-flex flex-column justify-content-between {% if res.status == 'notified' %}border-success bg-success-subtle{% endif %}">
+                        <div>
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <a href="{% url 'catalog:book_detail' res.book.pk %}" class="h6 fw-bold text-decoration-none mb-0">
+                                    {{ res.book.title }}
+                                </a>
+                                {% if res.status == 'notified' %}
+                                    <span class="badge text-bg-success rounded-pill">Ready for Pickup</span>
+                                {% else %}
+                                    <span class="badge text-bg-warning rounded-pill">Waiting</span>
+                                {% endif %}
+                            </div>
+                            <div class="small text-body-secondary mb-2">{{ res.book.author }} &middot; ISBN {{ res.book.isbn }}</div>
+
+                            {% if res.status == 'waiting' %}
+                                <div class="bg-body-tertiary border rounded-3 py-2 px-3 small mb-3">
+                                    <i class="bi bi-people me-1 text-primary"></i>
+                                    <strong>You are #{{ res.queue_position }} in the queue</strong>
+                                </div>
+                            {% elif res.status == 'notified' %}
+                                <div class="alert alert-success border-0 rounded-3 py-2 px-3 small mb-3">
+                                    <i class="bi bi-bell-fill me-1"></i>
+                                    Book is ready! Collect by <strong>{{ res.expires_at|date:"M d, Y H:i" }}</strong> (48-hour hold).
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+                            <span class="small text-body-secondary">Reserved {{ res.reserved_on|date:"M d, Y" }}</span>
+                            <form method="post" action="{% url 'circulation:cancel_reservation' res.pk %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3">
+                                    Cancel Reservation
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="text-center py-4 text-body-secondary">
+            <i class="bi bi-bookmark fs-2 d-block mb-2"></i>
+            <p class="mb-0">You have no active reservations right now.</p>
+        </div>
+    {% endif %}
+</div>
+
+<div class="lms-card p-4">
+    <h2 class="h5 fw-bold mb-3">Past Reservations</h2>
+    {% if past_reservations %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Book</th>
+                        <th>Reserved On</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for res in past_reservations %}
+                        <tr>
+                            <td>
+                                <a href="{% url 'catalog:book_detail' res.book.pk %}" class="fw-medium text-decoration-none">
+                                    {{ res.book.title }}
+                                </a>
+                            </td>
+                            <td>{{ res.reserved_on|date:"M d, Y" }}</td>
+                            <td>
+                                {% if res.status == 'fulfilled' %}
+                                    <span class="badge text-bg-success rounded-pill">Fulfilled</span>
+                                {% else %}
+                                    <span class="badge text-bg-secondary rounded-pill">Cancelled</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="text-body-secondary small mb-0">No past reservations yet.</p>
+    {% endif %}
+</div>
+{% endblock %}

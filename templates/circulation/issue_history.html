@@ -1,0 +1,169 @@
+{% extends 'base.html' %}
+
+{% block title %}Circulation History - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+    <h1 class="h3 fw-bold mb-1">Circulation History</h1>
+    <p class="text-body-secondary mb-0">Complete log of book issues, returns, renewals, and fine settlements.</p>
+</div>
+
+{% include 'circulation/_nav_tabs.html' %}
+
+<form method="get" class="lms-card p-3 p-md-4 mb-4">
+    <div class="row g-3 align-items-end">
+        <div class="col-md-5">
+            <label for="historyQuery" class="form-label small fw-medium text-body-secondary">Search</label>
+            <input
+                type="text"
+                id="historyQuery"
+                name="q"
+                value="{{ query }}"
+                class="form-control"
+                placeholder="Book title, ISBN, member name, or code..."
+            >
+        </div>
+        <div class="col-md-3">
+            <label for="historyStatus" class="form-label small fw-medium text-body-secondary">Loan Status</label>
+            <select id="historyStatus" name="status" class="form-select">
+                <option value="">All Loans</option>
+                <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+                <option value="overdue" {% if status_filter == 'overdue' %}selected{% endif %}>Overdue</option>
+                <option value="returned" {% if status_filter == 'returned' %}selected{% endif %}>Returned</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label for="historyFine" class="form-label small fw-medium text-body-secondary">Fine Status</label>
+            <select id="historyFine" name="fine_status" class="form-select">
+                <option value="">All Fines</option>
+                <option value="unpaid" {% if fine_filter == 'unpaid' %}selected{% endif %}>Unpaid</option>
+                <option value="paid" {% if fine_filter == 'paid' %}selected{% endif %}>Paid</option>
+                <option value="waived" {% if fine_filter == 'waived' %}selected{% endif %}>Waived</option>
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-lms-primary flex-grow-1">Filter</button>
+            {% if query or status_filter or fine_filter %}
+                <a href="{% url 'circulation:issue_history' %}" class="btn btn-outline-secondary">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            {% endif %}
+        </div>
+    </div>
+</form>
+
+<div class="lms-card p-3 p-md-4">
+    <div class="lms-table-wrap">
+        <table class="table table-striped table-hover align-middle lms-table">
+            <thead>
+                <tr>
+                    <th>Book</th>
+                    <th>Member</th>
+                    <th>Issued</th>
+                    <th>Due</th>
+                    <th>Returned</th>
+                    <th>Fine</th>
+                    <th>Status</th>
+                    <th class="text-end">Fine Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for issue in page_obj %}
+                    <tr class="{% if not issue.return_date and issue.is_overdue %}table-danger{% endif %}">
+                        <td>
+                            <div class="fw-semibold">{{ issue.book.title }}</div>
+                            <div class="small text-body-secondary font-monospace">{{ issue.book.isbn }}</div>
+                        </td>
+                        <td>
+                            <a href="{% url 'accounts:member_detail' issue.member.pk %}" class="text-decoration-none fw-medium">
+                                {{ issue.member.get_full_name|default:issue.member.username }}
+                            </a>
+                            <div class="small text-body-secondary font-monospace">{{ issue.member.member_code|default:issue.member.username }}</div>
+                        </td>
+                        <td>{{ issue.issue_date|date:"M d, Y" }}</td>
+                        <td>{{ issue.due_date|date:"M d, Y" }}</td>
+                        <td>{{ issue.return_date|date:"M d, Y"|default:"—" }}</td>
+                        <td>
+                            {% if issue.fine_amount > 0 %}
+                                <span class="fw-semibold">Rs {{ issue.fine_amount }}</span>
+                                {% if issue.fine_waived %}
+                                    <span class="badge text-bg-info rounded-pill ms-1">Waived</span>
+                                {% elif issue.fine_paid %}
+                                    <span class="badge text-bg-success rounded-pill ms-1">Paid</span>
+                                {% else %}
+                                    <span class="badge text-bg-danger rounded-pill ms-1">Unpaid</span>
+                                {% endif %}
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if issue.return_date %}
+                                <span class="badge text-bg-success rounded-pill">Returned</span>
+                            {% elif issue.is_overdue %}
+                                <span class="badge text-bg-danger rounded-pill">Overdue</span>
+                            {% else %}
+                                <span class="badge text-bg-primary rounded-pill">Issued</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            {% if issue.fine_amount > 0 and not issue.fine_paid %}
+                                <div class="d-inline-flex gap-1">
+                                    <form method="post" action="{% url 'circulation:mark_fine_paid' issue.pk %}" class="d-inline">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                        <button type="submit" class="btn btn-outline-success btn-sm rounded-pill px-3">
+                                            Mark Paid
+                                        </button>
+                                    </form>
+                                    {% if is_admin_user %}
+                                        <form method="post" action="{% url 'circulation:waive_fine' issue.pk %}" class="d-inline">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                            <button type="submit" class="btn btn-outline-info btn-sm rounded-pill px-3">
+                                                Waive
+                                            </button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            {% else %}
+                                <span class="text-body-secondary small">—</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="8" class="text-center text-body-secondary py-5">No circulation records found.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if page_obj.has_other_pages %}
+    <nav aria-label="History pagination" class="mt-4">
+        <ul class="pagination justify-content-center mb-0">
+            <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
+                {% if page_obj.has_previous %}
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Previous</a>
+                {% else %}
+                    <span class="page-link">Previous</span>
+                {% endif %}
+            </li>
+            {% for num in page_obj.paginator.page_range %}
+                <li class="page-item {% if page_obj.number == num %}active{% endif %}">
+                    <a class="page-link" href="?page={{ num }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">{{ num }}</a>
+                </li>
+            {% endfor %}
+            <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
+                {% if page_obj.has_next %}
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Next</a>
+                {% else %}
+                    <span class="page-link">Next</span>
+                {% endif %}
+            </li>
+        </ul>
+    </nav>
+{% endif %}
+{% endblock %}

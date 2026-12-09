@@ -1,0 +1,125 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if is_edit %}Edit Member{% else %}Add Member{% endif %} - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+    <a href="{% if is_edit %}{% url 'accounts:member_detail' member.pk %}{% else %}{% url 'accounts:manage_members' %}{% endif %}" class="text-decoration-none small fw-medium">
+        <i class="bi bi-arrow-left me-1"></i>Back
+    </a>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <div class="lms-card p-4 p-md-5">
+            <div class="d-flex justify-content-between align-items-start mb-4">
+                <div>
+                    <h1 class="h3 fw-bold mb-1">{% if is_edit %}Edit Member{% else %}Add New Member{% endif %}</h1>
+                    <p class="text-body-secondary mb-0">
+                        {% if is_edit %}
+                            Update contact details or active membership status.
+                        {% else %}
+                            A unique member code (e.g. LIB-2026-0001) will be generated automatically.
+                        {% endif %}
+                    </p>
+                </div>
+                {% if is_edit and member.member_code %}
+                    <span class="badge text-bg-primary font-monospace px-3 py-2 rounded-pill">
+                        {{ member.member_code }}
+                    </span>
+                {% endif %}
+            </div>
+
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger rounded-3 border-0 small">
+                    {% for error in form.non_field_errors %}
+                        <div>{{ error }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <form method="post" novalidate>
+                {% csrf_token %}
+                <div class="row g-3">
+                    {% if not is_edit %}
+                        <div class="col-12">
+                            <label for="{{ form.username.id_for_label }}" class="form-label fw-medium">Username</label>
+                            {{ form.username }}
+                            {% if form.username.errors %}
+                                <div class="text-danger small mt-1">{{ form.username.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+
+                    <div class="col-sm-6">
+                        <label for="{{ form.first_name.id_for_label }}" class="form-label fw-medium">First Name</label>
+                        {{ form.first_name }}
+                        {% if form.first_name.errors %}
+                            <div class="text-danger small mt-1">{{ form.first_name.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-sm-6">
+                        <label for="{{ form.last_name.id_for_label }}" class="form-label fw-medium">Last Name</label>
+                        {{ form.last_name }}
+                        {% if form.last_name.errors %}
+                            <div class="text-danger small mt-1">{{ form.last_name.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-sm-7">
+                        <label for="{{ form.email.id_for_label }}" class="form-label fw-medium">Email</label>
+                        {{ form.email }}
+                        {% if form.email.errors %}
+                            <div class="text-danger small mt-1">{{ form.email.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-sm-5">
+                        <label for="{{ form.phone.id_for_label }}" class="form-label fw-medium">Phone</label>
+                        {{ form.phone }}
+                        {% if form.phone.errors %}
+                            <div class="text-danger small mt-1">{{ form.phone.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    {% if not is_edit %}
+                        <div class="col-sm-6">
+                            <label for="{{ form.password1.id_for_label }}" class="form-label fw-medium">Password</label>
+                            {{ form.password1 }}
+                            {% if form.password1.errors %}
+                                <div class="text-danger small mt-1">{{ form.password1.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+                        <div class="col-sm-6">
+                            <label for="{{ form.password2.id_for_label }}" class="form-label fw-medium">Confirm Password</label>
+                            {{ form.password2 }}
+                            {% if form.password2.errors %}
+                                <div class="text-danger small mt-1">{{ form.password2.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+
+                    <div class="col-12">
+                        <div class="form-check form-switch mt-2">
+                            {{ form.is_active_member }}
+                            <label class="form-check-label fw-medium" for="{{ form.is_active_member.id_for_label }}">
+                                Active Library Membership
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-lms-primary px-4">
+                        <i class="bi bi-check2-circle me-1"></i>{% if is_edit %}Save Changes{% else %}Create Member{% endif %}
+                    </button>
+                    <a href="{% if is_edit %}{% url 'accounts:member_detail' member.pk %}{% else %}{% url 'accounts:manage_members' %}{% endif %}" class="btn btn-outline-secondary px-4">
+                        Cancel
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

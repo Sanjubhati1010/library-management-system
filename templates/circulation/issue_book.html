@@ -1,0 +1,203 @@
+{% extends 'base.html' %}
+
+{% block title %}Issue Book - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+    <div class="lms-eyebrow">Circulation Desk</div>
+    <h1 class="h2 font-serif fw-bold mb-1">Issue Book</h1>
+    <p class="text-body-secondary mb-0">Two-step checkout: select a member, choose an available volume, and confirm.</p>
+</div>
+
+{% include 'circulation/_nav_tabs.html' %}
+
+<form method="post" id="issueCheckoutForm" novalidate>
+    {% csrf_token %}
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <!-- Step 1: Member -->
+            <div class="lms-card p-4 mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div>
+                        <span class="lms-pill lms-pill-success lms-mono me-2">STEP 1</span>
+                        <span class="h5 font-serif fw-bold mb-0 align-middle">Find &amp; Select Member</span>
+                    </div>
+                </div>
+                <div class="input-group mb-3">
+                    <span class="input-group-text"><i class="bi bi-person-search"></i></span>
+                    <input
+                        type="text"
+                        id="memberSearchInput"
+                        value="{{ member_q }}"
+                        class="form-control"
+                        placeholder="Type member name, username, or LIB-2026-... code..."
+                    >
+                </div>
+                <select name="member" id="id_member" class="form-select" size="5" required>
+                    {% for m in members %}
+                        <option
+                            value="{{ m.pk }}"
+                            data-search="{{ m.get_full_name|lower }} {{ m.username|lower }} {{ m.member_code|default:''|lower }}"
+                            data-name="{{ m.get_full_name|default:m.username }}"
+                            data-code="{{ m.member_code|default:m.username }}"
+                            data-loans="{{ m.active_issues_count }}"
+                            data-active="{% if m.is_active_member %}1{% else %}0{% endif %}"
+                            {% if selected_member_id == m.pk|stringformat:"s" %}selected{% endif %}
+                        >
+                            {{ m.get_full_name|default:m.username }} ({{ m.member_code|default:m.username }}) — {{ m.active_issues_count }}/3 active{% if not m.is_active_member %} [INACTIVE]{% endif %}
+                        </option>
+                    {% empty %}
+                        <option value="" disabled>No members found</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <!-- Step 2: Book -->
+            <div class="lms-card p-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div>
+                        <span class="lms-pill lms-pill-warning lms-mono me-2">STEP 2</span>
+                        <span class="h5 font-serif fw-bold mb-0 align-middle">Find &amp; Select Book</span>
+                    </div>
+                </div>
+                <div class="input-group mb-3">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input
+                        type="text"
+                        id="bookSearchInput"
+                        value="{{ book_q }}"
+                        class="form-control"
+                        placeholder="Type book title or 13-digit ISBN..."
+                    >
+                </div>
+                <select name="book" id="id_book" class="form-select" size="6" required>
+                    {% for b in books %}
+                        <option
+                            value="{{ b.pk }}"
+                            data-search="{{ b.title|lower }} {{ b.isbn|lower }}"
+                            data-title="{{ b.title }}"
+                            data-isbn="{{ b.isbn }}"
+                            data-available="{{ b.available_copies }}"
+                            data-total="{{ b.total_copies }}"
+                            {% if selected_book_id == b.pk|stringformat:"s" %}selected{% endif %}
+                        >
+                            {{ b.title }} (ISBN: {{ b.isbn }}) — {{ b.available_copies }}/{{ b.total_copies }} available
+                        </option>
+                    {% empty %}
+                        <option value="" disabled>No books found</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <!-- Summary Card before confirming -->
+        <div class="col-lg-4">
+            <div class="lms-card lms-card-accent-top p-4 sticky-lg-top" style="top: 5.5rem;">
+                <div class="lms-eyebrow mb-1">Checkout Summary</div>
+                <h2 class="h5 font-serif fw-bold mb-3">Confirm Issue</h2>
+
+                <div class="p-3 rounded-3 border bg-body-tertiary mb-3">
+                    <div class="small text-body-secondary mb-1">Selected Member</div>
+                    <div id="summaryMemberName" class="fw-semibold">None selected</div>
+                    <div id="summaryMemberMeta" class="small lms-mono text-body-secondary">Pick a member in Step 1</div>
+                </div>
+
+                <div class="p-3 rounded-3 border bg-body-tertiary mb-3">
+                    <div class="small text-body-secondary mb-1">Selected Book</div>
+                    <div id="summaryBookTitle" class="fw-semibold">None selected</div>
+                    <div id="summaryBookMeta" class="small lms-mono text-body-secondary">Pick a book in Step 2</div>
+                </div>
+
+                <div class="row g-2 mb-3 small">
+                    <div class="col-6">
+                        <div class="p-2 rounded-3 border bg-body-tertiary">
+                            <div class="text-body-secondary">Issue Date</div>
+                            <div class="fw-semibold lms-mono">{{ today|date:"M d, Y" }}</div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-2 rounded-3 border bg-body-tertiary">
+                            <div class="text-body-secondary">Due Date (+14d)</div>
+                            <div class="fw-semibold lms-mono">{{ default_due_date|date:"M d, Y" }}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="summaryWarning" class="alert alert-danger py-2 px-3 small d-none mb-3"></div>
+
+                <button type="submit" id="confirmIssueBtn" class="btn btn-lms-primary w-100 py-2">
+                    <i class="bi bi-check2-circle me-1"></i>Confirm &amp; Issue Book
+                </button>
+            </div>
+        </div>
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const memberSelect = document.getElementById('id_member');
+    const bookSelect = document.getElementById('id_book');
+    const summaryMemberName = document.getElementById('summaryMemberName');
+    const summaryMemberMeta = document.getElementById('summaryMemberMeta');
+    const summaryBookTitle = document.getElementById('summaryBookTitle');
+    const summaryBookMeta = document.getElementById('summaryBookMeta');
+    const summaryWarning = document.getElementById('summaryWarning');
+
+    function bindLiveFilter(inputId, selectEl) {
+        const input = document.getElementById(inputId);
+        if (!input || !selectEl) return;
+        input.addEventListener('input', function () {
+            const term = input.value.trim().toLowerCase();
+            Array.from(selectEl.options).forEach(function (opt) {
+                const hay = opt.getAttribute('data-search') || opt.textContent.toLowerCase();
+                opt.hidden = term !== '' && !hay.includes(term);
+            });
+        });
+    }
+
+    function syncSummary() {
+        const mOpt = memberSelect && memberSelect.selectedOptions[0];
+        const bOpt = bookSelect && bookSelect.selectedOptions[0];
+        const warnings = [];
+
+        if (mOpt && mOpt.value) {
+            summaryMemberName.textContent = mOpt.getAttribute('data-name');
+            const loans = parseInt(mOpt.getAttribute('data-loans') || '0', 10);
+            const active = mOpt.getAttribute('data-active') === '1';
+            summaryMemberMeta.textContent = `${mOpt.getAttribute('data-code')} · ${loans}/3 active loans`;
+            if (!active) warnings.push('Selected member is inactive.');
+            if (loans >= 3) warnings.push('Member has reached the 3-book limit.');
+        } else {
+            summaryMemberName.textContent = 'None selected';
+            summaryMemberMeta.textContent = 'Pick a member in Step 1';
+        }
+
+        if (bOpt && bOpt.value) {
+            summaryBookTitle.textContent = bOpt.getAttribute('data-title');
+            const avail = parseInt(bOpt.getAttribute('data-available') || '0', 10);
+            const total = bOpt.getAttribute('data-total');
+            summaryBookMeta.textContent = `ISBN ${bOpt.getAttribute('data-isbn')} · ${avail}/${total} available`;
+            if (avail <= 0) warnings.push('Selected book has 0 available copies.');
+        } else {
+            summaryBookTitle.textContent = 'None selected';
+            summaryBookMeta.textContent = 'Pick a book in Step 2';
+        }
+
+        if (warnings.length) {
+            summaryWarning.textContent = warnings.join(' ');
+            summaryWarning.classList.remove('d-none');
+        } else {
+            summaryWarning.classList.add('d-none');
+        }
+    }
+
+    bindLiveFilter('memberSearchInput', memberSelect);
+    bindLiveFilter('bookSearchInput', bookSelect);
+    if (memberSelect) memberSelect.addEventListener('change', syncSummary);
+    if (bookSelect) bookSelect.addEventListener('change', syncSummary);
+    syncSummary();
+})();
+</script>
+{% endblock %}

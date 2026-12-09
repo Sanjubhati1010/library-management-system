@@ -1,0 +1,104 @@
+{% extends 'base.html' %}
+
+{% block title %}Return Book - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+    <h1 class="h3 fw-bold mb-1">Return Book</h1>
+    <p class="text-body-secondary mb-0">Select an active loan, confirm the return date, and settle any overdue fine.</p>
+</div>
+
+{% include 'circulation/_nav_tabs.html' %}
+
+<form method="get" class="lms-card p-3 p-md-4 mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-10">
+            <label for="returnSearch" class="form-label small fw-medium text-body-secondary">Search Active Issues</label>
+            <input
+                type="text"
+                id="returnSearch"
+                name="q"
+                value="{{ query }}"
+                class="form-control"
+                placeholder="Book title, ISBN, member name, or member code..."
+            >
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-lms-primary flex-grow-1">Filter</button>
+            {% if query %}
+                <a href="{% url 'circulation:return_book' %}" class="btn btn-outline-secondary">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            {% endif %}
+        </div>
+    </div>
+</form>
+
+<div class="lms-card p-3 p-md-4">
+    <div class="lms-table-wrap">
+        <table class="table table-striped table-hover align-middle lms-table">
+            <thead>
+                <tr>
+                    <th>Book</th>
+                    <th>Member</th>
+                    <th>Issued</th>
+                    <th>Due Date</th>
+                    <th>Accrued Fine</th>
+                    <th class="text-end">Return Date &amp; Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for issue in active_issues %}
+                    <tr class="{% if issue.is_overdue %}table-danger{% endif %}">
+                        <td>
+                            <div class="fw-semibold">{{ issue.book.title }}</div>
+                            <div class="small text-body-secondary font-monospace">{{ issue.book.isbn }}</div>
+                        </td>
+                        <td>
+                            <div class="fw-medium">{{ issue.member.get_full_name|default:issue.member.username }}</div>
+                            <div class="small text-body-secondary font-monospace">{{ issue.member.member_code|default:issue.member.username }}</div>
+                        </td>
+                        <td>{{ issue.issue_date|date:"M d, Y" }}</td>
+                        <td>
+                            {{ issue.due_date|date:"M d, Y" }}
+                            {% if issue.is_overdue %}
+                                <span class="badge text-bg-danger rounded-pill ms-1">{{ issue.days_overdue }}d late</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if issue.current_fine_preview > 0 %}
+                                <span class="fw-semibold text-danger">Rs {{ issue.current_fine_preview }}</span>
+                            {% else %}
+                                <span class="text-success">Rs 0.00</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <form method="post" class="d-inline-flex align-items-center justify-content-end gap-2">
+                                {% csrf_token %}
+                                <input type="hidden" name="issue_id" value="{{ issue.pk }}">
+                                <input
+                                    type="date"
+                                    name="return_date"
+                                    value="{{ today|date:'Y-m-d' }}"
+                                    class="form-control form-control-sm"
+                                    style="width: auto;"
+                                    aria-label="Return date"
+                                >
+                                <button type="submit" class="btn btn-lms-primary btn-sm rounded-pill px-3">
+                                    <i class="bi bi-check2-square me-1"></i>Return
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center text-body-secondary py-5">
+                            No active issues pending return.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

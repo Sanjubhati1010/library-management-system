@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+
+{% block title %}My Wishlist - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">My Wishlist</h1>
+        <p class="text-body-secondary mb-0">Saved books — you will be notified automatically when an unavailable book becomes available.</p>
+    </div>
+    <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-primary rounded-pill px-4">
+        <i class="bi bi-search me-1"></i>Browse Catalog
+    </a>
+</div>
+
+{% if wishlist_items %}
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+        {% for item in wishlist_items %}
+            <div class="col">
+                <div class="lms-card lms-card-hover p-4 h-100 d-flex flex-column">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                        {% if item.book.category %}
+                            <span class="lms-pill lms-pill-neutral">{{ item.book.category.name }}</span>
+                        {% else %}
+                            <span></span>
+                        {% endif %}
+                        {% if item.book.is_available %}
+                            <span class="badge text-bg-success rounded-pill">Available ({{ item.book.available_copies }})</span>
+                        {% else %}
+                            <span class="badge text-bg-secondary rounded-pill">Out of Stock</span>
+                        {% endif %}
+                    </div>
+                    <h2 class="h5 fw-bold mb-1">{{ item.book.title }}</h2>
+                    <p class="text-body-secondary small mb-3">{{ item.book.author }}</p>
+                    <div class="mt-auto d-flex gap-2">
+                        <a href="{% url 'catalog:book_detail' item.book.pk %}" class="btn btn-outline-primary btn-sm rounded-pill flex-grow-1">
+                            View Book
+                        </a>
+                        <form method="post" action="{% url 'circulation:toggle_wishlist' item.book.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3" title="Remove from wishlist">
+                                <i class="bi bi-heartbreak"></i> Remove
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="lms-card p-5 text-center">
+        <div class="lms-icon-pill bg-danger-subtle text-danger mx-auto mb-3">
+            <i class="bi bi-heart"></i>
+        </div>
+        <h2 class="h5 fw-semibold mb-1">Your wishlist is empty</h2>
+        <p class="text-body-secondary mb-3">Save books from the catalog to get notified when they become available.</p>
+        <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-primary rounded-pill px-4">Explore Books</a>
+    </div>
+{% endif %}
+{% endblock %}

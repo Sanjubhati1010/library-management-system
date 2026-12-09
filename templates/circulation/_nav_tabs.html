@@ -1,0 +1,17 @@
+<div class="d-flex flex-wrap gap-2 mb-4">
+    <a href="{% url 'circulation:issue_book' %}" class="btn btn-sm rounded-pill px-3 {% if request.resolver_match.url_name == 'issue_book' %}btn-lms-primary{% else %}btn-outline-secondary{% endif %}">
+        <i class="bi bi-journal-plus me-1"></i>Issue Book
+    </a>
+    <a href="{% url 'circulation:return_book' %}" class="btn btn-sm rounded-pill px-3 {% if request.resolver_match.url_name == 'return_book' %}btn-lms-primary{% else %}btn-outline-secondary{% endif %}">
+        <i class="bi bi-journal-check me-1"></i>Return Book
+    </a>
+    <a href="{% url 'circulation:active_issues' %}" class="btn btn-sm rounded-pill px-3 {% if request.resolver_match.url_name == 'active_issues' %}btn-lms-primary{% else %}btn-outline-secondary{% endif %}">
+        <i class="bi bi-hourglass-split me-1"></i>Active Issues
+    </a>
+    <a href="{% url 'circulation:overdue_issues' %}" class="btn btn-sm rounded-pill px-3 {% if request.resolver_match.url_name == 'overdue_issues' %}btn-danger{% else %}btn-outline-danger{% endif %}">
+        <i class="bi bi-exclamation-triangle me-1"></i>Overdue
+    </a>
+    <a href="{% url 'circulation:issue_history' %}" class="btn btn-sm rounded-pill px-3 {% if request.resolver_match.url_name == 'issue_history' %}btn-lms-primary{% else %}btn-outline-secondary{% endif %}">
+        <i class="bi bi-clock-history me-1"></i>Full History
+    </a>
+</div>

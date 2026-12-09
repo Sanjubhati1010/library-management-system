@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+
+{% block title %}Page Not Found (404) - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-5">
+    <div class="col-md-8 col-lg-6">
+        <div class="lms-card lms-card-accent-top p-4 p-md-5 text-center">
+            <div class="lms-icon-pill bg-warning-subtle text-warning mx-auto mb-3">
+                <i class="bi bi-journal-x"></i>
+            </div>
+            <div class="lms-eyebrow mb-1">Missing Volume</div>
+            <h1 class="h2 font-serif fw-bold mb-2">This page seems to be checked out</h1>
+            <p class="small lms-mono text-body-secondary mb-3">Page Not Found (404)</p>
+            <p class="text-body-secondary mb-4">
+                We searched the stacks, but the page you requested isn't on this shelf. Let's bring you back to the reading room.
+            </p>
+            <div class="d-flex flex-wrap justify-content-center gap-2">
+                <a href="{% if user.is_authenticated %}{% url 'accounts:home' %}{% else %}{% url 'accounts:login' %}{% endif %}" class="btn btn-lms-primary px-4">
+                    <i class="bi bi-house-door me-1"></i>Return to Desk
+                </a>
+                {% if user.is_authenticated %}
+                    <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-brass px-4">
+                        Browse Catalog
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

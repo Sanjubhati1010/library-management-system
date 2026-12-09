@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+
+{% block title %}Overdue Issues - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+    <h1 class="h3 fw-bold mb-1 text-danger">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>Overdue Issues
+    </h1>
+    <p class="text-body-secondary mb-0">Books past their due date requiring return and fine settlement.</p>
+</div>
+
+{% include 'circulation/_nav_tabs.html' %}
+
+<form method="get" class="lms-card p-3 mb-4">
+    <div class="row g-2 align-items-center">
+        <div class="col-md-10">
+            <input
+                type="text"
+                name="q"
+                value="{{ query }}"
+                class="form-control"
+                placeholder="Search overdue loans by book, ISBN, member, or code..."
+            >
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-danger flex-grow-1">Search</button>
+            {% if query %}
+                <a href="{% url 'circulation:overdue_issues' %}" class="btn btn-outline-secondary">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            {% endif %}
+        </div>
+    </div>
+</form>
+
+<div class="lms-card p-3 p-md-4">
+    <div class="lms-table-wrap">
+        <table class="table table-striped table-hover align-middle lms-table">
+            <thead>
+                <tr>
+                    <th>Book</th>
+                    <th>Member</th>
+                    <th>Due Date</th>
+                    <th>Days Late</th>
+                    <th>Accrued Fine</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for issue in page_obj %}
+                    <tr class="table-danger">
+                        <td>
+                            <div class="fw-semibold">{{ issue.book.title }}</div>
+                            <div class="small text-body-secondary font-monospace">{{ issue.book.isbn }}</div>
+                        </td>
+                        <td>
+                            <a href="{% url 'accounts:member_detail' issue.member.pk %}" class="text-decoration-none fw-medium">
+                                {{ issue.member.get_full_name|default:issue.member.username }}
+                            </a>
+                            <div class="small text-body-secondary font-monospace">{{ issue.member.member_code|default:issue.member.username }}</div>
+                        </td>
+                        <td>{{ issue.due_date|date:"M d, Y" }}</td>
+                        <td>
+                            <span class="badge text-bg-danger rounded-pill">{{ issue.days_overdue }} day{{ issue.days_overdue|pluralize }}</span>
+                        </td>
+                        <td class="fw-bold text-danger">Rs {{ issue.current_fine_preview }}</td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-1">
+                                <form method="post" action="{% url 'circulation:renew_issue' issue.pk %}" class="d-inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                    <button
+                                        type="submit"
+                                        class="btn btn-outline-dark btn-sm rounded-pill px-3"
+                                        {% if issue.renewed or issue.has_active_reservation %}disabled{% endif %}
+                                    >
+                                        Renew
+                                    </button>
+                                </form>
+                                <a href="{% url 'circulation:return_book' %}?q={{ issue.book.isbn }}" class="btn btn-danger btn-sm rounded-pill px-3">
+                                    Return
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center text-body-secondary py-5">
+                            <i class="bi bi-check-circle fs-2 text-success d-block mb-2"></i>
+                            No overdue books right now.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+
+{% block title %}Edit Profile - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+    <a href="{% url 'accounts:my_profile' %}" class="text-decoration-none small fw-medium">
+        <i class="bi bi-arrow-left me-1"></i>Back to My Profile
+    </a>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-md-7 col-lg-5">
+        <div class="lms-card p-4 p-md-5">
+            <h1 class="h3 fw-bold mb-1">Edit My Profile</h1>
+            <p class="text-body-secondary small mb-4">Update your contact phone number or change your password.</p>
+
+            <div class="p-3 rounded-3 bg-body-tertiary mb-4 small">
+                <div class="d-flex justify-content-between mb-1">
+                    <span class="text-body-secondary">Name</span>
+                    <span class="fw-semibold">{{ user.get_full_name|default:user.username }}</span>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span class="text-body-secondary">Email</span>
+                    <span class="fw-semibold">{{ user.email|default:"—" }}</span>
+                </div>
+                {% if user.member_code %}
+                    <div class="d-flex justify-content-between">
+                        <span class="text-body-secondary">Member Code</span>
+                        <span class="fw-semibold font-monospace">{{ user.member_code }}</span>
+                    </div>
+                {% endif %}
+            </div>
+
+            <form method="post" novalidate>
+                {% csrf_token %}
+                <div class="mb-4">
+                    <label for="{{ form.phone.id_for_label }}" class="form-label fw-medium">Phone Number</label>
+                    {{ form.phone }}
+                    {% if form.phone.errors %}
+                        <div class="text-danger small mt-1">{{ form.phone.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+                <div class="d-grid gap-2">
+                    <button type="submit" class="btn btn-lms-primary">
+                        <i class="bi bi-check2-circle me-1"></i>Save Phone Number
+                    </button>
+                    <a href="{% url 'accounts:password_change' %}" class="btn btn-outline-secondary">
+                        <i class="bi bi-key me-1"></i>Change Password
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

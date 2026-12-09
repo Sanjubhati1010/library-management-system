@@ -1,0 +1,424 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}LibraryHub — The Reading Room{% endblock %}</title>
+    <script>
+        (function () {
+            const savedTheme = localStorage.getItem('lms-theme');
+            const theme = savedTheme === 'dark' ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-bs-theme', theme);
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500&family=JetBrains+Mono:wght@400;500;600&display=swap"
+        rel="stylesheet"
+    >
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+        integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
+        crossorigin="anonymous"
+    >
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+        rel="stylesheet"
+    >
+    <link href="{% static 'css/theme.css' %}" rel="stylesheet">
+    {% block extra_css %}{% endblock %}
+</head>
+<body class="min-vh-100 d-flex flex-column">
+    <nav class="navbar navbar-expand-lg sticky-top lms-navbar d-print-none">
+        <div class="container">
+            <a
+                class="navbar-brand lms-brand-mark flex-shrink-0"
+                href="{% if user.is_authenticated %}{% url 'accounts:home' %}{% else %}{% url 'accounts:login' %}{% endif %}"
+            >
+                <svg width="30" height="26" viewBox="0 0 32 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path d="M16 6.5C12.5 3.8 7 3.2 2.5 4.6V23.2C7 21.8 12.5 22.4 16 25.1C19.5 22.4 25 21.8 29.5 23.2V4.6C25 3.2 19.5 3.8 16 6.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                    <path d="M16 6.5V25.1" stroke="#B8860B" stroke-width="2" stroke-linecap="round"/>
+                    <path d="M6.5 9.5H12M6.5 13.5H12M20 9.5H25.5M20 13.5H25.5" stroke="#B8860B" stroke-width="1.6" stroke-linecap="round"/>
+                </svg>
+                <span class="lms-brand-title">LibraryHub</span>
+            </a>
+
+            <button
+                class="navbar-toggler"
+                type="button"
+                data-bs-toggle="collapse"
+                data-bs-target="#mainNavbar"
+                aria-controls="mainNavbar"
+                aria-expanded="false"
+                aria-label="Toggle navigation"
+            >
+                <span class="navbar-toggler-icon"></span>
+            </button>
+
+            <div class="collapse navbar-collapse" id="mainNavbar">
+                <ul class="navbar-nav mx-lg-auto mb-2 mb-lg-0 align-items-lg-center gap-lg-1">
+                    {% if user.is_authenticated %}
+                        {% if user.is_superuser or user.role == 'admin' %}
+                            <li class="nav-item">
+                                <a class="nav-link {% if request.resolver_match.url_name == 'admin_dashboard' %}active{% endif %}" href="{% url 'accounts:admin_dashboard' %}">
+                                    Dashboard
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link {% if request.resolver_match.app_name == 'catalog' and 'category' not in request.resolver_match.url_name and 'review' not in request.resolver_match.url_name %}active{% endif %}" href="{% url 'catalog:book_list' %}">
+                                    Books
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link {% if request.resolver_match.url_name == 'manage_members' %}active{% endif %}" href="{% url 'accounts:manage_members' %}">
+                                    Members
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link {% if request.resolver_match.app_name == 'circulation' %}active{% endif %}" href="{% url 'circulation:issue_book' %}">
+                                    Issue &amp; Return
+                                </a>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <a
+                                    class="nav-link dropdown-toggle {% if 'category' in request.resolver_match.url_name or request.resolver_match.url_name == 'reports' or request.resolver_match.url_name == 'audit_logs' or request.resolver_match.url_name == 'review_list' %}active{% endif %}"
+                                    href="#"
+                                    role="button"
+                                    data-bs-toggle="dropdown"
+                                    aria-expanded="false"
+                                >
+                                    More
+                                </a>
+                                <ul class="dropdown-menu">
+                                    <li>
+                                        <a class="dropdown-item" href="{% url 'catalog:category_list' %}">
+                                            <i class="bi bi-tags me-2"></i>Categories
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item" href="{% url 'analytics:reports' %}">
+                                            <i class="bi bi-file-earmark-spreadsheet me-2"></i>Reports &amp; CSV
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item" href="{% url 'catalog:review_list' %}">
+                                            <i class="bi bi-chat-square-quote me-2"></i>Review Moderation
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item" href="{% url 'analytics:audit_logs' %}">
+                                            <i class="bi bi-journal-text me-2"></i>Audit Logs
+                                        </a>
+                                    </li>
+                                    <li><hr class="dropdown-divider"></li>
+                                    <li>
+                                        <a class="dropdown-item" href="/admin/">
+                                            <i class="bi bi-shield-lock me-2"></i>Django Admin
+                                        </a>
+                                    </li>
+                                </ul>
+                            </li>
+                        {% elif user.role == 'librarian' %}
+                            <li class="nav-item">
+                                <a class="nav-link {% if request.resolver_match.url_name == 'librarian_dashboard' %}active{% endif %}" href="{% url 'accounts:librarian_dashboard' %}">
+                                    Dashboard
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link {% if request.resolver_match.app_name == 'catalog' and 'category' not in request.resolver_match.url_name and 'review' not in request.resolver_match.url_name %}active{% endif %}" href="{% url 'catalog:book_list' %}">
+                                    Manage Books
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link {% if request.resolver_match.url_name == 'manage_members' %}active{% endif %}" href="{% url 'accounts:manage_members' %}">
+                                    Members
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link {% if request.resolver_match.app_name == 'circulation' %}active{% endif %}" href="{% url 'circulation:issue_book' %}">
+                                    Issue &amp; Return
+                                </a>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <a
+                                    class="nav-link dropdown-toggle {% if 'category' in request.resolver_match.url_name or request.resolver_match.url_name == 'reports' or request.resolver_match.url_name == 'review_list' %}active{% endif %}"
+                                    href="#"
+                                    role="button"
+                                    data-bs-toggle="dropdown"
+                                    aria-expanded="false"
+                                >
+                                    More
+                                </a>
+                                <ul class="dropdown-menu">
+                                    <li>
+                                        <a class="dropdown-item" href="{% url 'catalog:category_list' %}">
+                                            <i class="bi bi-tags me-2"></i>Categories
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item" href="{% url 'analytics:reports' %}">
+                                            <i class="bi bi-file-earmark-spreadsheet me-2"></i>Reports &amp; CSV
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item" href="{% url 'catalog:review_list' %}">
+                                            <i class="bi bi-chat-square-quote me-2"></i>Review Moderation
+                                        </a>
+                                    </li>
+                                </ul>
+                            </li>
+                        {% else %}
+                            <li class="nav-item">
+                                <a class="nav-link {% if request.resolver_match.url_name == 'member_dashboard' %}active{% endif %}" href="{% url 'accounts:member_dashboard' %}">
+                                    Home
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link {% if request.resolver_match.app_name == 'catalog' %}active{% endif %}" href="{% url 'catalog:book_list' %}">
+                                    Browse Books
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link {% if request.resolver_match.url_name == 'my_reservations' %}active{% endif %}" href="{% url 'circulation:my_reservations' %}">
+                                    Reservations
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link {% if request.resolver_match.url_name == 'wishlist' %}active{% endif %}" href="{% url 'circulation:wishlist' %}">
+                                    Wishlist
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link {% if request.resolver_match.url_name == 'my_history' %}active{% endif %}" href="{% url 'accounts:my_history' %}">
+                                    My History
+                                </a>
+                            </li>
+                        {% endif %}
+                    {% else %}
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match.url_name == 'login' %}active{% endif %}" href="{% url 'accounts:login' %}">
+                                Sign In
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match.url_name == 'register' %}active{% endif %}" href="{% url 'accounts:register' %}">
+                                Register
+                            </a>
+                        </li>
+                    {% endif %}
+                </ul>
+
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <button
+                        type="button"
+                        id="themeToggle"
+                        class="btn btn-lms-brass btn-sm px-3 d-inline-flex align-items-center gap-2 text-nowrap"
+                        aria-label="Toggle color theme"
+                    >
+                        <i class="bi bi-moon-stars" id="themeToggleIcon"></i>
+                        <span id="themeToggleLabel">Midnight</span>
+                    </button>
+
+                    {% if user.is_authenticated %}
+                        <div class="dropdown">
+                            <button
+                                class="btn btn-sm btn-lms-brass px-3 position-relative d-inline-flex align-items-center"
+                                type="button"
+                                id="notificationBellBtn"
+                                data-bs-toggle="dropdown"
+                                aria-expanded="false"
+                                aria-label="Notifications"
+                            >
+                                <i class="bi bi-bell"></i>
+                                {% if unread_notifications_count > 0 %}
+                                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+                                        {{ unread_notifications_count }}
+                                    </span>
+                                {% endif %}
+                            </button>
+                            <div class="dropdown-menu dropdown-menu-end mt-2 p-0" style="width: min(340px, 90vw);">
+                                <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
+                                    <span class="fw-semibold small font-serif">Notifications</span>
+                                    {% if unread_notifications_count > 0 %}
+                                        <form method="post" action="{% url 'circulation:notifications_mark_all_read' %}">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                            <button type="submit" class="btn btn-link btn-sm p-0 text-decoration-none small">
+                                                Mark all read
+                                            </button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                                <div class="list-group list-group-flush" style="max-height: 300px; overflow-y: auto;">
+                                    {% for note in recent_notifications %}
+                                        <a
+                                            href="{% url 'circulation:notification_read' note.pk %}"
+                                            class="list-group-item list-group-item-action py-2 px-3 {% if not note.is_read %}fw-semibold bg-primary-subtle{% endif %}"
+                                        >
+                                            <div class="small">{{ note.message }}</div>
+                                            <div class="text-body-secondary lms-mono" style="font-size: 0.7rem;">
+                                                {{ note.created_at|timesince }} ago
+                                            </div>
+                                        </a>
+                                    {% empty %}
+                                        <div class="px-3 py-4 text-center small text-body-secondary">
+                                            No notifications yet.
+                                        </div>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="dropdown">
+                            <button
+                                class="btn btn-sm btn-lms-primary px-3 dropdown-toggle d-inline-flex align-items-center gap-2 text-nowrap"
+                                type="button"
+                                data-bs-toggle="dropdown"
+                                aria-expanded="false"
+                            >
+                                <i class="bi bi-person-circle"></i>
+                                <span>{{ user.username }}</span>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end mt-2">
+                                <li class="px-3 py-2 small text-body-secondary">
+                                    <div class="fw-semibold text-body">{{ user.get_full_name|default:user.username }}</div>
+                                    <div class="mb-1">
+                                        {% if user.is_superuser %}Administrator{% else %}{{ user.get_role_display }}{% endif %}
+                                    </div>
+                                    {% if user.member_code %}
+                                        <span class="lms-stamp lms-stamp-available">{{ user.member_code }}</span>
+                                    {% endif %}
+                                </li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li>
+                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:my_profile' %}">
+                                        <i class="bi bi-person-vcard"></i>My Profile
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:member_card' user.pk %}">
+                                        <i class="bi bi-qr-code"></i>QR Library Card
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:profile_edit' %}">
+                                        <i class="bi bi-sliders"></i>Edit Profile
+                                    </a>
+                                </li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li class="px-2 pb-1">
+                                    <form method="post" action="{% url 'accounts:logout' %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="dropdown-item rounded-2 text-danger d-flex align-items-center gap-2">
+                                            <i class="bi bi-box-arrow-right"></i>Sign Out
+                                        </button>
+                                    </form>
+                                </li>
+                            </ul>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container py-4 flex-grow-1">
+        {% block content %}{% endblock %}
+    </main>
+
+    {% if messages %}
+        <div class="toast-container position-fixed bottom-0 end-0 p-3 d-print-none" style="z-index: 1080;" aria-live="polite" aria-atomic="true">
+            {% for message in messages %}
+                {% with tag=message.tags|default:'info' %}
+                    <div
+                        class="toast show lms-toast lms-toast-{% if tag == 'error' %}danger{% else %}{{ tag }}{% endif %}"
+                        role="alert"
+                        aria-live="assertive"
+                        aria-atomic="true"
+                        data-bs-delay="5500"
+                    >
+                        <div class="toast-header bg-transparent border-bottom">
+                            <i class="bi {% if tag == 'error' or tag == 'danger' %}bi-exclamation-triangle-fill text-danger{% elif tag == 'warning' %}bi-exclamation-circle-fill text-warning{% elif tag == 'success' %}bi-check-circle-fill text-success{% else %}bi-info-circle-fill text-primary{% endif %} me-2"></i>
+                            <strong class="me-auto font-serif small">LibraryHub</strong>
+                            <small class="lms-mono text-body-secondary">now</small>
+                            <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+                        </div>
+                        <div class="toast-body small">
+                            {{ message }}
+                        </div>
+                    </div>
+                {% endwith %}
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <footer class="lms-footer py-3 mt-auto d-print-none">
+        <div class="container d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 small">
+            <div class="d-flex align-items-center gap-2">
+                <span class="font-serif fw-semibold text-body">LibraryHub</span>
+                <span>&middot;</span>
+                <span>The Reading Room</span>
+            </div>
+            <div>
+                {% if user.is_authenticated %}
+                    Signed in as <span class="fw-medium text-body">{{ user.username }}</span>
+                    <span class="lms-mono">({% if user.is_superuser %}Admin{% else %}{{ user.get_role_display }}{% endif %})</span>
+                {% else %}
+                    Reading Room Guest Session
+                {% endif %}
+            </div>
+        </div>
+    </footer>
+
+    <script
+        src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+        integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
+        crossorigin="anonymous"
+    ></script>
+    <script
+        src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
+        crossorigin="anonymous"
+    ></script>
+    <script>
+        (function () {
+            const toggleBtn = document.getElementById('themeToggle');
+            const toggleIcon = document.getElementById('themeToggleIcon');
+            const toggleLabel = document.getElementById('themeToggleLabel');
+
+            function syncButton(theme) {
+                if (!toggleBtn) return;
+                if (theme === 'dark') {
+                    toggleIcon.className = 'bi bi-sun';
+                    toggleLabel.textContent = 'Paper';
+                } else {
+                    toggleIcon.className = 'bi bi-moon-stars';
+                    toggleLabel.textContent = 'Midnight';
+                }
+            }
+
+            const current = document.documentElement.getAttribute('data-bs-theme') || 'light';
+            syncButton(current);
+
+            if (toggleBtn) {
+                toggleBtn.addEventListener('click', function () {
+                    const active = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'dark' : 'light';
+                    const next = active === 'dark' ? 'light' : 'dark';
+                    document.documentElement.setAttribute('data-bs-theme', next);
+                    localStorage.setItem('lms-theme', next);
+                    syncButton(next);
+                });
+            }
+
+            if (typeof bootstrap !== 'undefined' && bootstrap.Toast) {
+                document.querySelectorAll('.toast').forEach(function (el) {
+                    new bootstrap.Toast(el).show();
+                });
+            }
+        })();
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

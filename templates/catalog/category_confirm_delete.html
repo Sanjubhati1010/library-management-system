@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+
+{% block title %}Delete Category - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-4">
+    <div class="col-md-7 col-lg-5">
+        <div class="lms-card p-4 p-md-5 text-center">
+            <div class="lms-icon-pill bg-danger-subtle text-danger mx-auto mb-3">
+                <i class="bi bi-trash"></i>
+            </div>
+            <h1 class="h4 fw-bold mb-2">Delete Category</h1>
+            <p class="text-body-secondary mb-4">
+                Delete <strong>{{ category.name }}</strong>?
+                {% if book_count %}
+                    {{ book_count }} book{{ book_count|pluralize }} will remain in the catalog without a category.
+                {% endif %}
+            </p>
+            <form method="post" class="d-flex justify-content-center gap-2">
+                {% csrf_token %}
+                <a href="{% url 'catalog:category_list' %}" class="btn btn-outline-secondary px-4">Cancel</a>
+                <button type="submit" class="btn btn-danger px-4">Yes, Delete</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

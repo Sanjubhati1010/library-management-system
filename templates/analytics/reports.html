@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+
+{% block title %}Reports &amp; CSV Exports - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Reports &amp; CSV Export</h1>
+        <p class="text-body-secondary mb-0">Download structured CSV datasets for audits, member tracking, and inventory.</p>
+    </div>
+    <a href="{% url 'accounts:home' %}" class="btn btn-outline-secondary rounded-pill px-3">
+        <i class="bi bi-arrow-left me-1"></i>Dashboard
+    </a>
+</div>
+
+<div class="row g-4">
+    <div class="col-md-4">
+        <div class="lms-card lms-card-hover p-4 h-100 d-flex flex-column">
+            <div class="lms-icon-pill bg-danger-subtle text-danger mb-3">
+                <i class="bi bi-exclamation-triangle"></i>
+            </div>
+            <h2 class="h5 fw-bold">Overdue Books Report</h2>
+            <p class="text-body-secondary small flex-grow-1">
+                Lists all unreturned books past their due date with borrower contact codes, days late, and estimated fines.
+            </p>
+            <div class="mb-3">
+                <span class="badge rounded-pill text-bg-danger">{{ overdue_count }} overdue record{{ overdue_count|pluralize }}</span>
+            </div>
+            <a href="{% url 'analytics:export_overdue_csv' %}" class="btn btn-danger rounded-pill px-4">
+                <i class="bi bi-download me-1"></i>Export Overdue CSV
+            </a>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="lms-card lms-card-hover p-4 h-100 d-flex flex-column">
+            <div class="lms-icon-pill bg-primary-subtle text-primary mb-3">
+                <i class="bi bi-person-lines-fill"></i>
+            </div>
+            <h2 class="h5 fw-bold">Member History Report</h2>
+            <p class="text-body-secondary small">
+                Exports checkout dates, due dates, return dates, and fine settlements across all members or one specific member.
+            </p>
+            <div class="mb-3">
+                <span class="badge rounded-pill text-bg-primary">{{ total_issues_count }} total loan{{ total_issues_count|pluralize }}</span>
+            </div>
+            <form method="get" action="{% url 'analytics:export_member_history_csv' %}" class="mt-auto">
+                <label for="memberExportSelect" class="form-label small fw-medium text-body-secondary">Filter by Member (optional)</label>
+                <select id="memberExportSelect" name="member_id" class="form-select form-select-sm mb-3">
+                    <option value="">All Members</option>
+                    {% for m in members %}
+                        <option value="{{ m.pk }}">
+                            {{ m.get_full_name|default:m.username }} ({{ m.member_code|default:m.username }})
+                        </option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-lms-primary w-100 rounded-pill px-4">
+                    <i class="bi bi-download me-1"></i>Export History CSV
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="lms-card lms-card-hover p-4 h-100 d-flex flex-column">
+            <div class="lms-icon-pill bg-success-subtle text-success mb-3">
+                <i class="bi bi-box-seam"></i>
+            </div>
+            <h2 class="h5 fw-bold">Full Inventory Report</h2>
+            <p class="text-body-secondary small flex-grow-1">
+                Complete catalog inventory with copy counts, shelf locations, and borrow totals (including books never borrowed).
+            </p>
+            <div class="mb-3 d-flex flex-wrap gap-1">
+                <span class="badge rounded-pill text-bg-success">{{ total_books_count }} total titles</span>
+                <span class="badge rounded-pill text-bg-secondary">{{ never_borrowed_count }} never borrowed</span>
+            </div>
+            <a href="{% url 'analytics:export_inventory_csv' %}" class="btn btn-success rounded-pill px-4 mt-auto">
+                <i class="bi bi-download me-1"></i>Export Inventory CSV
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}

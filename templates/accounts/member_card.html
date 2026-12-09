@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+
+{% block title %}QR Library Card - {{ member.get_full_name|default:member.username }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 d-print-none">
+    <a href="{% url 'accounts:member_detail' member.pk %}" class="text-decoration-none small fw-medium">
+        <i class="bi bi-arrow-left me-1"></i>Back to Profile
+    </a>
+    <button type="button" onclick="window.print()" class="btn btn-lms-primary px-4">
+        <i class="bi bi-printer me-1"></i>Print Vintage Card
+    </button>
+</div>
+
+<div class="lms-vintage-card mx-auto">
+    <div class="lms-vintage-card-inner">
+        <div class="lms-vintage-card-header px-4 py-3 d-flex justify-content-between align-items-center">
+            <div class="d-flex align-items-center gap-2">
+                <svg width="26" height="22" viewBox="0 0 32 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path d="M16 6.5C12.5 3.8 7 3.2 2.5 4.6V23.2C7 21.8 12.5 22.4 16 25.1C19.5 22.4 25 21.8 29.5 23.2V4.6C25 3.2 19.5 3.8 16 6.5Z" stroke="#FAF3E3" stroke-width="2" stroke-linejoin="round"/>
+                    <path d="M16 6.5V25.1" stroke="#D4A024" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                <div>
+                    <div class="font-serif fw-bold lh-sm">LibraryHub &middot; The Reading Room</div>
+                    <div class="lms-mono" style="font-size: 0.68rem; letter-spacing: 0.12em; opacity: 0.85;">OFFICIAL BORROWER CARD</div>
+                </div>
+            </div>
+            {% if member.is_active_member %}
+                <span class="lms-stamp lms-stamp-available" style="border-color: #FAF3E3; color: #1F4D3A; background: #FAF3E3;">ACTIVE</span>
+            {% else %}
+                <span class="lms-stamp lms-stamp-issued" style="border-color: #FAF3E3; color: #C2562F; background: #FAF3E3;">INACTIVE</span>
+            {% endif %}
+        </div>
+
+        <div class="p-4">
+            <div class="row g-4 align-items-center">
+                <div class="col-sm-7">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <div class="lms-vintage-photo d-flex flex-column align-items-center justify-content-center flex-shrink-0">
+                            <span class="font-serif fw-bold fs-2">
+                                {{ member.first_name|default:member.username|slice:":1"|upper }}{{ member.last_name|slice:":1"|upper }}
+                            </span>
+                            <span class="lms-mono mt-1" style="font-size: 0.65rem; letter-spacing: 0.1em;">READER</span>
+                        </div>
+                        <div>
+                            <div class="lms-mono text-uppercase" style="font-size: 0.68rem; color: #655B4E;">Cardholder Name</div>
+                            <h1 class="h4 font-serif fw-bold mb-1" style="color: #1F1B16;">
+                                {{ member.get_full_name|default:member.username }}
+                            </h1>
+                            <div class="small lms-mono" style="color: #655B4E;">@{{ member.username }}</div>
+                        </div>
+                    </div>
+
+                    <div class="row g-2 small">
+                        <div class="col-7">
+                            <div class="lms-mono text-uppercase" style="font-size: 0.66rem; color: #655B4E;">Member Code</div>
+                            <div class="fw-bold lms-mono" style="color: #1F4D3A; font-size: 0.95rem;">{{ member.member_code }}</div>
+                        </div>
+                        <div class="col-5">
+                            <div class="lms-mono text-uppercase" style="font-size: 0.66rem; color: #655B4E;">Issued On</div>
+                            <div class="fw-semibold lms-mono" style="color: #1F1B16;">{{ member.date_joined|date:"M d, Y" }}</div>
+                        </div>
+                        <div class="col-12 pt-2 border-top" style="border-color: rgba(138, 115, 85, 0.35) !important;">
+                            <div class="lms-mono" style="font-size: 0.68rem; color: #655B4E;">
+                                CLASSIFICATION: {{ member.get_role_display|upper }} &middot; NON-TRANSFERABLE
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-sm-5 text-center">
+                    <div class="lms-vintage-qr mb-2">
+                        <img
+                            src="{{ qr_data_uri }}"
+                            alt="QR code for {{ member.member_code }}"
+                            width="148"
+                            height="148"
+                        >
+                    </div>
+                    <div class="small lms-mono fw-semibold" style="color: #1F1B16;">{{ member.member_code }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

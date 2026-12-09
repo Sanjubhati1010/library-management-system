@@ -1,0 +1,27 @@
+# Virtual environments
+.venv/
+venv/
+
+# Python bytecode & caches
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Database
+db.sqlite3
+db.sqlite3-journal
+
+# Media & collected static files
+media/
+staticfiles/
+
+# Environment variables
+.env
+
+# IDE & editor files
+.vscode/
+.idea/
+
+# Logs
+*.log

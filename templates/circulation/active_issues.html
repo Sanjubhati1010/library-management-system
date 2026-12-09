@@ -1,0 +1,144 @@
+{% extends 'base.html' %}
+
+{% block title %}Active Issues - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Active Issues</h1>
+        <p class="text-body-secondary mb-0">Currently checked-out books (overdue loans are highlighted in red).</p>
+    </div>
+    <a href="{% url 'circulation:issue_book' %}" class="btn btn-lms-primary rounded-pill px-4">
+        <i class="bi bi-plus-lg me-1"></i>Issue Book
+    </a>
+</div>
+
+{% include 'circulation/_nav_tabs.html' %}
+
+<form method="get" class="lms-card p-3 mb-4">
+    <div class="row g-2 align-items-center">
+        <div class="col-md-10">
+            <input
+                type="text"
+                name="q"
+                value="{{ query }}"
+                class="form-control"
+                placeholder="Search by book title, ISBN, member name, or member code..."
+            >
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-lms-primary flex-grow-1">Search</button>
+            {% if query %}
+                <a href="{% url 'circulation:active_issues' %}" class="btn btn-outline-secondary">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            {% endif %}
+        </div>
+    </div>
+</form>
+
+<div class="lms-card p-3 p-md-4">
+    <div class="lms-table-wrap">
+        <table class="table table-striped table-hover align-middle lms-table">
+            <thead>
+                <tr>
+                    <th>Book</th>
+                    <th>Member</th>
+                    <th>Issued</th>
+                    <th>Due Date</th>
+                    <th>Est. Fine</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for issue in page_obj %}
+                    <tr class="{% if issue.is_overdue %}table-danger{% endif %}">
+                        <td>
+                            <div class="fw-semibold">{{ issue.book.title }}</div>
+                            <div class="small text-body-secondary font-monospace">{{ issue.book.isbn }}</div>
+                        </td>
+                        <td>
+                            <a href="{% url 'accounts:member_detail' issue.member.pk %}" class="text-decoration-none fw-medium">
+                                {{ issue.member.get_full_name|default:issue.member.username }}
+                            </a>
+                            <div class="small text-body-secondary font-monospace">{{ issue.member.member_code|default:issue.member.username }}</div>
+                        </td>
+                        <td>{{ issue.issue_date|date:"M d, Y" }}</td>
+                        <td>{{ issue.due_date|date:"M d, Y" }}</td>
+                        <td>
+                            {% if issue.current_fine_preview > 0 %}
+                                <span class="fw-semibold text-danger">Rs {{ issue.current_fine_preview }}</span>
+                            {% else %}
+                                Rs 0.00
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if issue.is_overdue %}
+                                <span class="badge text-bg-danger rounded-pill">Overdue ({{ issue.days_overdue }}d)</span>
+                            {% else %}
+                                <span class="badge text-bg-primary rounded-pill">Issued</span>
+                            {% endif %}
+                            {% if issue.renewed %}
+                                <span class="badge text-bg-secondary rounded-pill">Renewed</span>
+                            {% endif %}
+                            {% if issue.has_active_reservation %}
+                                <span class="badge text-bg-info rounded-pill">Reserved</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-1">
+                                <form method="post" action="{% url 'circulation:renew_issue' issue.pk %}" class="d-inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                    <button
+                                        type="submit"
+                                        class="btn btn-outline-primary btn-sm rounded-pill px-3"
+                                        {% if issue.renewed or issue.has_active_reservation %}disabled{% endif %}
+                                        title="Extend due date by 7 days"
+                                    >
+                                        <i class="bi bi-arrow-repeat me-1"></i>Renew
+                                    </button>
+                                </form>
+                                <a href="{% url 'circulation:return_book' %}?q={{ issue.book.isbn }}" class="btn btn-outline-success btn-sm rounded-pill px-3">
+                                    Return
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="7" class="text-center text-body-secondary py-5">No active issues found.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if page_obj.has_other_pages %}
+    <nav aria-label="Active issues pagination" class="mt-4">
+        <ul class="pagination justify-content-center mb-0">
+            <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
+                {% if page_obj.has_previous %}
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Previous</a>
+                {% else %}
+                    <span class="page-link">Previous</span>
+                {% endif %}
+            </li>
+            {% for num in page_obj.paginator.page_range %}
+                <li class="page-item {% if page_obj.number == num %}active{% endif %}">
+                    <a class="page-link" href="?page={{ num }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">{{ num }}</a>
+                </li>
+            {% endfor %}
+            <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
+                {% if page_obj.has_next %}
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Next</a>
+                {% else %}
+                    <span class="page-link">Next</span>
+                {% endif %}
+            </li>
+        </ul>
+    </nav>
+{% endif %}
+{% endblock %}

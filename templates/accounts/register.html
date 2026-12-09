@@ -1,0 +1,107 @@
+{% extends 'base.html' %}
+
+{% block title %}Register - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-3 py-md-4">
+    <div class="col-md-8 col-lg-6">
+        <div class="lms-auth-card p-4 p-md-5">
+            <div class="text-center mb-4">
+                <div class="d-inline-flex align-items-center justify-content-center mb-2 text-primary">
+                    <svg width="42" height="36" viewBox="0 0 32 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                        <path d="M16 6.5C12.5 3.8 7 3.2 2.5 4.6V23.2C7 21.8 12.5 22.4 16 25.1C19.5 22.4 25 21.8 29.5 23.2V4.6C25 3.2 19.5 3.8 16 6.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                        <path d="M16 6.5V25.1" stroke="#B8860B" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M6.5 9.5H12M6.5 13.5H12M20 9.5H25.5M20 13.5H25.5" stroke="#B8860B" stroke-width="1.6" stroke-linecap="round"/>
+                    </svg>
+                </div>
+                <div class="lms-eyebrow mb-1">Membership Desk</div>
+                <h1 class="h2 fw-bold mb-1">Apply for Membership</h1>
+                <p class="text-body-secondary small mb-0">
+                    Receive an instant member code to borrow, reserve, and track your reading goals
+                </p>
+            </div>
+
+            <div class="lms-section-divider my-3">
+                <i class="bi bi-bookmark-star small"></i>
+            </div>
+
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger rounded-3 small">
+                    {% for error in form.non_field_errors %}
+                        <div>{{ error }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <form method="post" novalidate>
+                {% csrf_token %}
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <label for="{{ form.first_name.id_for_label }}" class="form-label small fw-semibold">First Name</label>
+                        {{ form.first_name }}
+                        {% if form.first_name.errors %}
+                            <div class="text-danger small mt-1">{{ form.first_name.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="col-sm-6">
+                        <label for="{{ form.last_name.id_for_label }}" class="form-label small fw-semibold">Last Name</label>
+                        {{ form.last_name }}
+                        {% if form.last_name.errors %}
+                            <div class="text-danger small mt-1">{{ form.last_name.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="col-12">
+                        <label for="{{ form.username.id_for_label }}" class="form-label small fw-semibold">Username</label>
+                        {{ form.username }}
+                        {% if form.username.errors %}
+                            <div class="text-danger small mt-1">{{ form.username.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="col-sm-7">
+                        <label for="{{ form.email.id_for_label }}" class="form-label small fw-semibold">Email</label>
+                        {{ form.email }}
+                        {% if form.email.errors %}
+                            <div class="text-danger small mt-1">{{ form.email.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="col-sm-5">
+                        <label for="{{ form.phone.id_for_label }}" class="form-label small fw-semibold">Phone</label>
+                        {{ form.phone }}
+                        {% if form.phone.errors %}
+                            <div class="text-danger small mt-1">{{ form.phone.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="col-sm-6">
+                        <label for="{{ form.password1.id_for_label }}" class="form-label small fw-semibold">Password</label>
+                        {{ form.password1 }}
+                        {% if form.password1.errors %}
+                            <div class="text-danger small mt-1">{{ form.password1.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="col-sm-6">
+                        <label for="{{ form.password2.id_for_label }}" class="form-label small fw-semibold">Confirm Password</label>
+                        {{ form.password2 }}
+                        {% if form.password2.errors %}
+                            <div class="text-danger small mt-1">{{ form.password2.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-lms-primary w-100 py-2 mt-4">
+                    <i class="bi bi-check2-circle me-2"></i>Create Member Account
+                </button>
+            </form>
+
+            <div class="lms-section-divider my-4">
+                <span class="small lms-mono text-body-secondary">Already Registered?</span>
+            </div>
+
+            <div class="d-grid">
+                <a href="{% url 'accounts:login' %}" class="btn btn-lms-brass">
+                    <i class="bi bi-box-arrow-in-right me-2"></i>Sign In Instead
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

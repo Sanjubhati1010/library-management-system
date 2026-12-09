@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ section_title }} - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-4">
+    <div class="col-lg-8">
+        <div class="lms-card p-4 p-md-5 text-center">
+            <div class="lms-icon-pill bg-primary-subtle text-primary mx-auto mb-3">
+                <i class="bi {{ section_icon }}"></i>
+            </div>
+            <h1 class="h3 fw-bold mb-2">{{ section_title }}</h1>
+            <p class="text-body-secondary mb-4">{{ section_subtitle }}</p>
+            <div class="d-inline-flex align-items-center gap-2 badge rounded-pill text-bg-light border px-3 py-2 mb-4">
+                <i class="bi bi-check-circle-fill text-success"></i>
+                <span>Role access verified &mdash; module ready for upcoming phase implementation</span>
+            </div>
+            <div>
+                <a href="{% url 'accounts:home' %}" class="btn btn-lms-primary px-4">
+                    <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

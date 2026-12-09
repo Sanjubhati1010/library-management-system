@@ -1,0 +1,13 @@
+<div class="generated-book-cover {{ extra_class|default:'' }}" style="background-color: {{ book.cover_palette_color }};">
+    <div class="generated-book-frame">
+        <div class="small text-uppercase opacity-75" style="font-size: 0.62rem; letter-spacing: 0.12em;">
+            {{ book.category.name|default:"Library Edition" }}
+        </div>
+        <div class="generated-book-title {% if large %}fs-5{% else %}fs-6{% endif %} my-auto">
+            {{ book.title }}
+        </div>
+        <div class="generated-book-author">
+            {{ book.author }}
+        </div>
+    </div>
+</div>

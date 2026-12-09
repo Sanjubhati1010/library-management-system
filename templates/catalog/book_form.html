@@ -1,0 +1,261 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if is_edit %}Edit Book{% else %}Add Book{% endif %} - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+    <a href="{% if is_edit %}{% url 'catalog:book_detail' book.pk %}{% else %}{% url 'catalog:book_list' %}{% endif %}" class="text-decoration-none small fw-medium">
+        <i class="bi bi-arrow-left me-1"></i>Back
+    </a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="lms-card p-4 p-md-5">
+            <h1 class="h3 fw-bold mb-1">{% if is_edit %}Edit Book{% else %}Add New Book{% endif %}</h1>
+            <p class="text-body-secondary mb-4">
+                {% if is_edit %}
+                    Update book metadata, shelf location, and inventory counts.
+                {% else %}
+                    Enter an ISBN to auto-fill details from Open Library, or complete the form manually.
+                {% endif %}
+            </p>
+
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger rounded-3 border-0 small">
+                    {% for error in form.non_field_errors %}
+                        <div>{{ error }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <form method="post" novalidate>
+                {% csrf_token %}
+
+                <div class="mb-3">
+                    <label for="{{ form.isbn.id_for_label }}" class="form-label fw-medium">ISBN</label>
+                    <div class="input-group">
+                        {{ form.isbn }}
+                        <button
+                            type="button"
+                            id="fetchIsbnBtn"
+                            class="btn btn-outline-primary"
+                            data-lookup-url="{% url 'catalog:isbn_lookup' %}"
+                        >
+                            <i class="bi bi-magic me-1"></i>Fetch details
+                        </button>
+                    </div>
+                    <div id="isbnLookupStatus" class="small mt-2 d-none"></div>
+                    {% if form.isbn.errors %}
+                        <div class="text-danger small mt-1">{{ form.isbn.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label for="{{ form.title.id_for_label }}" class="form-label fw-medium">Title</label>
+                        {{ form.title }}
+                        {% if form.title.errors %}
+                            <div class="text-danger small mt-1">{{ form.title.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="{{ form.author.id_for_label }}" class="form-label fw-medium">Author</label>
+                        {{ form.author }}
+                        {% if form.author.errors %}
+                            <div class="text-danger small mt-1">{{ form.author.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="{{ form.category.id_for_label }}" class="form-label fw-medium">Category</label>
+                        {{ form.category }}
+                        {% if form.category.errors %}
+                            <div class="text-danger small mt-1">{{ form.category.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="{{ form.publisher.id_for_label }}" class="form-label fw-medium">Publisher</label>
+                        {{ form.publisher }}
+                        {% if form.publisher.errors %}
+                            <div class="text-danger small mt-1">{{ form.publisher.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="{{ form.shelf_location.id_for_label }}" class="form-label fw-medium">Shelf Location</label>
+                        {{ form.shelf_location }}
+                        {% if form.shelf_location.errors %}
+                            <div class="text-danger small mt-1">{{ form.shelf_location.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="{{ form.publication_year.id_for_label }}" class="form-label fw-medium">Publication Year</label>
+                        {{ form.publication_year }}
+                        {% if form.publication_year.errors %}
+                            <div class="text-danger small mt-1">{{ form.publication_year.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="{{ form.pages.id_for_label }}" class="form-label fw-medium">Pages</label>
+                        {{ form.pages }}
+                        {% if form.pages.errors %}
+                            <div class="text-danger small mt-1">{{ form.pages.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="{{ form.language.id_for_label }}" class="form-label fw-medium">Language</label>
+                        {{ form.language }}
+                        {% if form.language.errors %}
+                            <div class="text-danger small mt-1">{{ form.language.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="{{ form.total_copies.id_for_label }}" class="form-label fw-medium">Total Copies</label>
+                        {{ form.total_copies }}
+                        {% if form.total_copies.errors %}
+                            <div class="text-danger small mt-1">{{ form.total_copies.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="{{ form.available_copies.id_for_label }}" class="form-label fw-medium">Available Copies</label>
+                        {{ form.available_copies }}
+                        {% if form.available_copies.errors %}
+                            <div class="text-danger small mt-1">{{ form.available_copies.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-12">
+                        <label for="{{ form.cover_url.id_for_label }}" class="form-label fw-medium">Cover URL</label>
+                        {{ form.cover_url }}
+                        {% if form.cover_url.errors %}
+                            <div class="text-danger small mt-1">{{ form.cover_url.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-12">
+                        <label for="{{ form.description.id_for_label }}" class="form-label fw-medium">Description</label>
+                        {{ form.description }}
+                        {% if form.description.errors %}
+                            <div class="text-danger small mt-1">{{ form.description.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-lms-primary px-4">
+                        <i class="bi bi-check2-circle me-1"></i>{% if is_edit %}Save Changes{% else %}Add Book{% endif %}
+                    </button>
+                    <a href="{% url 'catalog:book_list' %}" class="btn btn-outline-secondary px-4">Cancel</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="lms-card p-4 text-center">
+            <h2 class="h6 fw-semibold text-uppercase text-body-secondary mb-3">Cover Preview</h2>
+            <div class="rounded-4 overflow-hidden bg-body-tertiary border d-flex align-items-center justify-content-center mx-auto" style="height: 280px; max-width: 210px;">
+                <img id="coverPreviewImg" src="{% if is_edit %}{{ book.cover_image_url }}{% else %}{{ form.cover_url.value|default:'' }}{% endif %}" alt="Book cover preview" loading="lazy" class="w-100 h-100 object-fit-cover {% if not is_edit and not form.cover_url.value %}d-none{% endif %}" onerror="this.classList.add('d-none'); document.getElementById('coverPreviewPlaceholder').classList.remove('d-none');">
+                <div id="coverPreviewPlaceholder" class="w-100 h-100 {% if is_edit or form.cover_url.value %}d-none{% endif %}">
+                    {% if is_edit %}
+                        {% include 'catalog/_generated_cover.html' with book=book %}
+                    {% else %}
+                        <div class="text-body-secondary p-3 d-flex flex-column align-items-center justify-content-center h-100">
+                            <i class="bi bi-image fs-1 d-block mb-2"></i>
+                            <span class="small">Cover image appears here</span>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const isbnInput = document.getElementById('id_isbn');
+    const titleInput = document.getElementById('id_title');
+    const authorInput = document.getElementById('id_author');
+    const publisherInput = document.getElementById('id_publisher');
+    const coverInput = document.getElementById('id_cover_url');
+    const fetchBtn = document.getElementById('fetchIsbnBtn');
+    const statusBox = document.getElementById('isbnLookupStatus');
+    const coverImg = document.getElementById('coverPreviewImg');
+    const coverPlaceholder = document.getElementById('coverPreviewPlaceholder');
+
+    function updateCoverPreview(url) {
+        if (!coverImg || !coverPlaceholder) return;
+        if (url) {
+            coverImg.src = url;
+            coverImg.classList.remove('d-none');
+            coverPlaceholder.classList.add('d-none');
+        } else {
+            coverImg.classList.add('d-none');
+            coverPlaceholder.classList.remove('d-none');
+        }
+    }
+
+    if (coverInput) {
+        coverInput.addEventListener('input', function () {
+            updateCoverPreview(coverInput.value.trim());
+        });
+    }
+
+    function showStatus(message, type) {
+        statusBox.textContent = message;
+        statusBox.className = 'small mt-2 alert py-2 px-3 mb-0 border-0 alert-' + type;
+    }
+
+    if (fetchBtn && isbnInput) {
+        fetchBtn.addEventListener('click', async function () {
+            const rawIsbn = isbnInput.value.trim();
+            if (!rawIsbn) {
+                showStatus('Please enter an ISBN first.', 'warning');
+                return;
+            }
+
+            const originalHtml = fetchBtn.innerHTML;
+            fetchBtn.disabled = true;
+            fetchBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Fetching...';
+            statusBox.classList.add('d-none');
+
+            try {
+                const lookupUrl = fetchBtn.getAttribute('data-lookup-url');
+                const response = await fetch(`${lookupUrl}?isbn=${encodeURIComponent(rawIsbn)}`);
+                const data = await response.json();
+
+                if (!response.ok) {
+                    showStatus(data.error || 'Unable to fetch book details.', 'warning');
+                    return;
+                }
+
+                if (data.isbn) isbnInput.value = data.isbn;
+                if (data.title && titleInput) titleInput.value = data.title;
+                if (data.author && authorInput) authorInput.value = data.author;
+                if (data.publisher && publisherInput) publisherInput.value = data.publisher;
+                if (data.cover_url && coverInput) {
+                    coverInput.value = data.cover_url;
+                    updateCoverPreview(data.cover_url);
+                }
+                showStatus('Book details populated from Open Library.', 'success');
+            } catch (err) {
+                showStatus('Network error while contacting the server. Please try again.', 'danger');
+            } finally {
+                fetchBtn.disabled = false;
+                fetchBtn.innerHTML = originalHtml;
+            }
+        });
+    }
+})();
+</script>
+{% endblock %}

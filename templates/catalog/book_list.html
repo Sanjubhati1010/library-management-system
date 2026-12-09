@@ -1,0 +1,316 @@
+{% extends 'base.html' %}
+
+{% block title %}Catalog - LibraryHub{% endblock %}
+
+{% block content %}
+<section class="lms-catalog-hero p-4 p-md-5 mb-4">
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-start gap-3 mb-4">
+        <div>
+            <div class="lms-eyebrow mb-1">The Reading Room Catalog</div>
+            <h1 class="display-6 fw-bold mb-1">Find your next read</h1>
+            <p class="text-body-secondary mb-0">
+                Browse {{ page_obj.paginator.count }} volume{{ page_obj.paginator.count|pluralize }} across our collection
+            </p>
+        </div>
+        {% if user.is_superuser or user.role == 'admin' or user.role == 'librarian' %}
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{% url 'catalog:review_list' %}" class="btn btn-lms-brass btn-sm px-3">
+                    <i class="bi bi-chat-square-quote me-1"></i>Reviews
+                </a>
+                <a href="{% url 'catalog:category_list' %}" class="btn btn-lms-brass btn-sm px-3">
+                    <i class="bi bi-tags me-1"></i>Categories
+                </a>
+                <a href="{% url 'catalog:book_create' %}" class="btn btn-lms-primary btn-sm px-3">
+                    <i class="bi bi-plus-lg me-1"></i>Add Book
+                </a>
+            </div>
+        {% endif %}
+    </div>
+
+    <form method="get" id="catalogFilterForm">
+        <div class="row g-2 align-items-center mb-3">
+            <div class="col-lg-7">
+                <div class="input-group">
+                    <span class="input-group-text border-end-0 bg-transparent">
+                        <i class="bi bi-search text-body-secondary"></i>
+                    </span>
+                    <input
+                        type="text"
+                        id="searchQuery"
+                        name="q"
+                        value="{{ query }}"
+                        class="form-control lms-search-bar-lg border-start-0"
+                        placeholder="Search by title, author, or ISBN..."
+                    >
+                    {% if selected_category %}
+                        <input type="hidden" name="category" value="{{ selected_category }}">
+                    {% endif %}
+                </div>
+            </div>
+            <div class="col-sm-5 col-lg-2">
+                <select name="sort" id="sortSelect" class="form-select" aria-label="Sort books" onchange="this.form.submit()">
+                    <option value="newest" {% if sort_by == 'newest' %}selected{% endif %}>Sort: Newest</option>
+                    <option value="title" {% if sort_by == 'title' %}selected{% endif %}>Sort: Title (A-Z)</option>
+                    <option value="top_rated" {% if sort_by == 'top_rated' %}selected{% endif %}>Sort: Top Rated</option>
+                    <option value="most_borrowed" {% if sort_by == 'most_borrowed' %}selected{% endif %}>Sort: Most Borrowed</option>
+                </select>
+            </div>
+            <div class="col-sm-4 col-lg-2">
+                <div class="form-check form-switch mb-0 py-2">
+                    <input
+                        class="form-check-input"
+                        type="checkbox"
+                        id="availableOnly"
+                        name="available_only"
+                        value="1"
+                        onchange="this.form.submit()"
+                        {% if available_only %}checked{% endif %}
+                    >
+                    <label class="form-check-label small fw-medium" for="availableOnly">Available only</label>
+                </div>
+            </div>
+            <div class="col-sm-3 col-lg-1 d-flex gap-1">
+                <button type="submit" class="btn btn-lms-primary w-100">Go</button>
+                {% if query or selected_category or available_only or sort_by != 'newest' %}
+                    <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-brass" title="Reset filters">
+                        <i class="bi bi-x-lg"></i>
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="lms-chip-bar" aria-label="Filter by category">
+            <a
+                href="?{% if chip_base_querystring %}{{ chip_base_querystring }}{% endif %}"
+                class="lms-chip {% if not selected_category %}active{% endif %}"
+            >
+                All Categories
+            </a>
+            {% for cat in categories %}
+                <a
+                    href="?category={{ cat.pk }}{% if chip_base_querystring %}&{{ chip_base_querystring }}{% endif %}"
+                    class="lms-chip {% if selected_category == cat.pk|stringformat:'s' %}active{% endif %}"
+                >
+                    {{ cat.name }}
+                </a>
+            {% endfor %}
+        </div>
+    </form>
+</section>
+
+{% if show_shelves %}
+    {% if popular_books %}
+        <section class="mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="h4 fw-bold mb-0">
+                    <i class="bi bi-fire text-warning me-2"></i>Popular this month
+                </h2>
+                <a href="?sort=most_borrowed" class="small text-decoration-none fw-medium">
+                    See all <i class="bi bi-arrow-right ms-1"></i>
+                </a>
+            </div>
+            <div class="lms-shelf-wrapper">
+                <div class="lms-shelf-row">
+                    {% for item in popular_books %}
+                        <a href="{% url 'catalog:book_detail' item.pk %}" class="lms-shelf-book">
+                            <div class="lms-shelf-cover lms-skeleton-img mb-2">
+                                <img
+                                    src="{{ item.cover_image_url }}"
+                                    alt="{{ item.title }}"
+                                    loading="lazy"
+                                    class="w-100 h-100 object-fit-cover"
+                                    onload="this.parentElement.classList.remove('lms-skeleton-img')"
+                                    onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none'); this.parentElement.classList.remove('lms-skeleton-img');"
+                                >
+                                <div class="d-none w-100 h-100">
+                                    {% include 'catalog/_generated_cover.html' with book=item %}
+                                </div>
+                            </div>
+                            <div class="font-serif fw-semibold small text-truncate" title="{{ item.title }}">{{ item.title }}</div>
+                            <div class="small text-body-secondary text-truncate">{{ item.author }}</div>
+                        </a>
+                    {% endfor %}
+                </div>
+                <div class="lms-shelf-ledge" aria-hidden="true"></div>
+            </div>
+        </section>
+    {% endif %}
+
+    {% if new_arrivals %}
+        <section class="mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="h4 fw-bold mb-0">
+                    <i class="bi bi-stars text-primary me-2"></i>New arrivals
+                </h2>
+                <a href="?sort=newest" class="small text-decoration-none fw-medium">
+                    View newest <i class="bi bi-arrow-right ms-1"></i>
+                </a>
+            </div>
+            <div class="lms-shelf-wrapper">
+                <div class="lms-shelf-row">
+                    {% for item in new_arrivals %}
+                        <a href="{% url 'catalog:book_detail' item.pk %}" class="lms-shelf-book">
+                            <div class="lms-shelf-cover lms-skeleton-img mb-2">
+                                <img
+                                    src="{{ item.cover_image_url }}"
+                                    alt="{{ item.title }}"
+                                    loading="lazy"
+                                    class="w-100 h-100 object-fit-cover"
+                                    onload="this.parentElement.classList.remove('lms-skeleton-img')"
+                                    onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none'); this.parentElement.classList.remove('lms-skeleton-img');"
+                                >
+                                <div class="d-none w-100 h-100">
+                                    {% include 'catalog/_generated_cover.html' with book=item %}
+                                </div>
+                            </div>
+                            <div class="font-serif fw-semibold small text-truncate" title="{{ item.title }}">{{ item.title }}</div>
+                            <div class="small text-body-secondary text-truncate">{{ item.author }}</div>
+                        </a>
+                    {% endfor %}
+                </div>
+                <div class="lms-shelf-ledge" aria-hidden="true"></div>
+            </div>
+        </section>
+    {% endif %}
+
+    <div class="lms-section-divider mb-4">
+        <span class="small lms-mono text-body-secondary">FULL COLLECTION</span>
+    </div>
+{% endif %}
+
+{% if page_obj.object_list %}
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-4">
+        {% for book in page_obj %}
+            <div class="col">
+                <div class="lms-card lms-book-card h-100 d-flex flex-column overflow-hidden">
+                    <a href="{% url 'catalog:book_detail' book.pk %}" class="d-block text-decoration-none">
+                        <div class="lms-book-cover-wrap lms-skeleton-img" style="height: 235px;">
+                            <img
+                                src="{{ book.cover_image_url }}"
+                                alt="{{ book.title }}"
+                                loading="lazy"
+                                class="w-100 h-100 object-fit-cover"
+                                onload="this.parentElement.classList.remove('lms-skeleton-img')"
+                                onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none'); this.parentElement.classList.remove('lms-skeleton-img');"
+                            >
+                            <div class="d-none w-100 h-100">
+                                {% include 'catalog/_generated_cover.html' with book=book %}
+                            </div>
+                            <span class="position-absolute top-0 end-0 m-2 lms-stamp {% if book.is_available %}lms-stamp-available{% else %}lms-stamp-issued{% endif %}">
+                                {% if book.is_available %}
+                                    AVAILABLE ({{ book.available_copies }}/{{ book.total_copies }})
+                                {% else %}
+                                    ALL ISSUED
+                                {% endif %}
+                            </span>
+                        </div>
+                    </a>
+
+                    <div class="p-3 d-flex flex-column flex-grow-1">
+                        <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                            {% if book.category %}
+                                <span class="lms-pill lms-pill-neutral text-truncate">{{ book.category.name }}</span>
+                            {% else %}
+                                <span></span>
+                            {% endif %}
+                            {% if book.review_count %}
+                                <span class="small text-warning fw-semibold text-nowrap">
+                                    <i class="bi bi-star-fill me-1"></i>{{ book.avg_rating|floatformat:1 }}
+                                    <span class="text-body-secondary fw-normal">({{ book.review_count }})</span>
+                                </span>
+                            {% else %}
+                                <span class="small text-body-secondary text-nowrap">No reviews</span>
+                            {% endif %}
+                        </div>
+
+                        <h2 class="h6 font-serif fw-bold mb-1 text-truncate" title="{{ book.title }}">
+                            <a href="{% url 'catalog:book_detail' book.pk %}" class="text-decoration-none text-body">
+                                {{ book.title }}
+                            </a>
+                        </h2>
+                        <p class="text-body-secondary small mb-2 text-truncate">{{ book.author }}</p>
+
+                        <div class="small text-body-secondary mb-3 mt-auto">
+                            <div><span class="fw-medium">ISBN:</span> <span class="lms-mono">{{ book.isbn }}</span></div>
+                            {% if book.shelf_location %}
+                                <div class="text-truncate"><span class="fw-medium">Shelf:</span> {{ book.shelf_location }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="d-flex gap-2">
+                            <a href="{% url 'catalog:book_detail' book.pk %}" class="btn btn-lms-brass btn-sm flex-grow-1">
+                                View Details
+                            </a>
+                            {% if user.is_superuser or user.role == 'admin' or user.role == 'librarian' %}
+                                {% if book.is_available %}
+                                    <a href="{% url 'circulation:issue_book' %}?book={{ book.pk }}" class="btn btn-lms-primary btn-sm px-3" title="Issue copy">
+                                        Issue
+                                    </a>
+                                {% endif %}
+                                <a href="{% url 'catalog:book_update' book.pk %}" class="btn btn-lms-brass btn-sm" title="Edit">
+                                    <i class="bi bi-pencil"></i>
+                                </a>
+                            {% else %}
+                                {% if book.pk in held_book_ids %}
+                                    <span class="badge text-bg-info align-self-center">Borrowed</span>
+                                {% elif book.pk in reserved_book_ids %}
+                                    <a href="{% url 'circulation:my_reservations' %}" class="btn btn-outline-warning btn-sm">Reserved</a>
+                                {% elif not book.is_available %}
+                                    <form method="post" action="{% url 'circulation:reserve_book' book.pk %}" class="d-inline">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-lms-primary btn-sm px-3">Reserve</button>
+                                    </form>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+
+    {% if page_obj.has_other_pages %}
+        <nav aria-label="Catalog pagination" class="mt-4">
+            <ul class="pagination justify-content-center mb-0">
+                <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
+                    {% if page_obj.has_previous %}
+                        <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Previous</a>
+                    {% else %}
+                        <span class="page-link">Previous</span>
+                    {% endif %}
+                </li>
+                {% for num in page_obj.paginator.page_range %}
+                    <li class="page-item {% if page_obj.number == num %}active{% endif %}">
+                        <a class="page-link" href="?page={{ num }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">{{ num }}</a>
+                    </li>
+                {% endfor %}
+                <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
+                    {% if page_obj.has_next %}
+                        <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Next</a>
+                    {% else %}
+                        <span class="page-link">Next</span>
+                    {% endif %}
+                </li>
+            </ul>
+        </nav>
+    {% endif %}
+{% else %}
+    <div class="lms-card p-5 text-center">
+        <div class="lms-icon-pill bg-body-tertiary text-body-secondary mx-auto mb-3">
+            <i class="bi bi-journal-x"></i>
+        </div>
+        <h2 class="h4 font-serif fw-bold mb-2">The shelf is empty</h2>
+        <p class="text-body-secondary mb-3">
+            No volumes matched your search or category filter. Try clearing a filter or searching by author or ISBN.
+        </p>
+        <div class="d-flex justify-content-center gap-2">
+            <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-brass px-4">Reset Filters</a>
+            {% if user.is_superuser or user.role == 'admin' or user.role == 'librarian' %}
+                <a href="{% url 'catalog:book_create' %}" class="btn btn-lms-primary px-4">
+                    <i class="bi bi-plus-lg me-1"></i>Add Book
+                </a>
+            {% endif %}
+        </div>
+    </div>
+{% endif %}
+{% endblock %}

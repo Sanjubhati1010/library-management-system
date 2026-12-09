@@ -1,0 +1,150 @@
+import re
+
+from django import forms
+
+from .models import Book, BookReview, Category
+
+
+class CategoryForm(forms.ModelForm):
+    """Form for creating and editing book categories."""
+
+    class Meta:
+        model = Category
+        fields = ('name',)
+        widgets = {
+            'name': forms.TextInput(
+                attrs={
+                    'class': 'form-control',
+                    'placeholder': 'e.g., Computer Science, Fiction, History',
+                }
+            ),
+        }
+
+
+class BookForm(forms.ModelForm):
+    """Form for adding and editing books with ISBN normalization and copy validation."""
+
+    isbn = forms.CharField(
+        max_length=20,
+        widget=forms.TextInput(
+            attrs={
+                'class': 'form-control',
+                'placeholder': 'Enter 10- or 13-digit ISBN (hyphens allowed)',
+                'maxlength': '20',
+            }
+        ),
+    )
+
+    class Meta:
+        model = Book
+        fields = (
+            'isbn',
+            'title',
+            'author',
+            'category',
+            'publisher',
+            'publication_year',
+            'pages',
+            'language',
+            'shelf_location',
+            'total_copies',
+            'available_copies',
+            'cover_url',
+            'description',
+        )
+        widgets = {
+            'isbn': forms.TextInput(
+                attrs={
+                    'class': 'form-control',
+                    'placeholder': 'Enter 10- or 13-digit ISBN (hyphens allowed)',
+                    'maxlength': '20',
+                }
+            ),
+            'title': forms.TextInput(
+                attrs={'class': 'form-control', 'placeholder': 'Book title'}
+            ),
+            'author': forms.TextInput(
+                attrs={'class': 'form-control', 'placeholder': 'Author name(s)'}
+            ),
+            'category': forms.Select(attrs={'class': 'form-select'}),
+            'publisher': forms.TextInput(
+                attrs={'class': 'form-control', 'placeholder': 'Publisher'}
+            ),
+            'publication_year': forms.NumberInput(
+                attrs={'class': 'form-control', 'min': 1000, 'max': 2100, 'placeholder': 'e.g., 2018'}
+            ),
+            'pages': forms.NumberInput(
+                attrs={'class': 'form-control', 'min': 1, 'placeholder': 'e.g., 352'}
+            ),
+            'language': forms.TextInput(
+                attrs={'class': 'form-control', 'placeholder': 'e.g., English'}
+            ),
+            'shelf_location': forms.TextInput(
+                attrs={'class': 'form-control', 'placeholder': 'e.g., Aisle 3 - Shelf B'}
+            ),
+            'total_copies': forms.NumberInput(
+                attrs={'class': 'form-control', 'min': 0}
+            ),
+            'available_copies': forms.NumberInput(
+                attrs={'class': 'form-control', 'min': 0}
+            ),
+            'cover_url': forms.URLInput(
+                attrs={'class': 'form-control', 'placeholder': 'https://...'}
+            ),
+            'description': forms.Textarea(
+                attrs={
+                    'class': 'form-control',
+                    'rows': 4,
+                    'placeholder': 'Brief summary or notes about the book...',
+                }
+            ),
+        }
+
+    def clean_isbn(self) -> str:
+        raw_isbn = self.cleaned_data.get('isbn', '')
+        cleaned = re.sub(r'[\s-]+', '', raw_isbn).upper()
+        if not re.fullmatch(r'(\d{9}[\dX]|\d{13})', cleaned):
+            raise forms.ValidationError(
+                'Enter a valid 10- or 13-digit ISBN (hyphens are automatically removed).'
+            )
+        return cleaned
+
+    def clean(self):
+        cleaned_data = super().clean()
+        total = cleaned_data.get('total_copies')
+        available = cleaned_data.get('available_copies')
+        if total is not None and available is not None and available > total:
+            self.add_error(
+                'available_copies',
+                'Available copies cannot exceed total copies.',
+            )
+        return cleaned_data
+
+
+class BookReviewForm(forms.ModelForm):
+    """Form for submitting a 1-5 star rating and review on a book."""
+
+    rating = forms.TypedChoiceField(
+        choices=[
+            (5, '5 Stars - Excellent'),
+            (4, '4 Stars - Very Good'),
+            (3, '3 Stars - Good'),
+            (2, '2 Stars - Fair'),
+            (1, '1 Star - Poor'),
+        ],
+        coerce=int,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+
+    class Meta:
+        model = BookReview
+        fields = ('rating', 'comment')
+        widgets = {
+            'comment': forms.Textarea(
+                attrs={
+                    'class': 'form-control',
+                    'rows': 3,
+                    'placeholder': 'Share your thoughts about this book (optional)...',
+                }
+            )
+        }
