@@ -1,0 +1,207 @@
+{% extends 'base.html' %}
+
+{% block title %}Inventory Health - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+    <div>
+        <div class="lms-eyebrow mb-1">Administrator Collection Audit</div>
+        <h1 class="h2 font-serif fw-bold mb-1">Inventory Health</h1>
+        <p class="text-body-secondary mb-0">
+            Monitor uncirculated titles, dormant stock (&gt;6 months before {{ cutoff_date|date:"M d, Y" }}), and low-availability volumes.
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'analytics:export_inventory_csv' %}" class="btn btn-lms-brass btn-sm px-3">
+            <i class="bi bi-download me-1"></i>Export Inventory CSV
+        </a>
+        <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-primary btn-sm px-3">
+            <i class="bi bi-book me-1"></i>Open Catalog
+        </a>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <a href="#neverBorrowedSection" class="text-decoration-none">
+            <div class="lms-card lms-card-hover p-3 h-100">
+                <div class="small text-body-secondary fw-medium mb-1">Never Borrowed</div>
+                <div class="h2 font-serif fw-bold mb-0">{{ never_borrowed_count }}</div>
+                <div class="small text-body-secondary mt-1">Out of {{ total_books_count }} total volumes</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-4">
+        <a href="#staleBooksSection" class="text-decoration-none">
+            <div class="lms-card lms-card-hover p-3 h-100">
+                <div class="small text-body-secondary fw-medium mb-1">Not Borrowed in 6 Months</div>
+                <div class="h2 font-serif fw-bold mb-0">{{ stale_books_count }}</div>
+                <div class="small text-body-secondary mt-1">Last issued before {{ cutoff_date|date:"M d, Y" }}</div>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-4">
+        <a href="#lowAvailabilitySection" class="text-decoration-none">
+            <div class="lms-card lms-card-hover p-3 h-100 {% if low_availability_count > 0 %}border-danger{% endif %}">
+                <div class="small text-body-secondary fw-medium mb-1">Low Availability (&le;1 copy left)</div>
+                <div class="h2 font-serif fw-bold mb-0 {% if low_availability_count > 0 %}text-danger{% endif %}">{{ low_availability_count }}</div>
+                <div class="small text-body-secondary mt-1">Candidates for restocking</div>
+            </div>
+        </a>
+    </div>
+</div>
+
+<!-- 1. Never Borrowed -->
+<section id="neverBorrowedSection" class="lms-card p-4 mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 font-serif fw-bold mb-0">
+            <i class="bi bi-archive text-warning me-2"></i>Books Never Borrowed
+        </h2>
+        <span class="lms-pill lms-pill-neutral lms-mono">{{ never_borrowed_count }} title{{ never_borrowed_count|pluralize }}</span>
+    </div>
+    {% if never_borrowed %}
+        <div class="lms-table-wrap">
+            <table class="table table-striped table-hover align-middle lms-table lms-table-compact">
+                <thead>
+                    <tr>
+                        <th>Title &amp; Author</th>
+                        <th>ISBN</th>
+                        <th>Category</th>
+                        <th>Copies</th>
+                        <th class="text-end">Links</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for book in never_borrowed %}
+                        <tr>
+                            <td>
+                                <a href="{% url 'catalog:book_detail' book.pk %}" class="fw-semibold text-decoration-none">{{ book.title }}</a>
+                                <div class="small text-body-secondary">{{ book.author }}</div>
+                            </td>
+                            <td class="lms-mono small">{{ book.isbn }}</td>
+                            <td>
+                                {% if book.category %}
+                                    <span class="lms-pill lms-pill-neutral">{{ book.category.name }}</span>
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                            <td class="lms-mono small">{{ book.available_copies }}/{{ book.total_copies }}</td>
+                            <td class="text-end text-nowrap">
+                                <a href="{% url 'catalog:book_detail' book.pk %}" class="btn btn-lms-brass btn-sm px-2">View</a>
+                                <a href="{% url 'catalog:book_update' book.pk %}" class="btn btn-lms-brass btn-sm px-2" aria-label="Edit {{ book.title }}"><i class="bi bi-pencil"></i></a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="small text-body-secondary mb-0">Every book in the catalog has been borrowed at least once.</p>
+    {% endif %}
+</section>
+
+<!-- 2. Not Borrowed in 6 Months -->
+<section id="staleBooksSection" class="lms-card p-4 mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 font-serif fw-bold mb-0">
+            <i class="bi bi-hourglass-bottom text-warning me-2"></i>Books Not Borrowed in 6 Months
+        </h2>
+        <span class="lms-pill lms-pill-warning lms-mono">{{ stale_books_count }} title{{ stale_books_count|pluralize }}</span>
+    </div>
+    {% if stale_books %}
+        <div class="lms-table-wrap">
+            <table class="table table-striped table-hover align-middle lms-table lms-table-compact">
+                <thead>
+                    <tr>
+                        <th>Title &amp; Author</th>
+                        <th>Category</th>
+                        <th>Last Borrowed</th>
+                        <th>Total Borrows</th>
+                        <th class="text-end">Links</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for book in stale_books %}
+                        <tr>
+                            <td>
+                                <a href="{% url 'catalog:book_detail' book.pk %}" class="fw-semibold text-decoration-none">{{ book.title }}</a>
+                                <div class="small text-body-secondary">{{ book.author }}</div>
+                            </td>
+                            <td>
+                                {% if book.category %}
+                                    <span class="lms-pill lms-pill-neutral">{{ book.category.name }}</span>
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                            <td class="lms-mono small">{{ book.last_borrowed|date:"M d, Y" }}</td>
+                            <td class="lms-mono small">{{ book.borrow_count }}</td>
+                            <td class="text-end text-nowrap">
+                                <a href="{% url 'catalog:book_detail' book.pk %}" class="btn btn-lms-brass btn-sm px-2">View</a>
+                                <a href="{% url 'catalog:book_update' book.pk %}" class="btn btn-lms-brass btn-sm px-2" aria-label="Edit {{ book.title }}"><i class="bi bi-pencil"></i></a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="small text-body-secondary mb-0">No dormant books found older than 6 months.</p>
+    {% endif %}
+</section>
+
+<!-- 3. Low Availability -->
+<section id="lowAvailabilitySection" class="lms-card p-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 font-serif fw-bold mb-0 text-danger">
+            <i class="bi bi-exclamation-circle me-2"></i>Low Availability (&le;1 Available Copy)
+        </h2>
+        <span class="lms-pill lms-pill-danger lms-mono">{{ low_availability_count }} title{{ low_availability_count|pluralize }}</span>
+    </div>
+    {% if low_availability %}
+        <div class="lms-table-wrap">
+            <table class="table table-striped table-hover align-middle lms-table lms-table-compact">
+                <thead>
+                    <tr>
+                        <th>Title &amp; Author</th>
+                        <th>ISBN</th>
+                        <th>Category</th>
+                        <th>Availability</th>
+                        <th class="text-end">Links</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for book in low_availability %}
+                        <tr class="{% if book.available_copies == 0 %}table-danger{% endif %}">
+                            <td>
+                                <a href="{% url 'catalog:book_detail' book.pk %}" class="fw-semibold text-decoration-none">{{ book.title }}</a>
+                                <div class="small text-body-secondary">{{ book.author }}</div>
+                            </td>
+                            <td class="lms-mono small">{{ book.isbn }}</td>
+                            <td>
+                                {% if book.category %}
+                                    <span class="lms-pill lms-pill-neutral">{{ book.category.name }}</span>
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="lms-pill lms-mono {% if book.available_copies == 0 %}lms-pill-danger{% else %}lms-pill-warning{% endif %}">
+                                    {{ book.available_copies }}/{{ book.total_copies }} left
+                                </span>
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <a href="{% url 'catalog:book_detail' book.pk %}" class="btn btn-lms-brass btn-sm px-2">View</a>
+                                <a href="{% url 'catalog:book_update' book.pk %}" class="btn btn-lms-brass btn-sm px-2">Restock / Edit</a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="small text-body-secondary mb-0">All books currently have healthy copy availability.</p>
+    {% endif %}
+</section>
+{% endblock %}

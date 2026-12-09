@@ -1,0 +1,81 @@
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="lms-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <div class="lms-eyebrow">{{ leaderboards.month_label }}</div>
+                    <h2 class="h5 font-serif fw-bold mb-0">
+                        <i class="bi bi-alarm text-success me-2"></i>Most Punctual Readers This Month
+                    </h2>
+                </div>
+                <span class="lms-pill lms-pill-success">Top 5</span>
+            </div>
+
+            {% if leaderboards.punctual_readers %}
+                <div class="d-grid gap-2">
+                    {% for reader in leaderboards.punctual_readers %}
+                        <div class="d-flex justify-content-between align-items-center p-2 rounded-3 border bg-body-tertiary">
+                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                <span class="lms-mono fw-bold small {% if forloop.first %}text-warning{% else %}text-body-secondary{% endif %}" style="width: 24px;">
+                                    #{{ forloop.counter }}
+                                </span>
+                                <span class="lms-avatar-circle" style="width: 32px; height: 32px; font-size: 0.78rem;">
+                                    {{ reader.first_name|default:reader.username|slice:":1"|upper }}{{ reader.last_name|slice:":1"|upper }}
+                                </span>
+                                <div class="min-w-0">
+                                    <div class="fw-semibold small text-truncate">{{ reader.get_full_name|default:reader.username }}</div>
+                                    <div class="text-body-secondary lms-mono" style="font-size: 0.7rem;">{{ reader.member_code|default:reader.username }}</div>
+                                </div>
+                            </div>
+                            <span class="lms-pill lms-pill-success lms-mono text-nowrap">
+                                {{ reader.ontime_month }} on-time
+                            </span>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="small text-body-secondary mb-0">No on-time returns recorded this month yet.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="lms-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <div class="lms-eyebrow">All-Time Borrowing</div>
+                    <h2 class="h5 font-serif fw-bold mb-0">
+                        <i class="bi bi-trophy text-warning me-2"></i>Top Readers
+                    </h2>
+                </div>
+                <span class="lms-pill lms-pill-warning">Top 5</span>
+            </div>
+
+            {% if leaderboards.top_readers %}
+                <div class="d-grid gap-2">
+                    {% for reader in leaderboards.top_readers %}
+                        <div class="d-flex justify-content-between align-items-center p-2 rounded-3 border bg-body-tertiary">
+                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                <span class="lms-mono fw-bold small {% if forloop.first %}text-warning{% else %}text-body-secondary{% endif %}" style="width: 24px;">
+                                    #{{ forloop.counter }}
+                                </span>
+                                <span class="lms-avatar-circle" style="width: 32px; height: 32px; font-size: 0.78rem;">
+                                    {{ reader.first_name|default:reader.username|slice:":1"|upper }}{{ reader.last_name|slice:":1"|upper }}
+                                </span>
+                                <div class="min-w-0">
+                                    <div class="fw-semibold small text-truncate">{{ reader.get_full_name|default:reader.username }}</div>
+                                    <div class="text-body-secondary lms-mono" style="font-size: 0.7rem;">{{ reader.member_code|default:reader.username }}</div>
+                                </div>
+                            </div>
+                            <span class="lms-pill lms-pill-warning lms-mono text-nowrap">
+                                {{ reader.books_returned }} read
+                            </span>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="small text-body-secondary mb-0">No completed reading records yet.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>

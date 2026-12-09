@@ -3,14 +3,24 @@
 {% block title %}Return Book - LibraryHub{% endblock %}
 
 {% block content %}
-<div class="mb-3">
-    <h1 class="h3 fw-bold mb-1">Return Book</h1>
-    <p class="text-body-secondary mb-0">Select an active loan, confirm the return date, and settle any overdue fine.</p>
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
+    <div>
+        <h1 class="h3 fw-bold mb-1">Return Book</h1>
+        <p class="text-body-secondary mb-0">Select an active loan, confirm the return date, and settle any overdue fine.</p>
+    </div>
+    <button
+        type="button"
+        id="openReturnScannerBtn"
+        class="btn btn-lms-brass px-3 align-self-start align-self-sm-center text-nowrap"
+        aria-label="Scan member QR card or book ISBN barcode to filter returns"
+    >
+        <i class="bi bi-qr-code-scan me-1"></i>Scan
+    </button>
 </div>
 
 {% include 'circulation/_nav_tabs.html' %}
 
-<form method="get" class="lms-card p-3 p-md-4 mb-4">
+<form method="get" id="returnSearchForm" class="lms-card p-3 p-md-4 mb-4">
     <div class="row g-2 align-items-end">
         <div class="col-md-10">
             <label for="returnSearch" class="form-label small fw-medium text-body-secondary">Search Active Issues</label>
@@ -26,7 +36,7 @@
         <div class="col-md-2 d-flex gap-2">
             <button type="submit" class="btn btn-lms-primary flex-grow-1">Filter</button>
             {% if query %}
-                <a href="{% url 'circulation:return_book' %}" class="btn btn-outline-secondary">
+                <a href="{% url 'circulation:return_book' %}" class="btn btn-outline-secondary" aria-label="Reset return search" title="Reset filter">
                     <i class="bi bi-x-lg"></i>
                 </a>
             {% endif %}
@@ -65,11 +75,11 @@
                                 <span class="badge text-bg-danger rounded-pill ms-1">{{ issue.days_overdue }}d late</span>
                             {% endif %}
                         </td>
-                        <td>
+                        <td class="text-nowrap">
                             {% if issue.current_fine_preview > 0 %}
-                                <span class="fw-semibold text-danger">Rs {{ issue.current_fine_preview }}</span>
+                                <span class="fw-semibold text-danger lms-mono text-nowrap">Rs {{ issue.current_fine_preview }}</span>
                             {% else %}
-                                <span class="text-success">Rs 0.00</span>
+                                <span class="text-success lms-mono text-nowrap">Rs 0.00</span>
                             {% endif %}
                         </td>
                         <td class="text-end">
@@ -101,4 +111,27 @@
         </table>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+{% include 'circulation/_scanner_modal.html' %}
+<script>
+(function () {
+    const scanBtn = document.getElementById('openReturnScannerBtn');
+    const searchInput = document.getElementById('returnSearch');
+    const searchForm = document.getElementById('returnSearchForm');
+    if (!scanBtn || !searchInput || !searchForm) return;
+
+    scanBtn.addEventListener('click', function () {
+        if (typeof window.lmsOpenScanner !== 'function') return;
+        window.lmsOpenScanner(function (decodedText) {
+            const cleaned = (decodedText || '').trim();
+            if (!cleaned) return { ok: false, message: 'Could not read code.' };
+            searchInput.value = cleaned;
+            searchForm.submit();
+            return { ok: true };
+        });
+    });
+})();
+</script>
 {% endblock %}

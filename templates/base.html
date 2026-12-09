@@ -5,17 +5,27 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}LibraryHub — The Reading Room{% endblock %}</title>
+    <meta name="theme-color" content="#1F4D3A">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="LibraryHub">
+    <link rel="manifest" href="{% url 'pwa_manifest' %}">
+    <link rel="icon" type="image/png" sizes="192x192" href="{% static 'icons/icon-192.png' %}">
+    <link rel="apple-touch-icon" href="{% static 'icons/apple-touch-icon.png' %}">
     <script>
         (function () {
             const savedTheme = localStorage.getItem('lms-theme');
             const theme = savedTheme === 'dark' ? 'dark' : 'light';
             document.documentElement.setAttribute('data-bs-theme', theme);
+            if (localStorage.getItem('lms-a11y') === '1') {
+                document.documentElement.setAttribute('data-a11y', 'on');
+            }
         })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
-        href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500&family=JetBrains+Mono:wght@400;500;600&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500&family=JetBrains+Mono:wght@400;500;600&display=swap"
         rel="stylesheet"
     >
     <link
@@ -32,6 +42,7 @@
     {% block extra_css %}{% endblock %}
 </head>
 <body class="min-vh-100 d-flex flex-column">
+    <a href="#main-content" class="lms-skip-link d-print-none">Skip to main content</a>
     <nav class="navbar navbar-expand-lg sticky-top lms-navbar d-print-none">
         <div class="container">
             <a
@@ -84,7 +95,7 @@
                             </li>
                             <li class="nav-item dropdown">
                                 <a
-                                    class="nav-link dropdown-toggle {% if 'category' in request.resolver_match.url_name or request.resolver_match.url_name == 'reports' or request.resolver_match.url_name == 'audit_logs' or request.resolver_match.url_name == 'review_list' %}active{% endif %}"
+                                    class="nav-link dropdown-toggle {% if 'category' in request.resolver_match.url_name or request.resolver_match.url_name == 'reports' or request.resolver_match.url_name == 'inventory_health' or request.resolver_match.url_name == 'book_request_manage' or request.resolver_match.url_name == 'audit_logs' or request.resolver_match.url_name == 'review_list' %}active{% endif %}"
                                     href="#"
                                     role="button"
                                     data-bs-toggle="dropdown"
@@ -99,8 +110,23 @@
                                         </a>
                                     </li>
                                     <li>
+                                        <a class="dropdown-item" href="{% url 'catalog:book_request_manage' %}">
+                                            <i class="bi bi-inbox me-2"></i>Book Requests
+                                        </a>
+                                    </li>
+                                    <li>
                                         <a class="dropdown-item" href="{% url 'analytics:reports' %}">
-                                            <i class="bi bi-file-earmark-spreadsheet me-2"></i>Reports &amp; CSV
+                                            <i class="bi bi-file-earmark-spreadsheet me-2"></i>Reports &amp; Exports
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item" href="{% url 'analytics:lost_damaged_report' %}">
+                                            <i class="bi bi-exclamation-octagon me-2"></i>Lost &amp; Damaged
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item" href="{% url 'analytics:inventory_health' %}">
+                                            <i class="bi bi-heart-pulse me-2"></i>Inventory Health
                                         </a>
                                     </li>
                                     <li>
@@ -144,7 +170,7 @@
                             </li>
                             <li class="nav-item dropdown">
                                 <a
-                                    class="nav-link dropdown-toggle {% if 'category' in request.resolver_match.url_name or request.resolver_match.url_name == 'reports' or request.resolver_match.url_name == 'review_list' %}active{% endif %}"
+                                    class="nav-link dropdown-toggle {% if 'category' in request.resolver_match.url_name or request.resolver_match.url_name == 'reports' or request.resolver_match.url_name == 'book_request_manage' or request.resolver_match.url_name == 'review_list' %}active{% endif %}"
                                     href="#"
                                     role="button"
                                     data-bs-toggle="dropdown"
@@ -159,8 +185,18 @@
                                         </a>
                                     </li>
                                     <li>
+                                        <a class="dropdown-item" href="{% url 'catalog:book_request_manage' %}">
+                                            <i class="bi bi-inbox me-2"></i>Book Requests
+                                        </a>
+                                    </li>
+                                    <li>
                                         <a class="dropdown-item" href="{% url 'analytics:reports' %}">
-                                            <i class="bi bi-file-earmark-spreadsheet me-2"></i>Reports &amp; CSV
+                                            <i class="bi bi-file-earmark-spreadsheet me-2"></i>Reports &amp; Exports
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item" href="{% url 'analytics:lost_damaged_report' %}">
+                                            <i class="bi bi-exclamation-octagon me-2"></i>Lost &amp; Damaged
                                         </a>
                                     </li>
                                     <li>
@@ -304,9 +340,30 @@
                                     </a>
                                 </li>
                                 <li>
+                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'catalog:book_request_list' %}">
+                                        <i class="bi bi-journal-plus"></i>Request a Book
+                                    </a>
+                                </li>
+                                <li>
                                     <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:profile_edit' %}">
                                         <i class="bi bi-sliders"></i>Edit Profile
                                     </a>
+                                </li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li>
+                                    <button
+                                        type="button"
+                                        id="a11yToggleBtn"
+                                        class="dropdown-item d-flex align-items-center justify-content-between gap-2"
+                                        role="switch"
+                                        aria-checked="false"
+                                        aria-label="Toggle Accessibility Mode"
+                                    >
+                                        <span class="d-inline-flex align-items-center gap-2">
+                                            <i class="bi bi-universal-access"></i>Accessibility Mode
+                                        </span>
+                                        <span id="a11yBadge" class="lms-pill lms-pill-neutral lms-mono" style="font-size: 0.68rem;">Off</span>
+                                    </button>
                                 </li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li class="px-2 pb-1">
@@ -325,7 +382,7 @@
         </div>
     </nav>
 
-    <main class="container py-4 flex-grow-1">
+    <main id="main-content" tabindex="-1" class="container py-4 flex-grow-1">
         {% block content %}{% endblock %}
     </main>
 
@@ -409,6 +466,7 @@
                     document.documentElement.setAttribute('data-bs-theme', next);
                     localStorage.setItem('lms-theme', next);
                     syncButton(next);
+                    window.dispatchEvent(new CustomEvent('lms-theme-changed', { detail: { theme: next } }));
                 });
             }
 
@@ -416,6 +474,40 @@
                 document.querySelectorAll('.toast').forEach(function (el) {
                     new bootstrap.Toast(el).show();
                 });
+            }
+
+            const a11yBtn = document.getElementById('a11yToggleBtn');
+            const a11yBadge = document.getElementById('a11yBadge');
+
+            function syncA11y(enabled) {
+                if (!a11yBtn || !a11yBadge) return;
+                a11yBtn.setAttribute('aria-checked', enabled ? 'true' : 'false');
+                a11yBadge.textContent = enabled ? 'On' : 'Off';
+                a11yBadge.className = enabled
+                    ? 'lms-pill lms-pill-success lms-mono'
+                    : 'lms-pill lms-pill-neutral lms-mono';
+            }
+
+            syncA11y(document.documentElement.getAttribute('data-a11y') === 'on');
+
+            if (a11yBtn) {
+                a11yBtn.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    const currentlyOn = document.documentElement.getAttribute('data-a11y') === 'on';
+                    if (currentlyOn) {
+                        document.documentElement.removeAttribute('data-a11y');
+                        localStorage.setItem('lms-a11y', '0');
+                        syncA11y(false);
+                    } else {
+                        document.documentElement.setAttribute('data-a11y', 'on');
+                        localStorage.setItem('lms-a11y', '1');
+                        syncA11y(true);
+                    }
+                });
+            }
+
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register("{% url 'pwa_sw' %}").catch(function () {});
             }
         })();
     </script>

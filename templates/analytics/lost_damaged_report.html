@@ -1,0 +1,146 @@
+{% extends 'base.html' %}
+
+{% block title %}Lost &amp; Damaged Report - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+    <div>
+        <div class="lms-eyebrow mb-1">Collection Incident Audit</div>
+        <h1 class="h2 font-serif fw-bold mb-1">Lost &amp; Damaged Books</h1>
+        <p class="text-body-secondary mb-0">Track lost volumes, damaged returns, replacement charges, and stock deductions.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'circulation:active_issues' %}" class="btn btn-lms-brass btn-sm px-3">
+            <i class="bi bi-book me-1"></i>Active Issues
+        </a>
+        <a href="{% url 'analytics:reports' %}" class="btn btn-lms-primary btn-sm px-3">
+            <i class="bi bi-file-earmark-spreadsheet me-1"></i>All Reports
+        </a>
+    </div>
+</div>
+
+<div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3 mb-4">
+    <div class="col">
+        <div class="lms-card p-3 h-100">
+            <div class="small text-body-secondary fw-medium mb-1">Marked Lost</div>
+            <div class="h3 font-serif fw-bold mb-0 text-danger">{{ lost_count }}</div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="lms-card p-3 h-100">
+            <div class="small text-body-secondary fw-medium mb-1">Marked Damaged</div>
+            <div class="h3 font-serif fw-bold mb-0 text-warning">{{ damaged_count }}</div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="lms-card p-3 h-100">
+            <div class="small text-body-secondary fw-medium mb-1">Total Charges Assessed</div>
+            <div class="h3 font-serif fw-bold mb-0 text-nowrap">Rs {{ total_charges }}</div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="lms-card p-3 h-100">
+            <div class="small text-body-secondary fw-medium mb-1">Unpaid Incident Fines</div>
+            <div class="h3 font-serif fw-bold mb-0 text-nowrap text-danger">Rs {{ unpaid_charges }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="lms-chip-bar mb-4">
+    <a href="{% url 'analytics:lost_damaged_report' %}" class="lms-chip {% if not condition_filter %}active{% endif %}">
+        All Incidents
+    </a>
+    <a href="?condition=lost" class="lms-chip {% if condition_filter == 'lost' %}active{% endif %}">
+        Lost Only ({{ lost_count }})
+    </a>
+    <a href="?condition=damaged" class="lms-chip {% if condition_filter == 'damaged' %}active{% endif %}">
+        Damaged Only ({{ damaged_count }})
+    </a>
+</div>
+
+<div class="lms-card p-3 p-md-4">
+    <div class="lms-table-wrap">
+        <table class="table table-striped table-hover align-middle lms-table lms-table-compact">
+            <thead>
+                <tr>
+                    <th>Book</th>
+                    <th>Member</th>
+                    <th>Condition</th>
+                    <th>Reported On</th>
+                    <th>Fine / Replacement</th>
+                    <th>Notes</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for issue in page_obj %}
+                    <tr class="{% if issue.condition_status == 'lost' %}table-danger{% endif %}">
+                        <td>
+                            <a href="{% url 'catalog:book_detail' issue.book.pk %}" class="fw-semibold text-decoration-none">
+                                {{ issue.book.title }}
+                            </a>
+                            <div class="small text-body-secondary lms-mono">{{ issue.book.isbn }}</div>
+                        </td>
+                        <td>
+                            <a href="{% url 'accounts:member_detail' issue.member.pk %}" class="fw-medium text-decoration-none">
+                                {{ issue.member.get_full_name|default:issue.member.username }}
+                            </a>
+                            <div class="small text-body-secondary lms-mono">{{ issue.member.member_code|default:issue.member.username }}</div>
+                        </td>
+                        <td>
+                            {% if issue.condition_status == 'lost' %}
+                                <span class="lms-stamp lms-stamp-issued">Lost</span>
+                            {% else %}
+                                <span class="lms-pill lms-pill-warning">Damaged</span>
+                            {% endif %}
+                        </td>
+                        <td class="lms-mono small">{{ issue.return_date|date:"M d, Y" }}</td>
+                        <td class="text-nowrap">
+                            <span class="lms-mono fw-semibold text-nowrap">Rs {{ issue.replacement_cost }}</span>
+                            {% if issue.fine_waived %}
+                                <span class="badge text-bg-info rounded-pill ms-1">Waived</span>
+                            {% elif issue.fine_paid %}
+                                <span class="badge text-bg-success rounded-pill ms-1">Paid</span>
+                            {% elif issue.fine_amount > 0 %}
+                                <span class="badge text-bg-danger rounded-pill ms-1">Unpaid</span>
+                            {% endif %}
+                        </td>
+                        <td class="small">{{ issue.notes|default:"—" }}</td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center text-body-secondary py-5">
+                            No lost or damaged books recorded.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if page_obj.has_other_pages %}
+    <nav aria-label="Lost and damaged pagination" class="mt-4">
+        <ul class="pagination justify-content-center mb-0">
+            <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
+                {% if page_obj.has_previous %}
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Previous</a>
+                {% else %}
+                    <span class="page-link">Previous</span>
+                {% endif %}
+            </li>
+            {% for num in page_obj.paginator.page_range %}
+                <li class="page-item {% if page_obj.number == num %}active{% endif %}">
+                    <a class="page-link" href="?page={{ num }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">{{ num }}</a>
+                </li>
+            {% endfor %}
+            <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
+                {% if page_obj.has_next %}
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Next</a>
+                {% else %}
+                    <span class="page-link">Next</span>
+                {% endif %}
+            </li>
+        </ul>
+    </nav>
+{% endif %}
+{% endblock %}

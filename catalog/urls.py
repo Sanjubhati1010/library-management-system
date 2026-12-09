@@ -17,5 +17,8 @@ urlpatterns = [
     path('categories/add/', views.category_create_view, name='category_create'),
     path('categories/<int:pk>/edit/', views.category_update_view, name='category_update'),
     path('categories/<int:pk>/delete/', views.category_delete_view, name='category_delete'),
+    path('requests/', views.book_request_list_create_view, name='book_request_list'),
+    path('requests/manage/', views.book_request_manage_view, name='book_request_manage'),
+    path('requests/<int:pk>/review/', views.book_request_review_view, name='book_request_review'),
     path('api/isbn-lookup/', views.isbn_lookup_view, name='isbn_lookup'),
 ]

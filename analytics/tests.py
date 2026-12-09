@@ -1,9 +1,13 @@
 from datetime import timedelta
+from io import BytesIO, StringIO
 
 from django.contrib.auth import get_user_model
+from django.core import mail
+from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from openpyxl import load_workbook
 
 from catalog.models import Book, Category
 from circulation.models import Issue, Notification
@@ -232,3 +236,123 @@ class AnalyticsTests(TestCase):
         self.assertContains(dash, 'Reading History')
         self.assertContains(dash, 'Unborrowed Tome')
         self.assertContains(dash, 'Rs 4.00')
+
+    def test_leaderboards_and_inventory_health(self):
+        today = timezone.localdate()
+        m2 = User.objects.create_user(
+            username='leader_two',
+            first_name='Maya',
+            last_name='Lin',
+            password='Password123!',
+            role=User.Role.MEMBER,
+            member_code='LIB-2026-0302',
+        )
+        stale_book = Book.objects.create(
+            title='Forgotten Folio',
+            author='Archivist',
+            isbn='9780000000888',
+            category=self.cat_tech,
+            total_copies=3,
+            available_copies=3,
+        )
+        low_book = Book.objects.create(
+            title='Scarce Manual',
+            author='Engineer',
+            isbn='9780000000889',
+            category=self.cat_tech,
+            total_copies=2,
+            available_copies=1,
+        )
+
+        # Punctual returns this month for m2 (2 on-time) vs self.member (1 on-time)
+        for idx, bk in enumerate((self.borrowed_book, low_book)):
+            Issue.objects.create(
+                book=bk,
+                member=m2,
+                due_date=today + timedelta(days=5),
+                return_date=today,
+            )
+        Issue.objects.create(
+            book=self.borrowed_book,
+            member=self.member,
+            due_date=today + timedelta(days=5),
+            return_date=today,
+        )
+        # Historical issue on stale_book older than 180 days (not in current month)
+        old_date = today - timedelta(days=220)
+        stale_issue = Issue.objects.create(
+            book=stale_book,
+            member=self.member,
+            due_date=old_date + timedelta(days=14),
+            return_date=old_date + timedelta(days=10),
+        )
+        Issue.objects.filter(pk=stale_issue.pk).update(issue_date=old_date)
+
+        # Leaderboards render on both member and admin dashboards
+        self.client.force_login(self.member)
+        m_dash = self.client.get(reverse('accounts:member_dashboard'))
+        self.assertEqual(m_dash.status_code, 200)
+        self.assertContains(m_dash, 'Most Punctual Readers This Month')
+        self.assertContains(m_dash, 'Top Readers')
+        self.assertContains(m_dash, 'Maya Lin')
+
+        # Inventory health is admin-only
+        self.assertEqual(self.client.get(reverse('analytics:inventory_health')).status_code, 403)
+        self.client.force_login(self.librarian)
+        self.assertEqual(self.client.get(reverse('analytics:inventory_health')).status_code, 403)
+
+        self.client.force_login(self.admin)
+        a_dash = self.client.get(reverse('accounts:admin_dashboard'))
+        self.assertContains(a_dash, 'Most Punctual Readers This Month')
+        self.assertContains(a_dash, 'Top Readers')
+
+        health = self.client.get(reverse('analytics:inventory_health'))
+        self.assertEqual(health.status_code, 200)
+        self.assertEqual(health.context['never_borrowed_count'], 1)
+        self.assertEqual(health.context['stale_books_count'], 1)
+        self.assertEqual(health.context['low_availability_count'], 2)
+        self.assertContains(health, 'Unborrowed Tome')
+        self.assertContains(health, 'Forgotten Folio')
+        self.assertContains(health, 'Scarce Manual')
+
+    def test_excel_and_pdf_exports_and_weekly_summary(self):
+        self.admin.email = 'admin@example.com'
+        self.admin.save(update_fields=['email'])
+
+        self.client.force_login(self.librarian)
+        self.client.post(
+            reverse('circulation:issue_book'),
+            {'member': self.member.pk, 'book': self.borrowed_book.pk},
+        )
+        issue = Issue.objects.get(book=self.borrowed_book, member=self.member)
+        issue.due_date = timezone.localdate() - timedelta(days=3)
+        issue.save(update_fields=['due_date'])
+
+        for url_name in (
+            'analytics:export_overdue_csv',
+            'analytics:export_member_history_csv',
+            'analytics:export_inventory_csv',
+        ):
+            xl_resp = self.client.get(reverse(url_name), {'format': 'excel'})
+            self.assertEqual(xl_resp.status_code, 200)
+            self.assertEqual(
+                xl_resp['Content-Type'],
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            )
+            wb = load_workbook(BytesIO(xl_resp.content))
+            self.assertGreaterEqual(wb.active.max_row, 2)
+
+            pdf_resp = self.client.get(reverse(url_name), {'format': 'pdf'})
+            self.assertEqual(pdf_resp.status_code, 200)
+            self.assertEqual(pdf_resp['Content-Type'], 'application/pdf')
+            self.assertTrue(pdf_resp.content.startswith(b'%PDF-'))
+
+        # Weekly summary emails admins with issued/returned/overdue & unpaid fine metrics
+        mail.outbox.clear()
+        out = StringIO()
+        call_command('send_weekly_summary', stdout=out)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['admin@example.com'])
+        self.assertIn('Weekly Circulation Summary', mail.outbox[0].body)
+        self.assertIn('Currently Overdue: 1', mail.outbox[0].body)
+        self.assertTrue(mail.outbox[0].alternatives)

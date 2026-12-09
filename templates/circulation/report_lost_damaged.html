@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+
+{% block title %}Report Lost or Damaged - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+    <a href="{% url 'circulation:active_issues' %}" class="text-decoration-none small fw-medium">
+        <i class="bi bi-arrow-left me-1"></i>Back to Active Issues
+    </a>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <div class="lms-card lms-card-accent-top p-4 p-md-5">
+            <div class="lms-eyebrow mb-1">Circulation Exception</div>
+            <h1 class="h3 font-serif fw-bold mb-3">Mark Book Lost or Damaged</h1>
+
+            <div class="p-3 rounded-3 border bg-body-tertiary mb-4">
+                <div class="fw-semibold">{{ issue.book.title }}</div>
+                <div class="small text-body-secondary mb-2">
+                    ISBN: <span class="lms-mono">{{ issue.book.isbn }}</span> &middot;
+                    Stock: <span class="lms-mono">{{ issue.book.available_copies }}/{{ issue.book.total_copies }}</span>
+                </div>
+                <div class="small">
+                    Borrower: <strong>{{ issue.member.get_full_name|default:issue.member.username }}</strong>
+                    <span class="lms-mono text-body-secondary">({{ issue.member.member_code|default:issue.member.username }})</span>
+                    &middot; Due <span class="lms-mono">{{ issue.due_date|date:"M d, Y" }}</span>
+                </div>
+            </div>
+
+            <form method="post">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label for="{{ form.condition_status.id_for_label }}" class="form-label small fw-medium">Condition Outcome</label>
+                    {{ form.condition_status }}
+                </div>
+
+                <div class="mb-3">
+                    <label for="{{ form.replacement_cost.id_for_label }}" class="form-label small fw-medium">Replacement / Damage Fine (Rs)</label>
+                    {{ form.replacement_cost }}
+                    <div class="form-text small">Added directly to the member's loan fine balance.</div>
+                </div>
+
+                <div class="form-check form-switch mb-3" id="reduceCopiesWrapper">
+                    {{ form.reduce_copies }}
+                    <label for="{{ form.reduce_copies.id_for_label }}" class="form-check-label small fw-medium">
+                        {{ form.reduce_copies.label }}
+                    </label>
+                    <div class="form-text small">Lost items always reduce total copies by 1.</div>
+                </div>
+
+                <div class="mb-4">
+                    <label for="{{ form.notes.id_for_label }}" class="form-label small fw-medium">Condition Notes</label>
+                    {{ form.notes }}
+                </div>
+
+                <div class="d-flex justify-content-end gap-2">
+                    <a href="{% url 'circulation:active_issues' %}" class="btn btn-lms-brass px-4">Cancel</a>
+                    <button type="submit" class="btn btn-danger px-4">
+                        <i class="bi bi-exclamation-octagon me-1"></i>Confirm &amp; Close Issue
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const statusSel = document.getElementById('{{ form.condition_status.id_for_label }}');
+    const reduceWrapper = document.getElementById('reduceCopiesWrapper');
+    function toggleReduceBox() {
+        if (!statusSel || !reduceWrapper) return;
+        reduceWrapper.style.display = statusSel.value === 'damaged' ? '' : 'none';
+    }
+    if (statusSel) {
+        statusSel.addEventListener('change', toggleReduceBox);
+        toggleReduceBox();
+    }
+})();
+</script>
+{% endblock %}

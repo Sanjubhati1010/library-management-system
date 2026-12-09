@@ -2,19 +2,32 @@
 (function () {
     if (typeof Chart === 'undefined') return;
 
-    const isDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
-    const primaryGreen = isDark ? '#3A7D62' : '#1F4D3A';
-    const primarySoft = isDark ? 'rgba(58, 125, 98, 0.22)' : 'rgba(31, 77, 58, 0.14)';
-    const brassGold = isDark ? '#D4A024' : '#B8860B';
-    const terracotta = isDark ? '#D9724B' : '#C2562F';
-    const sage = isDark ? '#6EA888' : '#4E7A65';
-    const umber = isDark ? '#A68860' : '#7D6344';
-    const inkColor = isDark ? '#B8AB98' : '#655B4E';
-    const gridColor = isDark ? 'rgba(242, 233, 216, 0.08)' : 'rgba(31, 27, 22, 0.08)';
-    const palette = [primaryGreen, brassGold, terracotta, sage, umber];
+    const instances = [];
 
-    Chart.defaults.color = inkColor;
-    Chart.defaults.font.family = '"DM Sans", system-ui, sans-serif';
+    function getThemeTokens() {
+        const isDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+        const primaryGreen = isDark ? '#3A7D62' : '#1F4D3A';
+        const primarySoft = isDark ? 'rgba(58, 125, 98, 0.22)' : 'rgba(31, 77, 58, 0.14)';
+        const brassGold = isDark ? '#D4A024' : '#B8860B';
+        const terracotta = isDark ? '#D9724B' : '#C2562F';
+        const sage = isDark ? '#6EA888' : '#4E7A65';
+        const umber = isDark ? '#A68860' : '#7D6344';
+        const inkColor = isDark ? '#B8AB98' : '#655B4E';
+        const gridColor = isDark ? 'rgba(242, 233, 216, 0.08)' : 'rgba(31, 27, 22, 0.08)';
+        const surfaceBg = isDark ? '#1D1814' : '#FCF9F2';
+        return {
+            primaryGreen,
+            primarySoft,
+            brassGold,
+            terracotta,
+            sage,
+            umber,
+            inkColor,
+            gridColor,
+            surfaceBg,
+            palette: [primaryGreen, brassGold, terracotta, sage, umber],
+        };
+    }
 
     async function loadChart(url, onData) {
         try {
@@ -27,23 +40,34 @@
         }
     }
 
-    const monthlyCanvas = document.getElementById('issuesPerMonthChart');
-    if (monthlyCanvas) {
-        loadChart("{% url 'analytics:api_issues_per_month' %}", function (payload) {
-            new Chart(monthlyCanvas, {
+    let cachedMonthly = null;
+    let cachedCat = null;
+    let cachedBorrowed = null;
+
+    function renderCharts() {
+        while (instances.length) {
+            instances.pop().destroy();
+        }
+        const t = getThemeTokens();
+        Chart.defaults.color = t.inkColor;
+        Chart.defaults.font.family = '"DM Sans", system-ui, sans-serif';
+
+        const monthlyCanvas = document.getElementById('issuesPerMonthChart');
+        if (monthlyCanvas && cachedMonthly) {
+            instances.push(new Chart(monthlyCanvas, {
                 type: 'line',
                 data: {
-                    labels: payload.labels,
+                    labels: cachedMonthly.labels,
                     datasets: [{
                         label: 'Books Issued',
-                        data: payload.data,
-                        borderColor: primaryGreen,
-                        backgroundColor: primarySoft,
+                        data: cachedMonthly.data,
+                        borderColor: t.primaryGreen,
+                        backgroundColor: t.primarySoft,
                         fill: true,
                         tension: 0.32,
                         borderWidth: 2.5,
                         pointRadius: 3.5,
-                        pointBackgroundColor: brassGold
+                        pointBackgroundColor: t.brassGold
                     }]
                 },
                 options: {
@@ -51,27 +75,25 @@
                     maintainAspectRatio: false,
                     plugins: { legend: { display: false } },
                     scales: {
-                        x: { grid: { color: gridColor } },
-                        y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: gridColor } }
+                        x: { grid: { color: t.gridColor } },
+                        y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: t.gridColor } }
                     }
                 }
-            });
-        });
-    }
+            }));
+        }
 
-    const catCanvas = document.getElementById('topCategoriesChart');
-    if (catCanvas) {
-        loadChart("{% url 'analytics:api_top_categories' %}", function (payload) {
-            const hasData = payload.data && payload.data.length > 0;
-            new Chart(catCanvas, {
+        const catCanvas = document.getElementById('topCategoriesChart');
+        if (catCanvas && cachedCat) {
+            const hasData = cachedCat.data && cachedCat.data.length > 0;
+            instances.push(new Chart(catCanvas, {
                 type: 'doughnut',
                 data: {
-                    labels: hasData ? payload.labels : ['No issues yet'],
+                    labels: hasData ? cachedCat.labels : ['No issues yet'],
                     datasets: [{
-                        data: hasData ? payload.data : [1],
-                        backgroundColor: hasData ? palette : ['#C9B99B'],
+                        data: hasData ? cachedCat.data : [1],
+                        backgroundColor: hasData ? t.palette : ['#C9B99B'],
                         borderWidth: 2,
-                        borderColor: isDark ? '#1D1814' : '#FCF9F2'
+                        borderColor: t.surfaceBg
                     }]
                 },
                 options: {
@@ -81,36 +103,65 @@
                         legend: { position: 'bottom' }
                     }
                 }
-            });
-        });
-    }
+            }));
+        }
 
-    const borrowedCanvas = document.getElementById('mostBorrowedChart');
-    if (borrowedCanvas) {
-        loadChart("{% url 'analytics:api_most_borrowed' %}", function (payload) {
-            new Chart(borrowedCanvas, {
+        const borrowedCanvas = document.getElementById('mostBorrowedChart');
+        if (borrowedCanvas && cachedBorrowed) {
+            const hasData = cachedBorrowed.data && cachedBorrowed.data.length > 0;
+            const labels = hasData
+                ? cachedBorrowed.labels.map(function (title) {
+                    return title.length > 26 ? title.slice(0, 24) + '...' : title;
+                })
+                : ['No borrows yet'];
+            const values = hasData ? cachedBorrowed.data : [0];
+            const barColors = values.map(function (_, idx) {
+                if (idx === 0) return t.primaryGreen;
+                if (idx <= 2) return t.brassGold;
+                return t.sage;
+            });
+            instances.push(new Chart(borrowedCanvas, {
                 type: 'bar',
                 data: {
-                    labels: payload.labels.length ? payload.labels : ['No borrows yet'],
+                    labels: labels,
                     datasets: [{
                         label: 'Times Borrowed',
-                        data: payload.data.length ? payload.data : [0],
-                        backgroundColor: brassGold,
-                        borderRadius: 5
+                        data: values,
+                        backgroundColor: barColors,
+                        borderRadius: 5,
+                        barPercentage: 0.72
                     }]
                 },
                 options: {
                     indexAxis: 'y',
                     responsive: true,
                     maintainAspectRatio: false,
-                    plugins: { legend: { display: false } },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                title: function (items) {
+                                    if (!hasData || !items.length) return '';
+                                    return cachedBorrowed.labels[items[0].dataIndex] || items[0].label;
+                                }
+                            }
+                        }
+                    },
                     scales: {
-                        x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: gridColor } },
+                        x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: t.gridColor } },
                         y: { grid: { display: false } }
                     }
                 }
-            });
-        });
+            }));
+        }
     }
+
+    Promise.all([
+        loadChart("{% url 'analytics:api_issues_per_month' %}", function (p) { cachedMonthly = p; }),
+        loadChart("{% url 'analytics:api_top_categories' %}", function (p) { cachedCat = p; }),
+        loadChart("{% url 'analytics:api_most_borrowed' %}", function (p) { cachedBorrowed = p; }),
+    ]).then(renderCharts);
+
+    window.addEventListener('lms-theme-changed', renderCharts);
 })();
 </script>

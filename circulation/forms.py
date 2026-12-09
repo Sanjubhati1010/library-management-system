@@ -1,5 +1,9 @@
+from decimal import Decimal
+
 from django import forms
 from django.utils import timezone
+
+from .models import Issue
 
 
 class IssueBookForm(forms.Form):
@@ -18,5 +22,41 @@ class ReturnBookForm(forms.Form):
         initial=timezone.localdate,
         widget=forms.DateInput(
             attrs={'class': 'form-control form-control-sm', 'type': 'date'}
+        ),
+    )
+
+
+class LostDamagedForm(forms.Form):
+    """Form for marking an active issue as Lost or Damaged with charges and notes."""
+
+    condition_status = forms.ChoiceField(
+        choices=[
+            (Issue.ConditionStatus.LOST, 'Lost (Reduces total stock by 1 & closes issue)'),
+            (Issue.ConditionStatus.DAMAGED, 'Damaged (Assesses damage fine & closes issue)'),
+        ],
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    replacement_cost = forms.DecimalField(
+        min_value=Decimal('0.00'),
+        max_digits=8,
+        decimal_places=2,
+        initial=Decimal('0.00'),
+        widget=forms.NumberInput(
+            attrs={'class': 'form-control', 'step': '0.01', 'min': '0', 'placeholder': '0.00'}
+        ),
+    )
+    reduce_copies = forms.BooleanField(
+        required=False,
+        label='Withdraw damaged copy from total stock (reduce total copies by 1)',
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+    )
+    notes = forms.CharField(
+        required=False,
+        widget=forms.Textarea(
+            attrs={
+                'class': 'form-control',
+                'rows': 3,
+                'placeholder': 'Describe damage, loss circumstances, or replacement details...',
+            }
         ),
     )

@@ -1,0 +1,7 @@
+Hello {{ member_name }},
+
+{% if days_remaining == 0 %}Reminder: "{{ issue.book.title }}" by {{ issue.book.author }} is due TODAY ({{ issue.due_date|date:"M d, Y" }}).{% else %}Reminder: "{{ issue.book.title }}" by {{ issue.book.author }} is due in {{ days_remaining }} days ({{ issue.due_date|date:"M d, Y" }}).{% endif %}
+
+Please return or renew it before the due date to avoid overdue fines (Rs 2/day for days 1-7, Rs 5/day after, capped at Rs 200).
+
+— LibraryHub Circulation Desk

@@ -3,12 +3,14 @@ from decimal import Decimal
 from io import StringIO
 
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.core.exceptions import PermissionDenied
 from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from analytics.models import AuditLog
 from catalog.models import Book
 
 from . import services
@@ -415,4 +417,146 @@ class ReservationNotificationWishlistFlowTests(TestCase):
             Notification.objects.filter(member=self.member2, is_read=False).count(),
             0,
         )
+
+    def test_lost_and_damaged_workflow_and_report_page(self):
+        librarian = User.objects.create_user(
+            username='lost_lib',
+            password='Password123!',
+            role=User.Role.LIBRARIAN,
+        )
+        self.book.total_copies = 2
+        self.book.available_copies = 2
+        self.book.save(update_fields=['total_copies', 'available_copies'])
+
+        issue_lost = services.issue_book(self.book.pk, self.member1.pk)
+        self.client.force_login(librarian)
+
+        # Mark first issue as Lost via view -> total_copies decreases 2->1, available stays 1
+        lost_resp = self.client.post(
+            reverse('circulation:report_lost_damaged', args=[issue_lost.pk]),
+            {
+                'condition_status': Issue.ConditionStatus.LOST,
+                'replacement_cost': '450.00',
+                'notes': 'Left on train.',
+            },
+            follow=True,
+        )
+        self.assertEqual(lost_resp.status_code, 200)
+        issue_lost.refresh_from_db()
+        self.book.refresh_from_db()
+        self.assertEqual(issue_lost.condition_status, Issue.ConditionStatus.LOST)
+        self.assertEqual(issue_lost.fine_amount, Decimal('450.00'))
+        self.assertFalse(issue_lost.fine_paid)
+        self.assertIsNotNone(issue_lost.return_date)
+        self.assertEqual(self.book.total_copies, 1)
+        self.assertEqual(self.book.available_copies, 1)
+        self.assertTrue(
+            AuditLog.objects.filter(action=AuditLog.Action.BOOK_LOST).exists()
+        )
+
+        # Mark second issue as Damaged without reducing stock -> available_copies restored
+        issue_damaged = services.issue_book(self.book.pk, self.member2.pk)
+        services.report_lost_or_damaged(
+            issue_id=issue_damaged.pk,
+            condition_status=Issue.ConditionStatus.DAMAGED,
+            cost=Decimal('120.00'),
+            notes='Torn dust jacket.',
+            reduce_copies=False,
+            actor=librarian,
+        )
+        issue_damaged.refresh_from_db()
+        self.book.refresh_from_db()
+        self.assertEqual(issue_damaged.condition_status, Issue.ConditionStatus.DAMAGED)
+        self.assertEqual(issue_damaged.fine_amount, Decimal('120.00'))
+        self.assertEqual(self.book.total_copies, 1)
+        self.assertEqual(self.book.available_copies, 1)
+        self.assertTrue(
+            AuditLog.objects.filter(action=AuditLog.Action.BOOK_DAMAGED).exists()
+        )
+
+        # Lost & Damaged report page accessible to staff and blocked for members
+        report = self.client.get(reverse('analytics:lost_damaged_report'))
+        self.assertEqual(report.status_code, 200)
+        self.assertContains(report, 'Left on train.')
+        self.assertContains(report, 'Torn dust jacket.')
+
+        self.client.force_login(self.member1)
+        self.assertEqual(
+            self.client.get(reverse('analytics:lost_damaged_report')).status_code,
+            403,
+        )
+
+    def test_send_due_reminders_command_emails_and_notifies(self):
+        today = timezone.localdate()
+        self.member1.email = 'm1@example.com'
+        self.member1.save(update_fields=['email'])
+        self.member2.email = 'm2@example.com'
+        self.member2.save(update_fields=['email'])
+        self.member3.email = 'm3@example.com'
+        self.member3.save(update_fields=['email'])
+
+        b2 = Book.objects.create(
+            title='Due Soon Book',
+            author='Author Two',
+            isbn='9780000008802',
+            total_copies=2,
+            available_copies=2,
+        )
+        b3 = Book.objects.create(
+            title='Not Due Yet Book',
+            author='Author Three',
+            isbn='9780000008803',
+            total_copies=2,
+            available_copies=2,
+        )
+
+        issue_today = services.issue_book(self.book.pk, self.member1.pk)
+        issue_today.due_date = today
+        issue_today.save(update_fields=['due_date'])
+
+        issue_two_days = services.issue_book(b2.pk, self.member2.pk)
+        issue_two_days.due_date = today + timedelta(days=2)
+        issue_two_days.save(update_fields=['due_date'])
+
+        issue_later = services.issue_book(b3.pk, self.member3.pk)
+        issue_later.due_date = today + timedelta(days=5)
+        issue_later.save(update_fields=['due_date'])
+
+        mail.outbox.clear()
+        out = StringIO()
+        call_command('send_due_reminders', stdout=out)
+
+        self.assertEqual(len(mail.outbox), 2)
+        recipients = {m.to[0] for m in mail.outbox}
+        self.assertEqual(recipients, {'m1@example.com', 'm2@example.com'})
+        self.assertTrue(mail.outbox[0].alternatives)
+        self.assertIn('LibraryHub', mail.outbox[0].alternatives[0][0])
+
+        self.assertTrue(Notification.objects.filter(member=self.member1).exists())
+        self.assertTrue(Notification.objects.filter(member=self.member2).exists())
+        self.assertFalse(Notification.objects.filter(member=self.member3).exists())
+
+        # Re-running on same day avoids duplicate notifications
+        call_command('send_due_reminders', stdout=out)
+        self.assertEqual(Notification.objects.filter(member=self.member1).count(), 1)
+
+    def test_scanner_ui_present_on_issue_and_return_pages(self):
+        librarian = User.objects.create_user(
+            username='scan_lib',
+            password='Password123!',
+            role=User.Role.LIBRARIAN,
+        )
+        self.client.force_login(librarian)
+
+        issue_page = self.client.get(reverse('circulation:issue_book'))
+        self.assertEqual(issue_page.status_code, 200)
+        self.assertContains(issue_page, 'id="openScannerBtn"')
+        self.assertContains(issue_page, 'id="qrScannerModal"')
+        self.assertContains(issue_page, 'html5-qrcode')
+
+        return_page = self.client.get(reverse('circulation:return_book'))
+        self.assertEqual(return_page.status_code, 200)
+        self.assertContains(return_page, 'id="openReturnScannerBtn"')
+        self.assertContains(return_page, 'id="qrScannerModal"')
+        self.assertContains(return_page, 'html5-qrcode')
 

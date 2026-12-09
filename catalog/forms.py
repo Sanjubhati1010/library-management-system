@@ -2,7 +2,7 @@ import re
 
 from django import forms
 
-from .models import Book, BookReview, Category
+from .models import Book, BookRequest, BookReview, Category
 
 
 class CategoryForm(forms.ModelForm):
@@ -145,6 +145,60 @@ class BookReviewForm(forms.ModelForm):
                     'class': 'form-control',
                     'rows': 3,
                     'placeholder': 'Share your thoughts about this book (optional)...',
+                }
+            )
+        }
+
+
+class BookRequestForm(forms.ModelForm):
+    """Form for members to request acquisition of a new book."""
+
+    class Meta:
+        model = BookRequest
+        fields = ('title', 'author', 'reason')
+        widgets = {
+            'title': forms.TextInput(
+                attrs={
+                    'class': 'form-control',
+                    'placeholder': 'Exact or working title of the book',
+                }
+            ),
+            'author': forms.TextInput(
+                attrs={
+                    'class': 'form-control',
+                    'placeholder': 'Author name(s)',
+                }
+            ),
+            'reason': forms.Textarea(
+                attrs={
+                    'class': 'form-control',
+                    'rows': 3,
+                    'placeholder': 'Why would this book be valuable to the library? (optional)',
+                }
+            ),
+        }
+
+
+class BookRequestReviewForm(forms.ModelForm):
+    """Form for staff to approve or reject a book request with an optional note."""
+
+    status = forms.ChoiceField(
+        choices=[
+            (BookRequest.Status.APPROVED, 'Approve'),
+            (BookRequest.Status.REJECTED, 'Reject'),
+        ],
+        widget=forms.Select(attrs={'class': 'form-select form-select-sm'}),
+    )
+
+    class Meta:
+        model = BookRequest
+        fields = ('status', 'admin_note')
+        widgets = {
+            'admin_note': forms.Textarea(
+                attrs={
+                    'class': 'form-control form-control-sm',
+                    'rows': 2,
+                    'placeholder': 'Optional note to the member...',
                 }
             )
         }

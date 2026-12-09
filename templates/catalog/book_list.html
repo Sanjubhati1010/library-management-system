@@ -14,6 +14,9 @@
         </div>
         {% if user.is_superuser or user.role == 'admin' or user.role == 'librarian' %}
             <div class="d-flex flex-wrap gap-2">
+                <a href="{% url 'catalog:book_request_manage' %}" class="btn btn-lms-brass btn-sm px-3">
+                    <i class="bi bi-inbox me-1"></i>Book Requests
+                </a>
                 <a href="{% url 'catalog:review_list' %}" class="btn btn-lms-brass btn-sm px-3">
                     <i class="bi bi-chat-square-quote me-1"></i>Reviews
                 </a>
@@ -22,6 +25,12 @@
                 </a>
                 <a href="{% url 'catalog:book_create' %}" class="btn btn-lms-primary btn-sm px-3">
                     <i class="bi bi-plus-lg me-1"></i>Add Book
+                </a>
+            </div>
+        {% else %}
+            <div class="d-flex flex-wrap gap-2">
+                <a href="{% url 'catalog:book_request_list' %}" class="btn btn-lms-brass btn-sm px-3">
+                    <i class="bi bi-journal-plus me-1"></i>Request a Book
                 </a>
             </div>
         {% endif %}
@@ -40,8 +49,17 @@
                         name="q"
                         value="{{ query }}"
                         class="form-control lms-search-bar-lg border-start-0"
-                        placeholder="Search by title, author, or ISBN..."
+                        placeholder="Search by title, author, ISBN, or try 'short sci-fi books about space'..."
                     >
+                    <button
+                        type="button"
+                        id="voiceSearchBtn"
+                        class="btn btn-lms-brass d-none px-3"
+                        title="Search by voice"
+                        aria-label="Search by voice"
+                    >
+                        <i class="bi bi-mic" id="voiceSearchIcon"></i>
+                    </button>
                     {% if selected_category %}
                         <input type="hidden" name="category" value="{{ selected_category }}">
                     {% endif %}
@@ -49,6 +67,9 @@
             </div>
             <div class="col-sm-5 col-lg-2">
                 <select name="sort" id="sortSelect" class="form-select" aria-label="Sort books" onchange="this.form.submit()">
+                    {% if query %}
+                        <option value="relevance" {% if sort_by == 'relevance' %}selected{% endif %}>Sort: Relevance</option>
+                    {% endif %}
                     <option value="newest" {% if sort_by == 'newest' %}selected{% endif %}>Sort: Newest</option>
                     <option value="title" {% if sort_by == 'title' %}selected{% endif %}>Sort: Title (A-Z)</option>
                     <option value="top_rated" {% if sort_by == 'top_rated' %}selected{% endif %}>Sort: Top Rated</option>
@@ -72,7 +93,7 @@
             <div class="col-sm-3 col-lg-1 d-flex gap-1">
                 <button type="submit" class="btn btn-lms-primary w-100">Go</button>
                 {% if query or selected_category or available_only or sort_by != 'newest' %}
-                    <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-brass" title="Reset filters">
+                    <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-brass" title="Reset filters" aria-label="Reset catalog filters">
                         <i class="bi bi-x-lg"></i>
                     </a>
                 {% endif %}
@@ -96,6 +117,15 @@
             {% endfor %}
         </div>
     </form>
+
+    {% if query and parsed_query.interpreted_labels %}
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-3 pt-2 border-top small">
+            <span class="text-body-secondary lms-mono">Smart match signals:</span>
+            {% for label in parsed_query.interpreted_labels %}
+                <span class="lms-pill lms-pill-success">{{ label }}</span>
+            {% endfor %}
+        </div>
+    {% endif %}
 </section>
 
 {% if show_shelves %}
@@ -230,6 +260,16 @@
                         </h2>
                         <p class="text-body-secondary small mb-2 text-truncate">{{ book.author }}</p>
 
+                        {% if book.match_chips %}
+                            <div class="d-flex flex-wrap gap-1 mb-2">
+                                {% for chip in book.match_chips %}
+                                    <span class="lms-pill lms-pill-warning" style="font-size: 0.68rem; padding: 0.14rem 0.48rem;">
+                                        {{ chip }}
+                                    </span>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+
                         <div class="small text-body-secondary mb-3 mt-auto">
                             <div><span class="fw-medium">ISBN:</span> <span class="lms-mono">{{ book.isbn }}</span></div>
                             {% if book.shelf_location %}
@@ -247,7 +287,7 @@
                                         Issue
                                     </a>
                                 {% endif %}
-                                <a href="{% url 'catalog:book_update' book.pk %}" class="btn btn-lms-brass btn-sm" title="Edit">
+                                <a href="{% url 'catalog:book_update' book.pk %}" class="btn btn-lms-brass btn-sm" title="Edit" aria-label="Edit {{ book.title }}">
                                     <i class="bi bi-pencil"></i>
                                 </a>
                             {% else %}
@@ -313,4 +353,69 @@
         </div>
     </div>
 {% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const voiceBtn = document.getElementById('voiceSearchBtn');
+    const voiceIcon = document.getElementById('voiceSearchIcon');
+    const searchInput = document.getElementById('searchQuery');
+    const filterForm = document.getElementById('catalogFilterForm');
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!voiceBtn || !searchInput || !filterForm || !SpeechRecognition) {
+        return;
+    }
+
+    voiceBtn.classList.remove('d-none');
+
+    let activeRecognition = null;
+    const defaultPlaceholder = searchInput.getAttribute('placeholder') || '';
+
+    function resetMicUi() {
+        voiceIcon.className = 'bi bi-mic';
+        voiceBtn.classList.remove('text-danger');
+        searchInput.setAttribute('placeholder', defaultPlaceholder);
+        activeRecognition = null;
+    }
+
+    voiceBtn.addEventListener('click', function () {
+        if (activeRecognition) {
+            activeRecognition.stop();
+            resetMicUi();
+            return;
+        }
+
+        const recognition = new SpeechRecognition();
+        recognition.lang = 'en-US';
+        recognition.interimResults = false;
+        recognition.maxAlternatives = 1;
+        activeRecognition = recognition;
+
+        voiceIcon.className = 'bi bi-mic-fill text-danger';
+        searchInput.setAttribute('placeholder', 'Listening for book query...');
+
+        recognition.addEventListener('result', function (event) {
+            const transcript =
+                event.results && event.results[0] && event.results[0][0]
+                    ? event.results[0][0].transcript
+                    : '';
+            if (transcript.trim()) {
+                searchInput.value = transcript.trim();
+                filterForm.submit();
+            }
+        });
+
+        recognition.addEventListener('error', resetMicUi);
+        recognition.addEventListener('end', resetMicUi);
+
+        try {
+            recognition.start();
+        } catch (err) {
+            resetMicUi();
+        }
+    });
+})();
+</script>
 {% endblock %}

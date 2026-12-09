@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<body style="margin:0; padding:24px; background-color:#F7F1E5; font-family:'Helvetica Neue', Arial, sans-serif; color:#1F1B16;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:620px; margin:0 auto; background-color:#FCF9F2; border:1px solid #DFD4C0; border-radius:10px; overflow:hidden;">
+        <tr>
+            <td style="background-color:#1F4D3A; border-bottom:3px solid #B8860B; padding:20px 28px; color:#FCF9F2;">
+                <div style="font-size:11px; letter-spacing:2px; text-transform:uppercase; color:#F0CB6B; margin-bottom:4px;">LibraryHub &middot; Administrator Digest</div>
+                <h1 style="margin:0; font-family:Georgia, 'Times New Roman', serif; font-size:22px; font-weight:700; color:#FCF9F2;">
+                    Weekly Circulation Summary
+                </h1>
+                <div style="font-size:12px; color:#DFD4C0; margin-top:4px;">
+                    {{ week_start|date:"M d, Y" }} &ndash; {{ week_end|date:"M d, Y" }}
+                </div>
+            </td>
+        </tr>
+        <tr>
+            <td style="padding:28px;">
+                <p style="margin:0 0 18px; font-size:15px;">
+                    Here is the weekly activity snapshot across the LibraryHub Reading Room:
+                </p>
+                <table role="presentation" width="100%" cellspacing="8" cellpadding="0" style="margin-bottom:18px;">
+                    <tr>
+                        <td width="50%" style="background-color:#EFE6D5; border:1px solid #DFD4C0; border-radius:8px; padding:14px;">
+                            <div style="font-size:12px; color:#655B4E;">Issued (Last 7 Days)</div>
+                            <div style="font-family:Georgia, serif; font-size:24px; font-weight:700; color:#1F4D3A;">{{ issued_count }}</div>
+                        </td>
+                        <td width="50%" style="background-color:#EFE6D5; border:1px solid #DFD4C0; border-radius:8px; padding:14px;">
+                            <div style="font-size:12px; color:#655B4E;">Returned (Last 7 Days)</div>
+                            <div style="font-family:Georgia, serif; font-size:24px; font-weight:700; color:#1F4D3A;">{{ returned_count }}</div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td width="50%" style="background-color:#EFE6D5; border:1px solid #DFD4C0; border-radius:8px; padding:14px;">
+                            <div style="font-size:12px; color:#655B4E;">Currently Overdue</div>
+                            <div style="font-family:Georgia, serif; font-size:24px; font-weight:700; color:#C2562F;">{{ overdue_count }}</div>
+                        </td>
+                        <td width="50%" style="background-color:#EFE6D5; border:1px solid #DFD4C0; border-radius:8px; padding:14px;">
+                            <div style="font-size:12px; color:#655B4E;">Total Unpaid Fines</div>
+                            <div style="font-family:Georgia, serif; font-size:24px; font-weight:700; color:#B8860B;">Rs {{ unpaid_fines }}</div>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+        <tr>
+            <td style="padding:14px 28px; background-color:#EFE6D5; border-top:1px solid #DFD4C0; font-size:12px; color:#655B4E;">
+                LibraryHub Automated Weekly Report
+            </td>
+        </tr>
+    </table>
+</body>
+</html>

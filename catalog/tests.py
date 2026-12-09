@@ -10,10 +10,11 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from circulation.models import Issue
+from circulation.models import Issue, Notification
 
 from .forms import BookForm
-from .models import COVER_PALETTE, Book, BookReview, Category
+from .models import COVER_PALETTE, Book, BookRequest, BookReview, Category
+from .services import get_readers_also_borrowed, smart_search_books
 
 User = get_user_model()
 
@@ -439,3 +440,180 @@ class CatalogTests(TestCase):
         call_command('seed_data', stdout=out)
         self.assertEqual(Book.objects.count(), book_count)
         self.assertEqual(BookReview.objects.count(), review_count)
+
+    def test_readers_also_borrowed_cooccurrence_fallback_and_queries(self):
+        target = Book.objects.create(
+            title='Foundation',
+            author='Isaac Asimov',
+            isbn='9780553293357',
+            category=self.fiction,
+        )
+        top_co = Book.objects.create(
+            title='Dune',
+            author='Frank Herbert',
+            isbn='9780441172719',
+            category=self.science,
+        )
+        second_co = Book.objects.create(
+            title='Neuromancer',
+            author='William Gibson',
+            isbn='9780441569595',
+            category=self.science,
+        )
+        cat_fallback = Book.objects.create(
+            title='1984',
+            author='George Orwell',
+            isbn='9780451524935',
+            category=self.fiction,
+        )
+        unrelated = Book.objects.create(
+            title='Physics 101',
+            author='Dr. Smith',
+            isbn='9780000009991',
+            category=self.science,
+        )
+
+        other_member = User.objects.create_user(
+            username='cat_member2',
+            password='Password123!',
+            role=User.Role.MEMBER,
+        )
+        due = timezone.localdate()
+        # Both member & other_member borrowed target + top_co; only member borrowed second_co
+        for m in (self.member, other_member):
+            Issue.objects.create(book=target, member=m, due_date=due)
+            Issue.objects.create(book=top_co, member=m, due_date=due)
+        Issue.objects.create(book=second_co, member=self.member, due_date=due)
+
+        # Query count stays bounded with select_related (co-query + in_bulk + fallback category query)
+        with self.assertNumQueries(3):
+            recs = get_readers_also_borrowed(target, limit=6)
+            categories_accessed = [b.category.name for b in recs if b.category]
+
+        self.assertEqual(recs[:3], [top_co, second_co, cat_fallback])
+        self.assertNotIn(target, recs)
+        self.assertNotIn(unrelated, recs)
+        self.assertIn('Science', categories_accessed)
+
+        # Sparse/no issue book falls back purely to same-category books
+        zero_recs = get_readers_also_borrowed(cat_fallback, limit=6)
+        self.assertEqual(zero_recs, [target])
+
+        # Book detail page renders "Readers also borrowed"
+        self.client.force_login(self.member)
+        detail = self.client.get(reverse('catalog:book_detail', args=[target.pk]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, 'Readers also borrowed')
+        self.assertContains(detail, top_co.title)
+
+    def test_smart_search_natural_query_synonyms_ranking_and_chips(self):
+        short_space = Book.objects.create(
+            title='Rocket Pioneers',
+            author='Elena Vance',
+            isbn='9780000010001',
+            category=self.science,
+            pages=185,
+            description='A concise look at deep space exploration and early rockets.',
+        )
+        long_space = Book.objects.create(
+            title='Galactic Atlas',
+            author='Arthur Hale',
+            isbn='9780000010002',
+            category=self.science,
+            pages=640,
+            description='Exhaustive history of deep space observatories and moons.',
+        )
+        philosophy_cat = Category.objects.create(name='Philosophy')
+        unrelated_short = Book.objects.create(
+            title='Quiet Mind',
+            author='Seneca Modern',
+            isbn='9780000010003',
+            category=philosophy_cat,
+            pages=140,
+            description='Short reflections on daily stillness and ethics.',
+        )
+
+        qs = Book.objects.select_related('category').all()
+        results, parsed = smart_search_books(qs, 'short sci-fi books about space')
+        self.assertEqual(results, [short_space, long_space])
+        self.assertNotIn(unrelated_short, results)
+        self.assertIn('Short', results[0].match_chips)
+        self.assertIn('Category: Science', results[0].match_chips)
+        self.assertIn('Short', parsed.interpreted_labels)
+
+        # Pure modifier query works as expected
+        long_only, _ = smart_search_books(qs, 'long books')
+        self.assertEqual(long_only, [long_space])
+        self.assertIn('Long', long_only[0].match_chips)
+
+        # Book list view ranks & renders smart search chips + voice search button
+        self.client.force_login(self.member)
+        resp = self.client.get(
+            reverse('catalog:book_list'),
+            {'q': 'short sci-fi books about space'},
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(list(resp.context['page_obj']), [short_space, long_space])
+        self.assertContains(resp, 'Smart match signals:')
+        self.assertContains(resp, 'Category: Science')
+        self.assertContains(resp, 'id="voiceSearchBtn"')
+
+    def test_book_request_submission_review_notifications_and_permissions(self):
+        self.client.force_login(self.member)
+        submit_resp = self.client.post(
+            reverse('catalog:book_request_list'),
+            {
+                'title': 'Gödel, Escher, Bach',
+                'author': 'Douglas Hofstadter',
+                'reason': 'Classic interdisciplinary book on cognition and recursion.',
+            },
+            follow=True,
+        )
+        self.assertEqual(submit_resp.status_code, 200)
+        req = BookRequest.objects.get(member=self.member, title='Gödel, Escher, Bach')
+        self.assertEqual(req.status, BookRequest.Status.PENDING)
+        self.assertContains(submit_resp, 'Pending')
+
+        # Members are blocked from staff review endpoints
+        self.assertEqual(self.client.get(reverse('catalog:book_request_manage')).status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                reverse('catalog:book_request_review', args=[req.pk]),
+                {'status': BookRequest.Status.APPROVED, 'admin_note': 'Hack'},
+            ).status_code,
+            403,
+        )
+
+        # Other member cannot see first member's request on their personal list
+        other = User.objects.create_user(
+            username='req_other',
+            password='Password123!',
+            role=User.Role.MEMBER,
+        )
+        self.client.force_login(other)
+        other_list = self.client.get(reverse('catalog:book_request_list'))
+        self.assertNotContains(other_list, 'Gödel, Escher, Bach')
+
+        # Staff reviews and approves -> member receives notification
+        self.client.force_login(self.librarian)
+        manage_page = self.client.get(reverse('catalog:book_request_manage'))
+        self.assertEqual(manage_page.status_code, 200)
+        self.assertContains(manage_page, 'Gödel, Escher, Bach')
+
+        review_resp = self.client.post(
+            reverse('catalog:book_request_review', args=[req.pk]),
+            {
+                'status': BookRequest.Status.APPROVED,
+                'admin_note': 'Ordered 2 copies for next month.',
+            },
+            follow=True,
+        )
+        self.assertEqual(review_resp.status_code, 200)
+        req.refresh_from_db()
+        self.assertEqual(req.status, BookRequest.Status.APPROVED)
+        self.assertEqual(req.admin_note, 'Ordered 2 copies for next month.')
+
+        note = Notification.objects.get(member=self.member)
+        self.assertIn('Gödel, Escher, Bach', note.message)
+        self.assertIn('approved', note.message.lower())
+        self.assertIn('Ordered 2 copies for next month.', note.message)

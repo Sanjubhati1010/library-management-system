@@ -26,6 +26,8 @@ urlpatterns = [
         name='send_overdue_reminder',
     ),
     path('audit-logs/', views.audit_log_list_view, name='audit_logs'),
+    path('inventory-health/', views.inventory_health_view, name='inventory_health'),
+    path('lost-damaged/', views.lost_damaged_report_view, name='lost_damaged_report'),
     path('reports/', views.reports_page_view, name='reports'),
     path('reports/export/overdue/', views.export_overdue_csv, name='export_overdue_csv'),
     path(

@@ -76,7 +76,14 @@ REVIEW_COMMENTS = {
     ],
 }
 
-WEIGHTED_RATINGS = [1, 2, 3, 3, 4, 4, 4, 5, 5, 5, 5]
+# Weighted rating pool: ~45% 5★, 30% 4★, 15% 3★, 7% 2★, 3% 1★
+RATING_WEIGHTS = (
+    (5, 0.45),
+    (4, 0.30),
+    (3, 0.15),
+    (2, 0.07),
+    (1, 0.03),
+)
 
 
 class Command(BaseCommand):
@@ -183,8 +190,15 @@ class Command(BaseCommand):
                 members.append(member)
 
             # Track unique (book_id, member_id) pairs backed by real Issue records
-            issued_pairs: list[tuple[Book, User, object]] = []
+            borrowers_by_book: dict[int, list[User]] = {}
+            issue_counts_by_book: dict[int, int] = {}
             seen_pairs: set[tuple[int, int]] = set()
+
+            def _record_pair(book_obj: Book, member_obj: User):
+                issue_counts_by_book[book_obj.pk] = issue_counts_by_book.get(book_obj.pk, 0) + 1
+                if (book_obj.pk, member_obj.pk) not in seen_pairs:
+                    seen_pairs.add((book_obj.pk, member_obj.pk))
+                    borrowers_by_book.setdefault(book_obj.pk, []).append(member_obj)
 
             # 5a. Give member01 10 completed on-time issues across 6 categories so all 3 badges unlock
             m1 = members[0]
@@ -204,9 +218,7 @@ class Command(BaseCommand):
                     fine_amount=0,
                 )
                 Issue.objects.filter(pk=issue.pk).update(issue_date=issue_dt)
-                if (book.pk, m1.pk) not in seen_pairs:
-                    seen_pairs.add((book.pk, m1.pk))
-                    issued_pairs.append((book, m1, ret_dt))
+                _record_pair(book, m1)
                 AuditLog.objects.create(
                     user=librarian,
                     action=AuditLog.Action.RETURN,
@@ -220,9 +232,8 @@ class Command(BaseCommand):
                 defaults={'target_books': 15},
             )
 
-            # 5b. Create ~200 more realistic issues (keep last 10 books unborrowed for inventory report)
+            # 5b. Create active overdue + active on-time issues (keep last 10 books unborrowed for inventory report)
             borrowable_books = books[:-10]
-            # First create 10 active overdue issues + 12 active on-time issues
             for idx in range(22):
                 member = members[(idx % (len(members) - 1)) + 1]
                 book = borrowable_books[(idx * 4) % len(borrowable_books)]
@@ -243,9 +254,7 @@ class Command(BaseCommand):
                 book.available_copies -= 1
                 book.save(update_fields=['available_copies'])
 
-                if (book.pk, member.pk) not in seen_pairs:
-                    seen_pairs.add((book.pk, member.pk))
-                    issued_pairs.append((book, member, issue_dt))
+                _record_pair(book, member)
 
                 AuditLog.objects.create(
                     user=librarian,
@@ -256,40 +265,77 @@ class Command(BaseCommand):
                     ),
                 )
 
-            # 5c. Create 185 historical returned issues (spread across 11 months) so we have 180+ distinct borrower pairs
-            candidate_pairs = [
-                (b, m)
-                for b in borrowable_books
-                for m in members
-                if (b.pk, m.pk) not in seen_pairs
-            ]
-            rng.shuffle(candidate_pairs)
+            # 5c. Historical returned issues with a natural long-tail distribution:
+            # 8 popular titles borrowed 8-15 times, remaining borrowable books 1-4 times.
+            popular_targets = {
+                borrowable_books[0].pk: 15,
+                borrowable_books[14].pk: 13,
+                borrowable_books[28].pk: 12,
+                borrowable_books[41].pk: 11,
+                borrowable_books[54].pk: 10,
+                borrowable_books[66].pk: 9,
+                borrowable_books[78].pk: 8,
+                borrowable_books[85].pk: 8,
+            }
 
-            for idx, (book, member) in enumerate(candidate_pairs[:185]):
-                issue_dt = today - timedelta(days=rng.randint(18, 330))
-                due_dt = issue_dt + timedelta(days=14)
-                if idx % 3 == 0:
-                    ret_dt = min(today, due_dt + timedelta(days=rng.randint(2, 12)))
+            hist_idx = 0
+            for book in borrowable_books:
+                current_count = issue_counts_by_book.get(book.pk, 0)
+                if book.pk in popular_targets:
+                    target_total = popular_targets[book.pk]
                 else:
-                    ret_dt = min(today, due_dt - timedelta(days=rng.randint(0, 4)))
-                fine = calculate_fine(due_dt, ret_dt)
-                issue = Issue.objects.create(
-                    book=book,
-                    member=member,
-                    due_date=due_dt,
-                    return_date=ret_dt,
-                    fine_amount=fine,
-                    fine_paid=(fine > 0 and idx % 2 == 0),
-                )
-                Issue.objects.filter(pk=issue.pk).update(issue_date=issue_dt)
-                seen_pairs.add((book.pk, member.pk))
-                issued_pairs.append((book, member, ret_dt))
+                    target_total = max(current_count, rng.choices([1, 2, 3, 4], weights=[35, 35, 20, 10])[0])
 
-            # 6. Create 165 realistic reviews strictly from members who actually borrowed each book
-            rng.shuffle(issued_pairs)
-            target_review_count = min(168, len(issued_pairs))
-            for idx, (book, member, ref_date) in enumerate(issued_pairs[:target_review_count]):
-                rating = rng.choice(WEIGHTED_RATINGS)
+                needed = max(0, target_total - current_count)
+                if needed == 0:
+                    continue
+
+                available_members = [m for m in members if (book.pk, m.pk) not in seen_pairs]
+                rng.shuffle(available_members)
+                for member in available_members[:needed]:
+                    # Bias popular books toward recent months too so heatmap shows organic activity
+                    days_back = rng.randint(1, 120) if (hist_idx % 3 == 0) else rng.randint(18, 330)
+                    issue_dt = today - timedelta(days=days_back)
+                    due_dt = issue_dt + timedelta(days=14)
+                    if hist_idx % 4 == 0:
+                        ret_dt = min(today, due_dt + timedelta(days=rng.randint(2, 10)))
+                    else:
+                        ret_dt = min(today, due_dt - timedelta(days=rng.randint(0, 4)))
+                    fine = calculate_fine(due_dt, ret_dt)
+                    issue = Issue.objects.create(
+                        book=book,
+                        member=member,
+                        due_date=due_dt,
+                        return_date=ret_dt,
+                        fine_amount=fine,
+                        fine_paid=(fine > 0 and hist_idx % 2 == 0),
+                    )
+                    Issue.objects.filter(pk=issue.pk).update(issue_date=issue_dt)
+                    _record_pair(book, member)
+                    hist_idx += 1
+
+            # 6. Realistic reviews: every book with issues gets 1 to 4 reviews,
+            # strictly from members who borrowed it (~45% 5★, 30% 4★, 15% 3★, 7% 2★, 3% 1★).
+            selected_review_pairs: list[tuple[Book, User]] = []
+            for book in borrowable_books:
+                book_borrowers = list(borrowers_by_book.get(book.pk, []))
+                if not book_borrowers:
+                    continue
+                rng.shuffle(book_borrowers)
+                review_count = min(len(book_borrowers), rng.randint(1, 4))
+                for member in book_borrowers[:review_count]:
+                    selected_review_pairs.append((book, member))
+
+            total_reviews = len(selected_review_pairs)
+            rating_pool: list[int] = []
+            for stars, share in RATING_WEIGHTS[:-1]:
+                rating_pool.extend([stars] * round(total_reviews * share))
+            while len(rating_pool) < total_reviews:
+                rating_pool.append(RATING_WEIGHTS[-1][0])
+            rating_pool = rating_pool[:total_reviews]
+            rng.shuffle(rating_pool)
+
+            for (book, member), rating in zip(selected_review_pairs, rating_pool):
                 comment = rng.choice(REVIEW_COMMENTS[rating])
                 review = BookReview.objects.create(
                     book=book,

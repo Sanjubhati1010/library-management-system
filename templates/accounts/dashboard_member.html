@@ -24,6 +24,9 @@
                 <a href="{% url 'accounts:member_card' user.pk %}" class="btn btn-lms-brass btn-sm px-3">
                     <i class="bi bi-qr-code me-1"></i>QR Library Card
                 </a>
+                <a href="{% url 'catalog:book_request_list' %}" class="btn btn-lms-primary btn-sm px-3">
+                    <i class="bi bi-journal-plus me-1"></i>Request Book
+                </a>
             </div>
         {% endif %}
     </div>
@@ -45,7 +48,7 @@
     <div class="col-md-4">
         <div class="lms-card p-3 h-100 {% if total_unpaid_fines > 0 %}border-danger{% endif %}">
             <div class="small text-body-secondary fw-medium mb-1">Total Outstanding Fines</div>
-            <div class="h3 font-serif fw-bold mb-0 {% if total_unpaid_fines > 0 %}text-danger{% endif %}">
+            <div class="h3 font-serif fw-bold mb-0 text-nowrap {% if total_unpaid_fines > 0 %}text-danger{% endif %}">
                 Rs {{ total_unpaid_fines }}
             </div>
         </div>
@@ -203,7 +206,7 @@
                                         </a>
                                     </td>
                                     <td class="small lms-mono">{{ issue.return_date|date:"M d, Y" }}</td>
-                                    <td class="small lms-mono">
+                                    <td class="small lms-mono text-nowrap">
                                         {% if issue.fine_amount > 0 %}
                                             Rs {{ issue.fine_amount }}
                                         {% else %}
@@ -221,6 +224,8 @@
         </div>
     </div>
 </div>
+
+{% include 'analytics/_leaderboards_widget.html' %}
 
 <div class="row g-4">
     <div class="col-md-6 col-lg-3">

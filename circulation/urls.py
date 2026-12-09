@@ -13,6 +13,7 @@ urlpatterns = [
     path('issues/<int:pk>/renew/', views.renew_issue_view, name='renew_issue'),
     path('issues/<int:pk>/pay-fine/', views.mark_fine_paid_view, name='mark_fine_paid'),
     path('issues/<int:pk>/waive-fine/', views.waive_fine_view, name='waive_fine'),
+    path('issues/<int:pk>/condition/', views.report_lost_damaged_view, name='report_lost_damaged'),
     # Reservations, Wishlist & Notifications
     path('reserve/<int:book_id>/', views.reserve_book_view, name='reserve_book'),
     path(

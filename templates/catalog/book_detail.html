@@ -28,11 +28,11 @@
             </div>
 
             <div class="p-3 rounded-3 border bg-body-tertiary mb-3">
-                <div class="d-flex justify-content-between align-items-center small mb-2">
-                    <span class="fw-semibold">Availability</span>
-                    <span class="lms-mono fw-semibold">{{ book.available_copies }} of {{ book.total_copies }} copies available</span>
+                <div class="lms-eyebrow mb-1">Availability</div>
+                <div class="lms-mono small fw-semibold mb-2">
+                    {{ book.available_copies }} of {{ book.total_copies }} cop{{ book.total_copies|pluralize:"y,ies" }} available
                 </div>
-                <div class="progress rounded-pill" style="height: 8px;" role="progressbar" aria-valuenow="{{ availability_percent }}" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress rounded-pill" style="height: 10px;" role="progressbar" aria-valuenow="{{ availability_percent }}" aria-valuemin="0" aria-valuemax="100">
                     <div
                         class="progress-bar {% if book.is_available %}bg-success{% else %}bg-danger{% endif %}"
                         style="width: {{ availability_percent }}%;"
@@ -213,17 +213,17 @@
     </div>
 
     {% if review_count %}
-        <div class="p-3 rounded-3 border bg-body-tertiary mb-4">
-            <div class="row g-2 align-items-center">
+        <div class="p-3 p-md-4 rounded-3 border bg-body-tertiary mb-4">
+            <div class="d-flex flex-column gap-2" style="max-width: 560px;">
                 {% for row in rating_breakdown %}
-                    <div class="col-12 col-md-6">
-                        <div class="d-flex align-items-center gap-2 small">
-                            <span class="text-nowrap fw-medium lms-mono" style="width: 58px;">{{ row.stars }} star</span>
-                            <div class="progress flex-grow-1" style="height: 10px;">
-                                <div class="progress-bar bg-warning" style="width: {{ row.percent }}%;"></div>
-                            </div>
-                            <span class="text-body-secondary text-end lms-mono" style="width: 64px;">{{ row.percent }}% ({{ row.count }})</span>
+                    <div class="d-flex align-items-center gap-3 small">
+                        <span class="text-nowrap fw-semibold lms-mono" style="width: 72px;">
+                            {{ row.stars }} star <i class="bi bi-star-fill text-warning"></i>
+                        </span>
+                        <div class="progress flex-grow-1 rounded-pill" style="height: 10px;">
+                            <div class="progress-bar bg-warning rounded-pill" style="width: {{ row.percent }}%;"></div>
                         </div>
+                        <span class="text-body-secondary text-end lms-mono text-nowrap" style="width: 82px;">{{ row.percent }}% ({{ row.count }})</span>
                     </div>
                 {% endfor %}
             </div>
@@ -285,7 +285,7 @@
                                         <form method="post" action="{% url 'catalog:review_delete' review.pk %}" class="d-inline">
                                             {% csrf_token %}
                                             <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill" title="Delete review">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill" title="Delete review" aria-label="Delete review by {{ review.member.username }}">
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </form>
@@ -308,7 +308,39 @@
     </div>
 </div>
 
-<!-- More by Author & Similar Books -->
+<!-- Readers Also Borrowed, More by Author & Similar Books -->
+{% if readers_also_borrowed %}
+    <section class="mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h2 class="h4 font-serif fw-bold mb-0">
+                <i class="bi bi-people text-warning me-2"></i>Readers also borrowed
+            </h2>
+        </div>
+        <div class="lms-shelf-row">
+            {% for item in readers_also_borrowed %}
+                <a href="{% url 'catalog:book_detail' item.pk %}" class="lms-shelf-book">
+                    <div class="lms-shelf-cover lms-skeleton-img mb-2">
+                        <img
+                            src="{{ item.cover_image_url }}"
+                            alt="{{ item.title }}"
+                            loading="lazy"
+                            class="w-100 h-100 object-fit-cover"
+                            onload="this.parentElement.classList.remove('lms-skeleton-img')"
+                            onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none'); this.parentElement.classList.remove('lms-skeleton-img');"
+                        >
+                        <div class="d-none w-100 h-100">
+                            {% include 'catalog/_generated_cover.html' with book=item %}
+                        </div>
+                    </div>
+                    <div class="font-serif fw-semibold small text-truncate">{{ item.title }}</div>
+                    <div class="small text-body-secondary text-truncate">{{ item.author }}</div>
+                </a>
+            {% endfor %}
+        </div>
+        <div class="lms-shelf-ledge" aria-hidden="true"></div>
+    </section>
+{% endif %}
+
 {% if more_by_author %}
     <section class="mb-4">
         <h2 class="h4 font-serif fw-bold mb-3">More by {{ book.author }}</h2>

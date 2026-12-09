@@ -336,6 +336,100 @@ def waive_fine(issue_id: int, actor) -> Issue:
         return issue
 
 
+def report_lost_or_damaged(
+    issue_id: int,
+    condition_status: str,
+    cost: Decimal | float | int,
+    notes: str = '',
+    reduce_copies: bool = False,
+    actor=None,
+) -> Issue:
+    """
+    Mark an active issue as Lost or Damaged inside an atomic transaction.
+
+    - Lost: reduces Book.total_copies by 1, closes the issue, and adds replacement_cost as fine.
+    - Damaged: closes the issue, adds damage fine (replacement_cost), and optionally reduces
+      total_copies (or returns the repaired copy to available_copies if not withdrawn).
+    - Records an AuditLog entry in both cases.
+    """
+    if condition_status not in (Issue.ConditionStatus.LOST, Issue.ConditionStatus.DAMAGED):
+        raise CirculationError('Condition must be either Lost or Damaged.')
+
+    charge = Decimal(str(cost or '0.00')).quantize(Decimal('0.01'))
+    if charge < Decimal('0.00'):
+        raise CirculationError('Replacement or damage cost cannot be negative.')
+
+    with transaction.atomic():
+        try:
+            issue = (
+                Issue.objects.select_for_update()
+                .select_related('book', 'member')
+                .get(pk=issue_id)
+            )
+        except Issue.DoesNotExist as exc:
+            raise CirculationError('Issue record not found.') from exc
+
+        if issue.return_date is not None:
+            raise CirculationError('This issue is already closed.')
+
+        book = Book.objects.select_for_update().get(pk=issue.book_id)
+        today = timezone.localdate()
+
+        issue.condition_status = condition_status
+        issue.replacement_cost = charge
+        issue.notes = notes.strip()
+        issue.return_date = today
+        issue.fine_amount = (issue.fine_amount or Decimal('0.00')) + charge
+        if issue.fine_amount > Decimal('0.00'):
+            issue.fine_paid = False
+            issue.fine_waived = False
+        issue.save(
+            update_fields=[
+                'condition_status',
+                'replacement_cost',
+                'notes',
+                'return_date',
+                'fine_amount',
+                'fine_paid',
+                'fine_waived',
+            ]
+        )
+
+        stock_removed = condition_status == Issue.ConditionStatus.LOST or reduce_copies
+        if stock_removed:
+            if book.total_copies > 0:
+                book.total_copies -= 1
+            book.available_copies = min(book.available_copies, book.total_copies)
+            book.save(update_fields=['total_copies', 'available_copies'])
+        else:
+            was_unavailable = book.available_copies == 0
+            book.available_copies = min(book.total_copies, book.available_copies + 1)
+            book.save(update_fields=['available_copies'])
+            notified_res = notify_next_waiting_reservation(book)
+            if was_unavailable and book.available_copies > 0:
+                exclude_ids = {issue.member_id}
+                if notified_res is not None:
+                    exclude_ids.add(notified_res.member_id)
+                notify_wishlist_available(book, exclude_member_ids=exclude_ids)
+
+        audit_action = (
+            AuditLog.Action.BOOK_LOST
+            if condition_status == Issue.ConditionStatus.LOST
+            else AuditLog.Action.BOOK_DAMAGED
+        )
+        AuditLog.objects.create(
+            user=actor if (actor is not None and getattr(actor, 'is_authenticated', False)) else None,
+            action=audit_action,
+            target=f'{book.title} ({book.isbn})',
+            details=(
+                f'Marked {condition_status} for {issue.member.username}; '
+                f'charge Rs {charge}; total_copies={book.total_copies}.'
+                + (f' Notes: {issue.notes}' if issue.notes else '')
+            ),
+        )
+        return issue
+
+
 def reserve_book(book_id: int, member_id: int) -> Reservation:
     """
     Place a waiting reservation on a book with 0 available copies, provided the

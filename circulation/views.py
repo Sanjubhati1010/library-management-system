@@ -16,7 +16,7 @@ from accounts.permissions import admin_required, safe_redirect, staff_required
 from catalog.models import Book
 
 from . import services
-from .forms import IssueBookForm, ReturnBookForm
+from .forms import IssueBookForm, LostDamagedForm, ReturnBookForm
 from .models import Issue, Notification, Reservation, Wishlist
 from .services import CirculationError
 
@@ -201,6 +201,50 @@ def mark_fine_paid_view(request, pk):
     return safe_redirect(request, 'circulation:issue_history')
 
 
+@staff_required
+def report_lost_damaged_view(request, pk):
+    """Allow staff to mark an active issue as Lost or Damaged with replacement/damage fine."""
+    issue = get_object_or_404(
+        Issue.objects.select_related('book', 'member'),
+        pk=pk,
+    )
+    if issue.is_returned:
+        messages.error(request, 'This issue is already closed.')
+        return redirect('circulation:issue_history')
+
+    if request.method == 'POST':
+        form = LostDamagedForm(request.POST)
+        if form.is_valid():
+            try:
+                updated = services.report_lost_or_damaged(
+                    issue_id=issue.pk,
+                    condition_status=form.cleaned_data['condition_status'],
+                    cost=form.cleaned_data['replacement_cost'],
+                    notes=form.cleaned_data['notes'],
+                    reduce_copies=form.cleaned_data['reduce_copies'],
+                    actor=request.user,
+                )
+            except CirculationError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.warning(
+                    request,
+                    f'Marked "{updated.book.title}" as {updated.get_condition_status_display()} '
+                    f'with fine Rs {updated.fine_amount}.',
+                )
+                return redirect('analytics:lost_damaged_report')
+        else:
+            messages.error(request, 'Please correct the form errors below.')
+    else:
+        form = LostDamagedForm()
+
+    return render(
+        request,
+        'circulation/report_lost_damaged.html',
+        {'issue': issue, 'form': form},
+    )
+
+
 @admin_required
 @require_POST
 def waive_fine_view(request, pk):
@@ -215,6 +259,50 @@ def waive_fine_view(request, pk):
             f'Fine of Rs {issue.fine_amount} waived for "{issue.book.title}".',
         )
     return safe_redirect(request, 'circulation:issue_history')
+
+
+@staff_required
+def report_lost_damaged_view(request, pk):
+    """Allow staff to mark an active issue as Lost or Damaged with replacement/damage fine."""
+    issue = get_object_or_404(
+        Issue.objects.select_related('book', 'member'),
+        pk=pk,
+    )
+    if issue.is_returned:
+        messages.error(request, 'This issue is already closed.')
+        return redirect('circulation:issue_history')
+
+    if request.method == 'POST':
+        form = LostDamagedForm(request.POST)
+        if form.is_valid():
+            try:
+                updated = services.report_lost_or_damaged(
+                    issue_id=issue.pk,
+                    condition_status=form.cleaned_data['condition_status'],
+                    cost=form.cleaned_data['replacement_cost'],
+                    notes=form.cleaned_data['notes'],
+                    reduce_copies=form.cleaned_data['reduce_copies'],
+                    actor=request.user,
+                )
+            except CirculationError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.warning(
+                    request,
+                    f'Marked "{updated.book.title}" as {updated.get_condition_status_display()} '
+                    f'with fine Rs {updated.fine_amount}.',
+                )
+                return redirect('analytics:lost_damaged_report')
+        else:
+            messages.error(request, 'Please correct the form errors below.')
+    else:
+        form = LostDamagedForm()
+
+    return render(
+        request,
+        'circulation/report_lost_damaged.html',
+        {'issue': issue, 'form': form},
+    )
 
 
 @staff_required

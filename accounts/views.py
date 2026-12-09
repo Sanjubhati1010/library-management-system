@@ -88,9 +88,49 @@ def _get_member_borrowing_history(member: User):
         return []
     return (
         issue_model.objects.filter(member=member)
-        .select_related('book')
+        .select_related('book', 'book__category')
         .order_by('-issue_date', '-id')
     )
+
+
+def _build_reading_timeline(issues) -> list[dict]:
+    """Group a member's borrowing history chronologically by month with return timeliness tags."""
+    groups: list[dict] = []
+    index_by_key: dict[tuple[int, int], dict] = {}
+
+    for issue in issues:
+        dt = issue.issue_date
+        key = (dt.year, dt.month)
+        if key not in index_by_key:
+            group = {
+                'month_label': dt.strftime('%B %Y'),
+                'entries': [],
+            }
+            index_by_key[key] = group
+            groups.append(group)
+
+        if issue.return_date:
+            if issue.return_date <= issue.due_date:
+                status_kind = 'on_time'
+                status_label = 'On time'
+            else:
+                days_late = (issue.return_date - issue.due_date).days
+                status_kind = 'late'
+                status_label = f'Late ({days_late}d)'
+        elif issue.is_overdue:
+            status_kind = 'overdue'
+            status_label = f'Overdue ({issue.days_overdue}d)'
+        else:
+            status_kind = 'active'
+            status_label = 'Borrowed'
+
+        index_by_key[key]['entries'].append({
+            'issue': issue,
+            'status_kind': status_kind,
+            'status_label': status_label,
+        })
+
+    return groups
 
 
 class CustomLoginView(LoginView):
@@ -369,7 +409,8 @@ def member_detail_view(request, pk):
     if not _can_view_member(request.user, member):
         raise PermissionDenied
 
-    borrowing_history = _get_member_borrowing_history(member)
+    borrowing_history = list(_get_member_borrowing_history(member))
+    reading_timeline = _build_reading_timeline(borrowing_history)
     is_staff_viewer = user_has_role(
         request.user, (User.Role.ADMIN, User.Role.LIBRARIAN)
     )
@@ -380,6 +421,7 @@ def member_detail_view(request, pk):
         {
             'member': member,
             'borrowing_history': borrowing_history,
+            'reading_timeline': reading_timeline,
             'is_staff_viewer': is_staff_viewer,
             'is_own_profile': request.user.pk == member.pk,
             'badges': get_member_badges(member),

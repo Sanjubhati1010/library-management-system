@@ -42,7 +42,7 @@
         <div class="col-md-2 d-flex gap-2">
             <button type="submit" class="btn btn-lms-primary flex-grow-1">Search</button>
             {% if query or status_filter %}
-                <a href="{% url 'accounts:manage_members' %}" class="btn btn-outline-secondary" title="Reset filters">
+                <a href="{% url 'accounts:manage_members' %}" class="btn btn-outline-secondary" title="Reset filters" aria-label="Reset filters">
                     <i class="bi bi-x-lg"></i>
                 </a>
             {% endif %}
@@ -52,7 +52,7 @@
 
 <div class="lms-card p-3 p-md-4">
     <div class="lms-table-wrap">
-        <table class="table table-striped table-hover align-middle lms-table">
+        <table class="table table-striped table-hover align-middle lms-table lms-table-compact">
             <thead>
                 <tr>
                     <th>Member</th>
@@ -68,20 +68,20 @@
                     <tr>
                         <td>
                             <div class="d-flex align-items-center gap-2">
-                                <span class="lms-avatar-circle">
+                                <span class="lms-avatar-circle" style="width: 32px; height: 32px; font-size: 0.78rem;">
                                     {{ member.first_name|default:member.username|slice:":1"|upper }}{{ member.last_name|slice:":1"|upper }}
                                 </span>
-                                <div>
-                                    <div class="fw-semibold">{{ member.get_full_name|default:member.username }}</div>
-                                    <div class="small text-body-secondary lms-mono">@{{ member.username }}</div>
+                                <div class="lh-sm">
+                                    <div class="fw-semibold small">{{ member.get_full_name|default:member.username }}</div>
+                                    <div class="text-body-secondary lms-mono" style="font-size: 0.72rem;">@{{ member.username }}</div>
                                 </div>
                             </div>
                         </td>
-                        <td>{{ member.email|default:"—" }}</td>
+                        <td class="small">{{ member.email|default:"—" }}</td>
                         <td>
-                            <span class="lms-mono small fw-semibold">{{ member.member_code|default:"—" }}</span>
+                            <span class="lms-mono small fw-semibold text-nowrap">{{ member.member_code|default:"—" }}</span>
                         </td>
-                        <td>{{ member.phone|default:"—" }}</td>
+                        <td class="small text-nowrap">{{ member.phone|default:"—" }}</td>
                         <td>
                             {% if member.is_active_member %}
                                 <span class="lms-pill lms-pill-success">Active</span>
@@ -94,21 +94,21 @@
                                 <a href="{% url 'accounts:member_detail' member.pk %}" class="btn btn-lms-brass btn-sm px-3" title="Profile">
                                     Profile
                                 </a>
-                                <a href="{% url 'accounts:member_card' member.pk %}" class="btn btn-lms-brass btn-sm px-2" title="QR Library Card">
+                                <a href="{% url 'accounts:member_card' member.pk %}" class="btn btn-lms-brass btn-sm px-2" title="QR Library Card" aria-label="QR Library Card for {{ member.username }}">
                                     <i class="bi bi-qr-code"></i>
                                 </a>
-                                <a href="{% url 'accounts:member_edit' member.pk %}" class="btn btn-lms-brass btn-sm px-2" title="Edit Member">
+                                <a href="{% url 'accounts:member_edit' member.pk %}" class="btn btn-lms-brass btn-sm px-2" title="Edit Member" aria-label="Edit {{ member.username }}">
                                     <i class="bi bi-pencil"></i>
                                 </a>
                                 <form method="post" action="{% url 'accounts:member_toggle_active' member.pk %}" class="d-inline">
                                     {% csrf_token %}
                                     <input type="hidden" name="next" value="{{ request.get_full_path }}">
                                     {% if member.is_active_member %}
-                                        <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-2" title="Deactivate member">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-2" title="Deactivate member" aria-label="Deactivate {{ member.username }}">
                                             <i class="bi bi-person-slash"></i>
                                         </button>
                                     {% else %}
-                                        <button type="submit" class="btn btn-outline-success btn-sm rounded-pill px-2" title="Activate member">
+                                        <button type="submit" class="btn btn-outline-success btn-sm rounded-pill px-2" title="Activate member" aria-label="Activate {{ member.username }}">
                                             <i class="bi bi-person-check"></i>
                                         </button>
                                     {% endif %}

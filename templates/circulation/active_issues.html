@@ -29,7 +29,7 @@
         <div class="col-md-2 d-flex gap-2">
             <button type="submit" class="btn btn-lms-primary flex-grow-1">Search</button>
             {% if query %}
-                <a href="{% url 'circulation:active_issues' %}" class="btn btn-outline-secondary">
+                <a href="{% url 'circulation:active_issues' %}" class="btn btn-outline-secondary" aria-label="Reset active issues filter" title="Reset filter">
                     <i class="bi bi-x-lg"></i>
                 </a>
             {% endif %}
@@ -66,11 +66,11 @@
                         </td>
                         <td>{{ issue.issue_date|date:"M d, Y" }}</td>
                         <td>{{ issue.due_date|date:"M d, Y" }}</td>
-                        <td>
+                        <td class="text-nowrap">
                             {% if issue.current_fine_preview > 0 %}
-                                <span class="fw-semibold text-danger">Rs {{ issue.current_fine_preview }}</span>
+                                <span class="fw-semibold text-danger lms-mono text-nowrap">Rs {{ issue.current_fine_preview }}</span>
                             {% else %}
-                                Rs 0.00
+                                <span class="lms-mono text-nowrap">Rs 0.00</span>
                             {% endif %}
                         </td>
                         <td>
@@ -102,6 +102,9 @@
                                 </form>
                                 <a href="{% url 'circulation:return_book' %}?q={{ issue.book.isbn }}" class="btn btn-outline-success btn-sm rounded-pill px-3">
                                     Return
+                                </a>
+                                <a href="{% url 'circulation:report_lost_damaged' issue.pk %}" class="btn btn-lms-terracotta-outline btn-sm rounded-pill px-2" title="Mark Lost or Damaged">
+                                    Lost/Damaged
                                 </a>
                             </div>
                         </td>

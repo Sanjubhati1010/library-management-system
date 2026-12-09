@@ -38,7 +38,7 @@
         <div class="col-md-2 d-flex gap-2">
             <button type="submit" class="btn btn-lms-primary flex-grow-1">Filter</button>
             {% if query or action_filter %}
-                <a href="{% url 'analytics:audit_logs' %}" class="btn btn-outline-secondary">
+                <a href="{% url 'analytics:audit_logs' %}" class="btn btn-outline-secondary" aria-label="Clear audit log filters" title="Clear filters">
                     <i class="bi bi-x-lg"></i>
                 </a>
             {% endif %}
@@ -64,7 +64,7 @@
                         <td class="small text-body-secondary text-nowrap">{{ log.timestamp|date:"M d, Y H:i:s" }}</td>
                         <td class="fw-medium">{{ log.user.username|default:"System" }}</td>
                         <td>
-                            <span class="badge rounded-pill {% if log.action == 'book_delete' %}text-bg-danger{% elif log.action == 'fine_waive' %}text-bg-info{% elif log.action == 'issue' %}text-bg-primary{% elif log.action == 'return' %}text-bg-success{% else %}text-bg-warning{% endif %}">
+                            <span class="badge rounded-pill {% if log.action == 'book_delete' or log.action == 'book_lost' %}text-bg-danger{% elif log.action == 'fine_waive' %}text-bg-info{% elif log.action == 'issue' %}text-bg-primary{% elif log.action == 'return' %}text-bg-success{% else %}text-bg-warning{% endif %}">
                                 {{ log.get_action_display }}
                             </span>
                         </td>

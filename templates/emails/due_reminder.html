@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<body style="margin:0; padding:24px; background-color:#F7F1E5; font-family:'Helvetica Neue', Arial, sans-serif; color:#1F1B16;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px; margin:0 auto; background-color:#FCF9F2; border:1px solid #DFD4C0; border-radius:10px; overflow:hidden;">
+        <tr>
+            <td style="background-color:#1F4D3A; border-bottom:3px solid #B8860B; padding:20px 28px; color:#FCF9F2;">
+                <div style="font-size:11px; letter-spacing:2px; text-transform:uppercase; color:#F0CB6B; margin-bottom:4px;">LibraryHub &middot; The Reading Room</div>
+                <h1 style="margin:0; font-family:Georgia, 'Times New Roman', serif; font-size:22px; font-weight:700; color:#FCF9F2;">
+                    {% if days_remaining == 0 %}Book Due Today{% else %}Upcoming Return Reminder{% endif %}
+                </h1>
+            </td>
+        </tr>
+        <tr>
+            <td style="padding:28px;">
+                <p style="margin:0 0 14px; font-size:15px;">Hello {{ member_name }},</p>
+                <p style="margin:0 0 18px; font-size:15px; line-height:1.55;">
+                    {% if days_remaining == 0 %}
+                        This is a friendly reminder that your borrowed book is <strong style="color:#C2562F;">due today</strong>. Please return or renew it at the library desk to avoid overdue fines.
+                    {% else %}
+                        Your borrowed book is due in <strong>{{ days_remaining }} days</strong>. Please plan to return or renew it before the due date below.
+                    {% endif %}
+                </p>
+
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#EFE6D5; border:1px solid #C9B99B; border-left:4px solid {% if days_remaining == 0 %}#C2562F{% else %}#1F4D3A{% endif %}; border-radius:8px; margin-bottom:18px;">
+                    <tr>
+                        <td style="padding:16px 18px;">
+                            <div style="font-family:Georgia, 'Times New Roman', serif; font-size:17px; font-weight:700; color:#1F1B16; margin-bottom:4px;">
+                                {{ issue.book.title }}
+                            </div>
+                            <div style="font-size:13px; color:#655B4E; margin-bottom:8px;">
+                                by {{ issue.book.author }} &middot; ISBN {{ issue.book.isbn }}
+                            </div>
+                            <div style="font-size:13px; color:#1F1B16;">
+                                <strong>Due Date:</strong> {{ issue.due_date|date:"M d, Y" }}
+                            </div>
+                        </td>
+                    </tr>
+                </table>
+
+                <p style="margin:0; font-size:13px; color:#655B4E;">
+                    Late returns accrue Rs 2/day for the first 7 days and Rs 5/day afterward (capped at Rs 200).
+                </p>
+            </td>
+        </tr>
+        <tr>
+            <td style="padding:14px 28px; background-color:#EFE6D5; border-top:1px solid #DFD4C0; font-size:12px; color:#655B4E;">
+                LibraryHub Circulation Desk &middot; Please do not reply directly to this automated notice.
+            </td>
+        </tr>
+    </table>
+</body>
+</html>

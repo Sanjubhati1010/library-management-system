@@ -26,7 +26,7 @@
         <div class="col-md-2 d-flex gap-2">
             <button type="submit" class="btn btn-danger flex-grow-1">Search</button>
             {% if query %}
-                <a href="{% url 'circulation:overdue_issues' %}" class="btn btn-outline-secondary">
+                <a href="{% url 'circulation:overdue_issues' %}" class="btn btn-outline-secondary" aria-label="Reset overdue filters" title="Reset filters">
                     <i class="bi bi-x-lg"></i>
                 </a>
             {% endif %}
@@ -64,7 +64,7 @@
                         <td>
                             <span class="badge text-bg-danger rounded-pill">{{ issue.days_overdue }} day{{ issue.days_overdue|pluralize }}</span>
                         </td>
-                        <td class="fw-bold text-danger">Rs {{ issue.current_fine_preview }}</td>
+                        <td class="fw-bold text-danger lms-mono text-nowrap">Rs {{ issue.current_fine_preview }}</td>
                         <td class="text-end">
                             <div class="d-inline-flex gap-1">
                                 <form method="post" action="{% url 'circulation:renew_issue' issue.pk %}" class="d-inline">
@@ -80,6 +80,9 @@
                                 </form>
                                 <a href="{% url 'circulation:return_book' %}?q={{ issue.book.isbn }}" class="btn btn-danger btn-sm rounded-pill px-3">
                                     Return
+                                </a>
+                                <a href="{% url 'circulation:report_lost_damaged' issue.pk %}" class="btn btn-lms-terracotta-outline btn-sm rounded-pill px-2" title="Mark Lost or Damaged">
+                                    Lost/Damaged
                                 </a>
                             </div>
                         </td>

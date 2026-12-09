@@ -44,7 +44,7 @@
         <div class="col-md-2 d-flex gap-2">
             <button type="submit" class="btn btn-lms-primary flex-grow-1">Filter</button>
             {% if query or status_filter or fine_filter %}
-                <a href="{% url 'circulation:issue_history' %}" class="btn btn-outline-secondary">
+                <a href="{% url 'circulation:issue_history' %}" class="btn btn-outline-secondary" aria-label="Reset history filters" title="Reset filters">
                     <i class="bi bi-x-lg"></i>
                 </a>
             {% endif %}
@@ -83,9 +83,9 @@
                         <td>{{ issue.issue_date|date:"M d, Y" }}</td>
                         <td>{{ issue.due_date|date:"M d, Y" }}</td>
                         <td>{{ issue.return_date|date:"M d, Y"|default:"—" }}</td>
-                        <td>
+                        <td class="text-nowrap">
                             {% if issue.fine_amount > 0 %}
-                                <span class="fw-semibold">Rs {{ issue.fine_amount }}</span>
+                                <span class="fw-semibold lms-mono text-nowrap">Rs {{ issue.fine_amount }}</span>
                                 {% if issue.fine_waived %}
                                     <span class="badge text-bg-info rounded-pill ms-1">Waived</span>
                                 {% elif issue.fine_paid %}

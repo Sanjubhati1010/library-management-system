@@ -138,3 +138,34 @@ class BookReview(models.Model):
 
     def __str__(self) -> str:
         return f'{self.book.title} - {self.member.username} ({self.rating}/5)'
+
+
+class BookRequest(models.Model):
+    """Member request asking the library to acquire a new book."""
+
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Pending'
+        APPROVED = 'approved', 'Approved'
+        REJECTED = 'rejected', 'Rejected'
+
+    member = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='book_requests',
+    )
+    title = models.CharField(max_length=255)
+    author = models.CharField(max_length=255)
+    reason = models.TextField(blank=True)
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    admin_note = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+    def __str__(self) -> str:
+        return f'{self.title} by {self.author} ({self.get_status_display()})'

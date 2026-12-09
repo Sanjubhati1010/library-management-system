@@ -1,0 +1,121 @@
+<div class="modal fade" id="qrScannerModal" tabindex="-1" aria-labelledby="qrScannerModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content lms-card border-0">
+            <div class="modal-header border-bottom">
+                <h2 class="h5 modal-title font-serif fw-bold mb-0" id="qrScannerModalLabel">
+                    <i class="bi bi-qr-code-scan me-2"></i>Scan Member QR or Book ISBN
+                </h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close scanner"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-body-secondary mb-3">
+                    Point your device camera at a member's QR library card (<code>LIB-YYYY-XXXX</code>) or a book's ISBN barcode.
+                </p>
+                <div id="qrReader" class="rounded-3 overflow-hidden border bg-body-tertiary mb-3" style="min-height: 240px;"></div>
+                <div id="scannerStatus" class="alert alert-info py-2 px-3 small mb-0 d-none" role="status"></div>
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-lms-brass btn-sm px-3" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" crossorigin="anonymous"></script>
+<script>
+(function () {
+    const modalEl = document.getElementById('qrScannerModal');
+    const statusEl = document.getElementById('scannerStatus');
+    let scannerInstance = null;
+    let isRunning = false;
+    let activeCallback = null;
+
+    function showStatus(message, isError) {
+        if (!statusEl) return;
+        statusEl.textContent = message;
+        statusEl.className = 'alert py-2 px-3 small mb-0 ' + (isError ? 'alert-danger' : 'alert-info');
+    }
+
+    async function stopScanner() {
+        if (scannerInstance && isRunning) {
+            try {
+                await scannerInstance.stop();
+            } catch (err) {
+                // Ignore stop errors if already stopped
+            }
+            isRunning = false;
+        }
+        if (scannerInstance) {
+            try {
+                scannerInstance.clear();
+            } catch (err) {
+                // Ignore cleanup errors
+            }
+        }
+    }
+
+    if (modalEl) {
+        modalEl.addEventListener('hidden.bs.modal', function () {
+            stopScanner();
+            activeCallback = null;
+        });
+    }
+
+    window.lmsOpenScanner = async function (onDecoded) {
+        if (!modalEl || typeof bootstrap === 'undefined') return;
+        activeCallback = onDecoded;
+        statusEl.classList.add('d-none');
+
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modal.show();
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showStatus('Camera access is not supported in this browser or requires HTTPS / localhost.', true);
+            return;
+        }
+        if (typeof Html5Qrcode === 'undefined') {
+            showStatus('Scanner library could not load. Please check your internet connection and retry.', true);
+            return;
+        }
+
+        try {
+            await stopScanner();
+            scannerInstance = new Html5Qrcode('qrReader');
+            await scannerInstance.start(
+                { facingMode: 'environment' },
+                {
+                    fps: 10,
+                    qrbox: { width: 240, height: 180 },
+                },
+                async function (decodedText) {
+                    if (!activeCallback) return;
+                    const outcome = activeCallback(decodedText);
+                    if (outcome && outcome.ok) {
+                        await stopScanner();
+                        modal.hide();
+                    } else if (outcome && outcome.message) {
+                        showStatus(outcome.message, true);
+                    }
+                },
+                function () {
+                    // Per-frame scan misses are expected; ignore silently
+                }
+            );
+            isRunning = true;
+            showStatus('Camera active. Hold QR card or barcode steady inside the frame.', false);
+        } catch (err) {
+            const errStr = String(err && (err.name || err.message || err)).toLowerCase();
+            if (errStr.includes('notallowed') || errStr.includes('permission') || errStr.includes('denied')) {
+                showStatus(
+                    'Camera permission was denied. Please allow camera access in your browser settings and try again, or use the search box instead.',
+                    true
+                );
+            } else if (errStr.includes('notfound') || errStr.includes('device')) {
+                showStatus('No camera was detected on this device. Please use the search box instead.', true);
+            } else {
+                showStatus('Unable to start camera scanner (' + String(err) + ').', true);
+            }
+        }
+    };
+})();
+</script>

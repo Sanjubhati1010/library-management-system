@@ -1,16 +1,22 @@
 {% extends 'base.html' %}
 
-{% block title %}Reports &amp; CSV Exports - LibraryHub{% endblock %}
+{% block title %}Reports &amp; Exports - LibraryHub{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
     <div>
-        <h1 class="h3 fw-bold mb-1">Reports &amp; CSV Export</h1>
-        <p class="text-body-secondary mb-0">Download structured CSV datasets for audits, member tracking, and inventory.</p>
+        <div class="lms-eyebrow mb-1">Staff Analytics &amp; Exports</div>
+        <h1 class="h2 font-serif fw-bold mb-1">Reports &amp; Downloads</h1>
+        <p class="text-body-secondary mb-0">Download structured CSV, Excel (.xlsx), or PDF datasets for audits, member tracking, and inventory.</p>
     </div>
-    <a href="{% url 'accounts:home' %}" class="btn btn-outline-secondary rounded-pill px-3">
-        <i class="bi bi-arrow-left me-1"></i>Dashboard
-    </a>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'analytics:lost_damaged_report' %}" class="btn btn-lms-brass btn-sm px-3">
+            <i class="bi bi-exclamation-octagon me-1"></i>Lost &amp; Damaged
+        </a>
+        <a href="{% url 'accounts:home' %}" class="btn btn-lms-brass btn-sm px-3">
+            <i class="bi bi-arrow-left me-1"></i>Dashboard
+        </a>
+    </div>
 </div>
 
 <div class="row g-4">
@@ -19,16 +25,26 @@
             <div class="lms-icon-pill bg-danger-subtle text-danger mb-3">
                 <i class="bi bi-exclamation-triangle"></i>
             </div>
-            <h2 class="h5 fw-bold">Overdue Books Report</h2>
+            <h2 class="h5 font-serif fw-bold">Overdue Books Report</h2>
             <p class="text-body-secondary small flex-grow-1">
                 Lists all unreturned books past their due date with borrower contact codes, days late, and estimated fines.
             </p>
             <div class="mb-3">
-                <span class="badge rounded-pill text-bg-danger">{{ overdue_count }} overdue record{{ overdue_count|pluralize }}</span>
+                <span class="lms-pill lms-pill-danger lms-mono">{{ overdue_count }} overdue record{{ overdue_count|pluralize }}</span>
             </div>
-            <a href="{% url 'analytics:export_overdue_csv' %}" class="btn btn-danger rounded-pill px-4">
-                <i class="bi bi-download me-1"></i>Export Overdue CSV
-            </a>
+            <div class="d-grid gap-2">
+                <a href="{% url 'analytics:export_overdue_csv' %}" class="btn btn-lms-terracotta-outline btn-sm py-2">
+                    <i class="bi bi-filetype-csv me-1"></i>Export CSV
+                </a>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'analytics:export_overdue_csv' %}?format=excel" class="btn btn-lms-primary btn-sm flex-grow-1 py-2">
+                        <i class="bi bi-file-earmark-excel me-1"></i>Export Excel
+                    </a>
+                    <a href="{% url 'analytics:export_overdue_csv' %}?format=pdf" class="btn btn-lms-brass btn-sm flex-grow-1 py-2">
+                        <i class="bi bi-file-earmark-pdf me-1"></i>Export PDF
+                    </a>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -37,12 +53,12 @@
             <div class="lms-icon-pill bg-primary-subtle text-primary mb-3">
                 <i class="bi bi-person-lines-fill"></i>
             </div>
-            <h2 class="h5 fw-bold">Member History Report</h2>
+            <h2 class="h5 font-serif fw-bold">Member History Report</h2>
             <p class="text-body-secondary small">
                 Exports checkout dates, due dates, return dates, and fine settlements across all members or one specific member.
             </p>
             <div class="mb-3">
-                <span class="badge rounded-pill text-bg-primary">{{ total_issues_count }} total loan{{ total_issues_count|pluralize }}</span>
+                <span class="lms-pill lms-pill-success lms-mono">{{ total_issues_count }} total loan{{ total_issues_count|pluralize }}</span>
             </div>
             <form method="get" action="{% url 'analytics:export_member_history_csv' %}" class="mt-auto">
                 <label for="memberExportSelect" class="form-label small fw-medium text-body-secondary">Filter by Member (optional)</label>
@@ -54,9 +70,19 @@
                         </option>
                     {% endfor %}
                 </select>
-                <button type="submit" class="btn btn-lms-primary w-100 rounded-pill px-4">
-                    <i class="bi bi-download me-1"></i>Export History CSV
-                </button>
+                <div class="d-grid gap-2">
+                    <button type="submit" name="format" value="csv" class="btn btn-lms-brass btn-sm py-2">
+                        <i class="bi bi-filetype-csv me-1"></i>Export CSV
+                    </button>
+                    <div class="d-flex gap-2">
+                        <button type="submit" name="format" value="excel" class="btn btn-lms-primary btn-sm flex-grow-1 py-2">
+                            <i class="bi bi-file-earmark-excel me-1"></i>Export Excel
+                        </button>
+                        <button type="submit" name="format" value="pdf" class="btn btn-lms-brass btn-sm flex-grow-1 py-2">
+                            <i class="bi bi-file-earmark-pdf me-1"></i>Export PDF
+                        </button>
+                    </div>
+                </div>
             </form>
         </div>
     </div>
@@ -66,17 +92,27 @@
             <div class="lms-icon-pill bg-success-subtle text-success mb-3">
                 <i class="bi bi-box-seam"></i>
             </div>
-            <h2 class="h5 fw-bold">Full Inventory Report</h2>
+            <h2 class="h5 font-serif fw-bold">Full Inventory Report</h2>
             <p class="text-body-secondary small flex-grow-1">
                 Complete catalog inventory with copy counts, shelf locations, and borrow totals (including books never borrowed).
             </p>
             <div class="mb-3 d-flex flex-wrap gap-1">
-                <span class="badge rounded-pill text-bg-success">{{ total_books_count }} total titles</span>
-                <span class="badge rounded-pill text-bg-secondary">{{ never_borrowed_count }} never borrowed</span>
+                <span class="lms-pill lms-pill-success lms-mono">{{ total_books_count }} total titles</span>
+                <span class="lms-pill lms-pill-neutral lms-mono">{{ never_borrowed_count }} never borrowed</span>
             </div>
-            <a href="{% url 'analytics:export_inventory_csv' %}" class="btn btn-success rounded-pill px-4 mt-auto">
-                <i class="bi bi-download me-1"></i>Export Inventory CSV
-            </a>
+            <div class="d-grid gap-2 mt-auto">
+                <a href="{% url 'analytics:export_inventory_csv' %}" class="btn btn-lms-brass btn-sm py-2">
+                    <i class="bi bi-filetype-csv me-1"></i>Export CSV
+                </a>
+                <div class="d-flex gap-2">
+                    <a href="{% url 'analytics:export_inventory_csv' %}?format=excel" class="btn btn-lms-primary btn-sm flex-grow-1 py-2">
+                        <i class="bi bi-file-earmark-excel me-1"></i>Export Excel
+                    </a>
+                    <a href="{% url 'analytics:export_inventory_csv' %}?format=pdf" class="btn btn-lms-brass btn-sm flex-grow-1 py-2">
+                        <i class="bi bi-file-earmark-pdf me-1"></i>Export PDF
+                    </a>
+                </div>
+            </div>
         </div>
     </div>
 </div>

@@ -40,7 +40,7 @@
         <div class="col-md-2 d-flex gap-2">
             <button type="submit" class="btn btn-lms-primary flex-grow-1">Filter</button>
             {% if query or rating_filter %}
-                <a href="{% url 'catalog:review_list' %}" class="btn btn-outline-secondary">
+                <a href="{% url 'catalog:review_list' %}" class="btn btn-outline-secondary" aria-label="Reset review filters" title="Reset filters">
                     <i class="bi bi-x-lg"></i>
                 </a>
             {% endif %}

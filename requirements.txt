@@ -3,3 +3,5 @@ pillow
 qrcode
 requests
 python-dotenv
+openpyxl
+reportlab

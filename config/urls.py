@@ -17,12 +17,38 @@ Including another URLconf
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
+from django.http import HttpResponse
+from django.template.loader import render_to_string
 from django.urls import include, path
+from django.views.generic import TemplateView
 
 from accounts.views import home_redirect_view
 
+
+def manifest_view(request):
+    """Serve the PWA web app manifest at root /manifest.json."""
+    content = (settings.BASE_DIR / 'static' / 'manifest.json').read_text(encoding='utf-8')
+    return HttpResponse(content, content_type='application/manifest+json')
+
+
+def service_worker_view(request):
+    """Serve the root-scoped PWA service worker script."""
+    content = render_to_string('pwa/sw.js', request=request)
+    response = HttpResponse(content, content_type='application/javascript')
+    response['Service-Worker-Allowed'] = '/'
+    response['Cache-Control'] = 'no-cache'
+    return response
+
+
 urlpatterns = [
     path('', home_redirect_view, name='home'),
+    path('manifest.json', manifest_view, name='pwa_manifest'),
+    path('sw.js', service_worker_view, name='pwa_sw'),
+    path(
+        'offline/',
+        TemplateView.as_view(template_name='pwa/offline.html'),
+        name='pwa_offline',
+    ),
     path('accounts/', include('accounts.urls')),
     path('catalog/', include('catalog.urls')),
     path('circulation/', include('circulation.urls')),

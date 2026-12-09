@@ -1,0 +1,127 @@
+{% extends 'base.html' %}
+
+{% block title %}Book Requests Review - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+    <div>
+        <div class="lms-eyebrow mb-1">Acquisitions Queue</div>
+        <h1 class="h2 font-serif fw-bold mb-1">Member Book Requests</h1>
+        <p class="text-body-secondary mb-0">Review title suggestions, leave notes, and automatically notify members.</p>
+    </div>
+    <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-brass btn-sm px-3">
+        <i class="bi bi-book me-1"></i>Back to Catalog
+    </a>
+</div>
+
+<div class="lms-chip-bar mb-4">
+    <a href="{% url 'catalog:book_request_manage' %}" class="lms-chip {% if not status_filter %}active{% endif %}">
+        All Requests
+    </a>
+    <a href="?status=pending" class="lms-chip {% if status_filter == 'pending' %}active{% endif %}">
+        Pending ({{ counts.pending|default:0 }})
+    </a>
+    <a href="?status=approved" class="lms-chip {% if status_filter == 'approved' %}active{% endif %}">
+        Approved ({{ counts.approved|default:0 }})
+    </a>
+    <a href="?status=rejected" class="lms-chip {% if status_filter == 'rejected' %}active{% endif %}">
+        Rejected ({{ counts.rejected|default:0 }})
+    </a>
+</div>
+
+<div class="lms-card p-3 p-md-4">
+    {% if page_obj.object_list %}
+        <div class="d-grid gap-3">
+            {% for req in page_obj %}
+                <div class="border rounded-3 p-3 bg-body-tertiary">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-lg-6">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                <span class="font-serif fw-bold fs-5">{{ req.title }}</span>
+                                {% if req.status == 'approved' %}
+                                    <span class="lms-stamp lms-stamp-available">Approved</span>
+                                {% elif req.status == 'rejected' %}
+                                    <span class="lms-stamp lms-stamp-issued">Rejected</span>
+                                {% else %}
+                                    <span class="lms-pill lms-pill-warning">Pending</span>
+                                {% endif %}
+                            </div>
+                            <div class="small text-body-secondary mb-2">
+                                by <strong>{{ req.author }}</strong> &middot;
+                                Requested by
+                                <a href="{% url 'accounts:member_detail' req.member.pk %}" class="text-decoration-none fw-medium">
+                                    {{ req.member.get_full_name|default:req.member.username }}
+                                </a>
+                                <span class="lms-mono">({{ req.created_at|date:"M d, Y" }})</span>
+                            </div>
+                            {% if req.reason %}
+                                <p class="small mb-0">{{ req.reason }}</p>
+                            {% endif %}
+                        </div>
+
+                        <div class="col-lg-6">
+                            <form method="post" action="{% url 'catalog:book_request_review' req.pk %}" class="row g-2 align-items-end">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                <div class="col-sm-4">
+                                    <label class="form-label small fw-medium mb-1">Decision</label>
+                                    <select name="status" class="form-select form-select-sm">
+                                        <option value="approved" {% if req.status == 'approved' %}selected{% endif %}>Approve</option>
+                                        <option value="rejected" {% if req.status == 'rejected' %}selected{% endif %}>Reject</option>
+                                    </select>
+                                </div>
+                                <div class="col-sm-5">
+                                    <label class="form-label small fw-medium mb-1">Admin Note</label>
+                                    <input
+                                        type="text"
+                                        name="admin_note"
+                                        value="{{ req.admin_note }}"
+                                        class="form-control form-control-sm"
+                                        placeholder="Optional note to member..."
+                                    >
+                                </div>
+                                <div class="col-sm-3">
+                                    <button type="submit" class="btn btn-lms-primary btn-sm w-100">
+                                        Save Review
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+
+        {% if page_obj.has_other_pages %}
+            <nav aria-label="Book requests pagination" class="mt-4">
+                <ul class="pagination justify-content-center mb-0">
+                    <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
+                        {% if page_obj.has_previous %}
+                            <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Previous</a>
+                        {% else %}
+                            <span class="page-link">Previous</span>
+                        {% endif %}
+                    </li>
+                    {% for num in page_obj.paginator.page_range %}
+                        <li class="page-item {% if page_obj.number == num %}active{% endif %}">
+                            <a class="page-link" href="?page={{ num }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">{{ num }}</a>
+                        </li>
+                    {% endfor %}
+                    <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
+                        {% if page_obj.has_next %}
+                            <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if filter_querystring %}&{{ filter_querystring }}{% endif %}">Next</a>
+                        {% else %}
+                            <span class="page-link">Next</span>
+                        {% endif %}
+                    </li>
+                </ul>
+            </nav>
+        {% endif %}
+    {% else %}
+        <div class="text-center py-5 text-body-secondary">
+            <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+            <p class="mb-0">No book requests match this filter.</p>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

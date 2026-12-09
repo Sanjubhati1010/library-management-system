@@ -1,0 +1,8 @@
+LibraryHub Weekly Circulation Summary ({{ week_start|date:"M d, Y" }} - {{ week_end|date:"M d, Y" }})
+
+- Issued (Last 7 Days): {{ issued_count }}
+- Returned (Last 7 Days): {{ returned_count }}
+- Currently Overdue: {{ overdue_count }}
+- Total Unpaid Fines: Rs {{ unpaid_fines }}
+
+— LibraryHub Reporting

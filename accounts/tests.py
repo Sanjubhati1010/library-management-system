@@ -380,3 +380,74 @@ class MemberManagementAndQRCardTests(TestCase):
         r403 = self.client.get(reverse('accounts:admin_dashboard'))
         self.assertEqual(r403.status_code, 403)
         self.assertContains(r403, 'Access Restricted (403)', status_code=403)
+
+    def test_reading_history_timeline_grouped_by_month(self):
+        today = timezone.localdate()
+        last_month_dt = today.replace(day=1) - timedelta(days=5)
+
+        cat = Category.objects.create(name='Timeline Cat')
+        b_recent = Book.objects.create(
+            title='Recent On-Time Book',
+            author='Alice Author',
+            isbn='9780888000001',
+            category=cat,
+        )
+        b_old = Book.objects.create(
+            title='Earlier Late Book',
+            author='Bob Author',
+            isbn='9780888000002',
+            category=cat,
+        )
+
+        # Returned on time in current month
+        Issue.objects.create(
+            book=b_recent,
+            member=self.member_one,
+            due_date=today + timedelta(days=5),
+            return_date=today,
+        )
+        # Returned late in previous month
+        old_issue = Issue.objects.create(
+            book=b_old,
+            member=self.member_one,
+            due_date=last_month_dt + timedelta(days=2),
+            return_date=last_month_dt + timedelta(days=5),
+        )
+        Issue.objects.filter(pk=old_issue.pk).update(issue_date=last_month_dt)
+
+        self.client.force_login(self.member_one)
+        resp = self.client.get(reverse('accounts:my_profile'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Reading History Timeline')
+        self.assertContains(resp, today.strftime('%B %Y'))
+        self.assertContains(resp, last_month_dt.strftime('%B %Y'))
+        self.assertContains(resp, 'Recent On-Time Book')
+        self.assertContains(resp, 'Earlier Late Book')
+        self.assertContains(resp, 'On time')
+        self.assertContains(resp, 'Late (3d)')
+        self.assertContains(resp, b_recent.cover_image_url)
+
+    def test_pwa_endpoints_and_accessibility_controls(self):
+        manifest_resp = self.client.get('/manifest.json')
+        self.assertEqual(manifest_resp.status_code, 200)
+        self.assertIn('application/manifest+json', manifest_resp['Content-Type'])
+        manifest_data = manifest_resp.json()
+        self.assertEqual(manifest_data['display'], 'standalone')
+        self.assertTrue(any(icon['sizes'] == '512x512' for icon in manifest_data['icons']))
+
+        sw_resp = self.client.get('/sw.js')
+        self.assertEqual(sw_resp.status_code, 200)
+        self.assertIn('javascript', sw_resp['Content-Type'])
+        self.assertEqual(sw_resp['Service-Worker-Allowed'], '/')
+        self.assertContains(sw_resp, '/offline/')
+
+        offline_resp = self.client.get('/offline/')
+        self.assertEqual(offline_resp.status_code, 200)
+        self.assertContains(offline_resp, 'The Reading Room is Offline')
+
+        self.client.force_login(self.member_one)
+        dash = self.client.get(reverse('accounts:member_dashboard'))
+        self.assertContains(dash, 'href="#main-content"')
+        self.assertContains(dash, 'id="a11yToggleBtn"')
+        self.assertContains(dash, 'Atkinson+Hyperlegible')
+        self.assertContains(dash, 'rel="manifest"')

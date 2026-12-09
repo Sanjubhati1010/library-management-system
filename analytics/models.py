@@ -11,6 +11,8 @@ class AuditLog(models.Model):
         RENEW = 'renew', 'Loan Renewed'
         BOOK_DELETE = 'book_delete', 'Book Deleted'
         FINE_WAIVE = 'fine_waive', 'Fine Waived'
+        BOOK_LOST = 'book_lost', 'Book Marked Lost'
+        BOOK_DAMAGED = 'book_damaged', 'Book Marked Damaged'
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

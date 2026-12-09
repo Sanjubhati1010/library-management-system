@@ -15,14 +15,21 @@ from django.views.decorators.http import require_GET, require_POST
 
 from accounts.permissions import safe_redirect, staff_required
 from analytics.models import AuditLog
-from circulation.models import Issue, Reservation, Wishlist
+from circulation.models import Issue, Notification, Reservation, Wishlist
 from circulation.services import (
     notify_next_waiting_reservation,
     notify_wishlist_available,
 )
 
-from .forms import BookForm, BookReviewForm, CategoryForm
-from .models import Book, BookReview, Category
+from .forms import (
+    BookForm,
+    BookRequestForm,
+    BookRequestReviewForm,
+    BookReviewForm,
+    CategoryForm,
+)
+from .models import Book, BookRequest, BookReview, Category
+from .services import get_readers_also_borrowed, smart_search_books
 
 OPEN_LIBRARY_BOOKS_URL = 'https://openlibrary.org/api/books'
 
@@ -45,15 +52,9 @@ def book_list_view(request):
     isbn_filter = request.GET.get('isbn', '').strip()
     category_id = request.GET.get('category', '').strip()
     available_only = request.GET.get('available_only') in ('1', 'true', 'on')
-    sort_by = request.GET.get('sort', 'newest').strip()
+    raw_sort = request.GET.get('sort', '').strip()
+    sort_by = raw_sort or ('relevance' if query else 'newest')
 
-    if query:
-        clean_q_isbn = re.sub(r'[\s-]+', '', query)
-        books = books.filter(
-            Q(title__icontains=query)
-            | Q(author__icontains=query)
-            | Q(isbn__icontains=clean_q_isbn)
-        )
     if title_filter:
         books = books.filter(title__icontains=title_filter)
     if author_filter:
@@ -72,11 +73,26 @@ def book_list_view(request):
         books = books.order_by(F('avg_rating').desc(nulls_last=True), '-review_count', 'title')
     elif sort_by == 'most_borrowed':
         books = books.order_by('-borrow_count', 'title')
-    else:
-        sort_by = 'newest'
+    elif sort_by == 'newest':
         books = books.order_by('-created_at', 'title')
 
-    paginator = Paginator(books, 12)
+    parsed_query = None
+    if query:
+        scored_books, parsed_query = smart_search_books(books, query)
+        # If user explicitly picked a non-relevance sort alongside a search query, preserve ORM ordering
+        if raw_sort in ('title', 'top_rated', 'most_borrowed', 'newest'):
+            order_lookup = {obj.pk: idx for idx, obj in enumerate(books)}
+            scored_books.sort(key=lambda obj: order_lookup.get(obj.pk, 0))
+        else:
+            sort_by = 'relevance'
+        book_results = scored_books
+    else:
+        if sort_by == 'relevance':
+            sort_by = 'newest'
+            books = books.order_by('-created_at', 'title')
+        book_results = books
+
+    paginator = Paginator(book_results, 12)
     page_obj = paginator.get_page(request.GET.get('page'))
 
     query_params = request.GET.copy()
@@ -134,6 +150,7 @@ def book_list_view(request):
         'page_obj': page_obj,
         'categories': Category.objects.all(),
         'query': query,
+        'parsed_query': parsed_query,
         'selected_category': category_id,
         'available_only': available_only,
         'sort_by': sort_by,
@@ -207,6 +224,7 @@ def book_detail_view(request, pk):
         .filter(author__iexact=book.author)
         .exclude(pk=book.pk)[:6]
     )
+    readers_also_borrowed = get_readers_also_borrowed(book, limit=6)
     similar_books = []
     if book.category_id:
         similar_books = list(
@@ -233,6 +251,7 @@ def book_detail_view(request, pk):
             'existing_review': existing_review,
             'review_form': review_form,
             'availability_percent': availability_percent,
+            'readers_also_borrowed': readers_also_borrowed,
             'more_by_author': more_by_author,
             'similar_books': similar_books,
         },
@@ -517,3 +536,98 @@ def isbn_lookup_view(request):
         'publisher': publishers,
         'cover_url': cover_url,
     })
+
+
+@login_required
+def book_request_list_create_view(request):
+    """Allow members to submit a request for a new book and view their request statuses."""
+    if request.method == 'POST':
+        form = BookRequestForm(request.POST)
+        if form.is_valid():
+            book_req = form.save(commit=False)
+            book_req.member = request.user
+            book_req.save()
+            messages.success(
+                request,
+                f'Submitted your request for "{book_req.title}". We will notify you once reviewed.',
+            )
+            return redirect('catalog:book_request_list')
+        messages.error(request, 'Please provide both the book title and author.')
+    else:
+        form = BookRequestForm()
+
+    my_requests = BookRequest.objects.filter(member=request.user)
+    return render(
+        request,
+        'catalog/book_request_list.html',
+        {
+            'form': form,
+            'my_requests': my_requests,
+        },
+    )
+
+
+@staff_required
+def book_request_manage_view(request):
+    """Staff review queue for member book acquisition requests."""
+    status_filter = request.GET.get('status', '').strip()
+    requests_qs = BookRequest.objects.select_related('member').all()
+    if status_filter in (
+        BookRequest.Status.PENDING,
+        BookRequest.Status.APPROVED,
+        BookRequest.Status.REJECTED,
+    ):
+        requests_qs = requests_qs.filter(status=status_filter)
+    else:
+        status_filter = ''
+
+    counts_qs = BookRequest.objects.aggregate(
+        pending=Count('id', filter=Q(status=BookRequest.Status.PENDING)),
+        approved=Count('id', filter=Q(status=BookRequest.Status.APPROVED)),
+        rejected=Count('id', filter=Q(status=BookRequest.Status.REJECTED)),
+    )
+
+    paginator = Paginator(requests_qs, 15)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    params = request.GET.copy()
+    params.pop('page', None)
+
+    return render(
+        request,
+        'catalog/book_request_manage.html',
+        {
+            'page_obj': page_obj,
+            'status_filter': status_filter,
+            'filter_querystring': params.urlencode(),
+            'counts': counts_qs,
+            'status_choices': BookRequest.Status.choices,
+        },
+    )
+
+
+@staff_required
+@require_POST
+def book_request_review_view(request, pk):
+    """Approve or reject a book request with an optional admin note and notify the member."""
+    book_req = get_object_or_404(BookRequest.objects.select_related('member'), pk=pk)
+    previous_status = book_req.status
+    form = BookRequestReviewForm(request.POST, instance=book_req)
+    if form.is_valid():
+        updated = form.save()
+        if updated.status != previous_status:
+            note_suffix = f' Note: {updated.admin_note}' if updated.admin_note else ''
+            Notification.objects.create(
+                member=updated.member,
+                message=(
+                    f'Your book request "{updated.title}" has been '
+                    f'{updated.get_status_display().lower()}.{note_suffix}'
+                ),
+                link=reverse('catalog:book_request_list'),
+            )
+        messages.success(
+            request,
+            f'Updated "{updated.title}" to {updated.get_status_display()}.',
+        )
+    else:
+        messages.error(request, 'Invalid review status selected.')
+    return safe_redirect(request, 'catalog:book_request_manage')

@@ -10,6 +10,11 @@ from catalog.models import Book
 class Issue(models.Model):
     """Tracks a book checkout, due date, return date, renewal, and fine status."""
 
+    class ConditionStatus(models.TextChoices):
+        GOOD = 'good', 'Good'
+        LOST = 'lost', 'Lost'
+        DAMAGED = 'damaged', 'Damaged'
+
     book = models.ForeignKey(
         Book,
         on_delete=models.PROTECT,
@@ -31,6 +36,17 @@ class Issue(models.Model):
     fine_paid = models.BooleanField(default=False)
     fine_waived = models.BooleanField(default=False)
     renewed = models.BooleanField(default=False)
+    condition_status = models.CharField(
+        max_length=16,
+        choices=ConditionStatus.choices,
+        default=ConditionStatus.GOOD,
+    )
+    replacement_cost = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        default=Decimal('0.00'),
+    )
+    notes = models.TextField(blank=True)
 
     class Meta:
         ordering = ['-issue_date', '-id']

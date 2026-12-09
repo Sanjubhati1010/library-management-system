@@ -1,11 +1,11 @@
-import csv
+from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
-from django.http import HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.db.models import Count, Q, Sum
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
@@ -14,7 +14,7 @@ from accounts.permissions import admin_required, safe_redirect, staff_required
 from catalog.models import Book
 from circulation.models import Issue, Notification
 
-from . import services
+from . import exports, services
 from .models import AuditLog
 
 User = get_user_model()
@@ -100,6 +100,60 @@ def audit_log_list_view(request):
     )
 
 
+@admin_required
+def inventory_health_view(request):
+    """Display inventory health insights for administrators."""
+    context = services.get_inventory_health_context()
+    return render(request, 'analytics/inventory_health.html', context)
+
+
+@staff_required
+def lost_damaged_report_view(request):
+    """Display Lost & Damaged books incident report with summary totals."""
+    condition_filter = request.GET.get('condition', '').strip()
+    incidents = (
+        Issue.objects.filter(
+            condition_status__in=[
+                Issue.ConditionStatus.LOST,
+                Issue.ConditionStatus.DAMAGED,
+            ]
+        )
+        .select_related('book', 'member')
+        .order_by('-return_date', '-id')
+    )
+    if condition_filter in (Issue.ConditionStatus.LOST, Issue.ConditionStatus.DAMAGED):
+        filtered = incidents.filter(condition_status=condition_filter)
+    else:
+        condition_filter = ''
+        filtered = incidents
+
+    stats = incidents.aggregate(
+        lost_count=Count('id', filter=Q(condition_status=Issue.ConditionStatus.LOST)),
+        damaged_count=Count('id', filter=Q(condition_status=Issue.ConditionStatus.DAMAGED)),
+        total_charges=Sum('replacement_cost'),
+        unpaid_charges=Sum('fine_amount', filter=Q(fine_amount__gt=0, fine_paid=False)),
+    )
+
+    paginator = Paginator(filtered, 15)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    params = request.GET.copy()
+    params.pop('page', None)
+
+    return render(
+        request,
+        'analytics/lost_damaged_report.html',
+        {
+            'page_obj': page_obj,
+            'condition_filter': condition_filter,
+            'filter_querystring': params.urlencode(),
+            'lost_count': stats['lost_count'] or 0,
+            'damaged_count': stats['damaged_count'] or 0,
+            'total_charges': stats['total_charges'] or Decimal('0.00'),
+            'unpaid_charges': stats['unpaid_charges'] or Decimal('0.00'),
+        },
+    )
+
+
 @staff_required
 def reports_page_view(request):
     """Display library report previews and CSV download actions."""
@@ -133,115 +187,41 @@ def reports_page_view(request):
 @staff_required
 @require_GET
 def export_overdue_csv(request):
-    """Export currently overdue issues as CSV."""
-    today = timezone.localdate()
-    issues = (
-        Issue.objects.filter(return_date__isnull=True, due_date__lt=today)
-        .select_related('book', 'member')
-        .order_by('due_date', 'id')
+    """Export currently overdue issues as CSV, Excel, or PDF."""
+    headers, rows = exports.get_overdue_export_dataset()
+    return exports.export_dataset_response(
+        request.GET.get('format', 'csv'),
+        'overdue_books',
+        'Overdue Books Report',
+        headers,
+        rows,
     )
-
-    response = HttpResponse(content_type='text/csv')
-    response['Content-Disposition'] = 'attachment; filename="overdue_books.csv"'
-    writer = csv.writer(response)
-    writer.writerow([
-        'Book Title',
-        'ISBN',
-        'Member Name',
-        'Member Code',
-        'Issue Date',
-        'Due Date',
-        'Days Overdue',
-        'Estimated Fine (Rs)',
-    ])
-    for issue in issues:
-        writer.writerow([
-            issue.book.title,
-            issue.book.isbn,
-            issue.member.get_full_name() or issue.member.username,
-            issue.member.member_code or '',
-            issue.issue_date.isoformat(),
-            issue.due_date.isoformat(),
-            issue.days_overdue,
-            f'{issue.current_fine_preview:.2f}',
-        ])
-    return response
 
 
 @staff_required
 @require_GET
 def export_member_history_csv(request):
-    """Export member borrowing history as CSV (optionally filtered by member_id)."""
+    """Export member borrowing history as CSV, Excel, or PDF."""
     member_id = request.GET.get('member_id', '').strip()
-    issues = Issue.objects.select_related('book', 'member').order_by('-issue_date', '-id')
-    if member_id.isdigit():
-        issues = issues.filter(member_id=int(member_id))
-
-    response = HttpResponse(content_type='text/csv')
-    response['Content-Disposition'] = 'attachment; filename="member_history.csv"'
-    writer = csv.writer(response)
-    writer.writerow([
-        'Member Username',
-        'Member Name',
-        'Member Code',
-        'Book Title',
-        'ISBN',
-        'Issue Date',
-        'Due Date',
-        'Return Date',
-        'Fine Amount (Rs)',
-        'Fine Paid',
-        'Fine Waived',
-    ])
-    for issue in issues:
-        writer.writerow([
-            issue.member.username,
-            issue.member.get_full_name() or issue.member.username,
-            issue.member.member_code or '',
-            issue.book.title,
-            issue.book.isbn,
-            issue.issue_date.isoformat(),
-            issue.due_date.isoformat(),
-            issue.return_date.isoformat() if issue.return_date else '',
-            f'{issue.fine_amount:.2f}',
-            'Yes' if issue.fine_paid else 'No',
-            'Yes' if issue.fine_waived else 'No',
-        ])
-    return response
+    headers, rows = exports.get_member_history_export_dataset(member_id)
+    return exports.export_dataset_response(
+        request.GET.get('format', 'csv'),
+        'member_history',
+        'Member Borrowing History',
+        headers,
+        rows,
+    )
 
 
 @staff_required
 @require_GET
 def export_inventory_csv(request):
-    """Export complete book inventory including books that were never borrowed."""
-    books = (
-        Book.objects.select_related('category')
-        .annotate(times_borrowed=Count('issues'))
-        .order_by('title')
+    """Export complete book inventory as CSV, Excel, or PDF."""
+    headers, rows = exports.get_inventory_export_dataset()
+    return exports.export_dataset_response(
+        request.GET.get('format', 'csv'),
+        'library_inventory',
+        'Full Library Inventory',
+        headers,
+        rows,
     )
-
-    response = HttpResponse(content_type='text/csv')
-    response['Content-Disposition'] = 'attachment; filename="library_inventory.csv"'
-    writer = csv.writer(response)
-    writer.writerow([
-        'Title',
-        'Author',
-        'ISBN',
-        'Category',
-        'Shelf Location',
-        'Total Copies',
-        'Available Copies',
-        'Times Borrowed',
-    ])
-    for book in books:
-        writer.writerow([
-            book.title,
-            book.author,
-            book.isbn,
-            book.category.name if book.category else 'Uncategorized',
-            book.shelf_location,
-            book.total_copies,
-            book.available_copies,
-            book.times_borrowed,
-        ])
-    return response

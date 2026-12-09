@@ -39,9 +39,9 @@
                             <td>{{ issue.issue_date|date:"M d, Y" }}</td>
                             <td>{{ issue.due_date|date:"M d, Y" }}</td>
                             <td>{{ issue.return_date|date:"M d, Y"|default:"—" }}</td>
-                            <td>
+                            <td class="text-nowrap">
                                 {% if issue.fine_amount > 0 %}
-                                    Rs {{ issue.fine_amount }}
+                                    <span class="lms-mono text-nowrap">Rs {{ issue.fine_amount }}</span>
                                     {% if issue.fine_waived %}
                                         <span class="badge text-bg-info rounded-pill">Waived</span>
                                     {% elif issue.fine_paid %}

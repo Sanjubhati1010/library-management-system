@@ -3,62 +3,100 @@
 {% block title %}Issue Book - LibraryHub{% endblock %}
 
 {% block content %}
-<div class="mb-3">
-    <div class="lms-eyebrow">Circulation Desk</div>
-    <h1 class="h2 font-serif fw-bold mb-1">Issue Book</h1>
-    <p class="text-body-secondary mb-0">Two-step checkout: select a member, choose an available volume, and confirm.</p>
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
+    <div>
+        <div class="lms-eyebrow">Circulation Desk</div>
+        <h1 class="h2 font-serif fw-bold mb-1">Issue Book</h1>
+        <p class="text-body-secondary mb-0">Two-step checkout: select a member, choose an available volume, and confirm.</p>
+    </div>
+    <button
+        type="button"
+        id="openScannerBtn"
+        class="btn btn-lms-brass px-3 align-self-start align-self-sm-center text-nowrap"
+        aria-label="Scan member QR code or book ISBN barcode"
+    >
+        <i class="bi bi-qr-code-scan me-1"></i>Scan
+    </button>
 </div>
 
 {% include 'circulation/_nav_tabs.html' %}
 
 <form method="post" id="issueCheckoutForm" novalidate>
     {% csrf_token %}
+    <input type="hidden" name="member" id="id_member" value="{{ selected_member_id }}">
+    <input type="hidden" name="book" id="id_book" value="{{ selected_book_id }}">
+
     <div class="row g-4">
         <div class="col-lg-8">
             <!-- Step 1: Member -->
             <div class="lms-card p-4 mb-4">
-                <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                     <div>
                         <span class="lms-pill lms-pill-success lms-mono me-2">STEP 1</span>
                         <span class="h5 font-serif fw-bold mb-0 align-middle">Find &amp; Select Member</span>
                     </div>
+                    <span id="memberMatchCount" class="small lms-mono text-body-secondary"></span>
                 </div>
                 <div class="input-group mb-3">
-                    <span class="input-group-text"><i class="bi bi-person-search"></i></span>
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
                     <input
                         type="text"
                         id="memberSearchInput"
                         value="{{ member_q }}"
                         class="form-control"
                         placeholder="Type member name, username, or LIB-2026-... code..."
+                        autocomplete="off"
                     >
                 </div>
-                <select name="member" id="id_member" class="form-select" size="5" required>
+                <div id="memberResultsList" class="lms-picker-list" role="listbox" aria-label="Member results">
                     {% for m in members %}
-                        <option
-                            value="{{ m.pk }}"
-                            data-search="{{ m.get_full_name|lower }} {{ m.username|lower }} {{ m.member_code|default:''|lower }}"
-                            data-name="{{ m.get_full_name|default:m.username }}"
-                            data-code="{{ m.member_code|default:m.username }}"
-                            data-loans="{{ m.active_issues_count }}"
-                            data-active="{% if m.is_active_member %}1{% else %}0{% endif %}"
-                            {% if selected_member_id == m.pk|stringformat:"s" %}selected{% endif %}
-                        >
-                            {{ m.get_full_name|default:m.username }} ({{ m.member_code|default:m.username }}) — {{ m.active_issues_count }}/3 active{% if not m.is_active_member %} [INACTIVE]{% endif %}
-                        </option>
-                    {% empty %}
-                        <option value="" disabled>No members found</option>
+                        {% with m_name=m.get_full_name|default:m.username m_code=m.member_code|default:m.username %}
+                            <button
+                                type="button"
+                                class="lms-picker-item member-picker-item {% if selected_member_id == m.pk|stringformat:'s' %}active{% endif %}"
+                                data-id="{{ m.pk }}"
+                                data-search="{{ m.get_full_name|lower }} {{ m.username|lower }} {{ m.member_code|default:''|lower }}"
+                                data-name="{{ m_name }}"
+                                data-initials="{{ m.first_name|default:m.username|slice:':1'|upper }}{{ m.last_name|slice:':1'|upper }}"
+                                data-code="{{ m_code }}"
+                                data-loans="{{ m.active_issues_count }}"
+                                data-active="{% if m.is_active_member %}1{% else %}0{% endif %}"
+                            >
+                                <span class="d-flex align-items-center gap-3 min-w-0">
+                                    <span class="lms-avatar-circle" style="width: 36px; height: 36px; font-size: 0.82rem;">
+                                        {{ m.first_name|default:m.username|slice:":1"|upper }}{{ m.last_name|slice:":1"|upper }}
+                                    </span>
+                                    <span class="min-w-0">
+                                        <span class="d-block fw-semibold text-truncate">{{ m_name }}</span>
+                                        <span class="d-block small lms-mono text-body-secondary">{{ m_code }}</span>
+                                    </span>
+                                </span>
+                                <span class="d-flex align-items-center gap-2 flex-shrink-0">
+                                    {% if not m.is_active_member %}
+                                        <span class="lms-pill lms-pill-danger lms-mono">Inactive</span>
+                                    {% endif %}
+                                    <span class="lms-pill lms-mono {% if m.active_issues_count >= 3 %}lms-pill-danger{% elif m.active_issues_count > 0 %}lms-pill-warning{% else %}lms-pill-neutral{% endif %}">
+                                        {{ m.active_issues_count }}/3 active
+                                    </span>
+                                </span>
+                            </button>
+                        {% endwith %}
                     {% endfor %}
-                </select>
+                </div>
+                <div id="memberEmptyState" class="p-4 text-center rounded-3 border bg-body-tertiary text-body-secondary small d-none">
+                    <i class="bi bi-person-x fs-4 d-block mb-1"></i>
+                    No members match your search.
+                </div>
             </div>
 
             <!-- Step 2: Book -->
             <div class="lms-card p-4">
-                <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                     <div>
                         <span class="lms-pill lms-pill-warning lms-mono me-2">STEP 2</span>
                         <span class="h5 font-serif fw-bold mb-0 align-middle">Find &amp; Select Book</span>
                     </div>
+                    <span id="bookMatchCount" class="small lms-mono text-body-secondary"></span>
                 </div>
                 <div class="input-group mb-3">
                     <span class="input-group-text"><i class="bi bi-search"></i></span>
@@ -67,26 +105,53 @@
                         id="bookSearchInput"
                         value="{{ book_q }}"
                         class="form-control"
-                        placeholder="Type book title or 13-digit ISBN..."
+                        placeholder="Type book title, author, or 13-digit ISBN..."
+                        autocomplete="off"
                     >
                 </div>
-                <select name="book" id="id_book" class="form-select" size="6" required>
+                <div id="bookResultsList" class="lms-picker-list" role="listbox" aria-label="Book results">
                     {% for b in books %}
-                        <option
-                            value="{{ b.pk }}"
-                            data-search="{{ b.title|lower }} {{ b.isbn|lower }}"
+                        <button
+                            type="button"
+                            class="lms-picker-item book-picker-item {% if selected_book_id == b.pk|stringformat:'s' %}active{% endif %} {% if b.available_copies <= 0 %}is-disabled{% endif %}"
+                            {% if b.available_copies <= 0 %}disabled aria-disabled="true"{% endif %}
+                            data-id="{{ b.pk }}"
+                            data-search="{{ b.title|lower }} {{ b.author|lower }} {{ b.isbn|lower }}"
                             data-title="{{ b.title }}"
+                            data-author="{{ b.author }}"
                             data-isbn="{{ b.isbn }}"
+                            data-cover="{{ b.cover_image_url }}"
                             data-available="{{ b.available_copies }}"
                             data-total="{{ b.total_copies }}"
-                            {% if selected_book_id == b.pk|stringformat:"s" %}selected{% endif %}
                         >
-                            {{ b.title }} (ISBN: {{ b.isbn }}) — {{ b.available_copies }}/{{ b.total_copies }} available
-                        </option>
-                    {% empty %}
-                        <option value="" disabled>No books found</option>
+                            <span class="d-flex align-items-center gap-3 min-w-0">
+                                <span class="lms-book-thumb">
+                                    <img
+                                        src="{{ b.cover_image_url }}"
+                                        alt=""
+                                        loading="lazy"
+                                        class="w-100 h-100 object-fit-cover"
+                                        onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');"
+                                    >
+                                    <span class="d-none small text-body-secondary"><i class="bi bi-book"></i></span>
+                                </span>
+                                <span class="min-w-0">
+                                    <span class="d-block fw-semibold text-truncate">{{ b.title }}</span>
+                                    <span class="d-block small text-body-secondary text-truncate">
+                                        {{ b.author }} &middot; <span class="lms-mono">{{ b.isbn }}</span>
+                                    </span>
+                                </span>
+                            </span>
+                            <span class="lms-pill lms-mono flex-shrink-0 {% if b.available_copies > 0 %}lms-pill-success{% else %}lms-pill-danger{% endif %}">
+                                {{ b.available_copies }}/{{ b.total_copies }} available
+                            </span>
+                        </button>
                     {% endfor %}
-                </select>
+                </div>
+                <div id="bookEmptyState" class="p-4 text-center rounded-3 border bg-body-tertiary text-body-secondary small d-none">
+                    <i class="bi bi-journal-x fs-4 d-block mb-1"></i>
+                    No books match your search.
+                </div>
             </div>
         </div>
 
@@ -97,15 +162,28 @@
                 <h2 class="h5 font-serif fw-bold mb-3">Confirm Issue</h2>
 
                 <div class="p-3 rounded-3 border bg-body-tertiary mb-3">
-                    <div class="small text-body-secondary mb-1">Selected Member</div>
-                    <div id="summaryMemberName" class="fw-semibold">None selected</div>
-                    <div id="summaryMemberMeta" class="small lms-mono text-body-secondary">Pick a member in Step 1</div>
+                    <div class="small text-body-secondary mb-2">Selected Member</div>
+                    <div class="d-flex align-items-center gap-3">
+                        <span id="summaryMemberAvatar" class="lms-avatar-circle">?</span>
+                        <div class="min-w-0">
+                            <div id="summaryMemberName" class="fw-semibold text-truncate">None selected</div>
+                            <div id="summaryMemberMeta" class="small lms-mono text-body-secondary">Pick a member in Step 1</div>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="p-3 rounded-3 border bg-body-tertiary mb-3">
-                    <div class="small text-body-secondary mb-1">Selected Book</div>
-                    <div id="summaryBookTitle" class="fw-semibold">None selected</div>
-                    <div id="summaryBookMeta" class="small lms-mono text-body-secondary">Pick a book in Step 2</div>
+                    <div class="small text-body-secondary mb-2">Selected Book</div>
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="lms-book-thumb">
+                            <img id="summaryBookCover" src="" alt="" class="w-100 h-100 object-fit-cover d-none">
+                            <span id="summaryBookFallback" class="small text-body-secondary"><i class="bi bi-book"></i></span>
+                        </div>
+                        <div class="min-w-0">
+                            <div id="summaryBookTitle" class="fw-semibold text-truncate">None selected</div>
+                            <div id="summaryBookMeta" class="small lms-mono text-body-secondary">Pick a book in Step 2</div>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="row g-2 mb-3 small">
@@ -137,52 +215,110 @@
 {% block extra_js %}
 <script>
 (function () {
-    const memberSelect = document.getElementById('id_member');
-    const bookSelect = document.getElementById('id_book');
+    const MAX_RESULTS = 6;
+    const memberInput = document.getElementById('id_member');
+    const bookInput = document.getElementById('id_book');
+    const memberSearch = document.getElementById('memberSearchInput');
+    const bookSearch = document.getElementById('bookSearchInput');
+    const memberItems = Array.from(document.querySelectorAll('.member-picker-item'));
+    const bookItems = Array.from(document.querySelectorAll('.book-picker-item'));
+    const memberEmpty = document.getElementById('memberEmptyState');
+    const bookEmpty = document.getElementById('bookEmptyState');
+    const memberCountEl = document.getElementById('memberMatchCount');
+    const bookCountEl = document.getElementById('bookMatchCount');
+
+    const summaryMemberAvatar = document.getElementById('summaryMemberAvatar');
     const summaryMemberName = document.getElementById('summaryMemberName');
     const summaryMemberMeta = document.getElementById('summaryMemberMeta');
+    const summaryBookCover = document.getElementById('summaryBookCover');
+    const summaryBookFallback = document.getElementById('summaryBookFallback');
     const summaryBookTitle = document.getElementById('summaryBookTitle');
     const summaryBookMeta = document.getElementById('summaryBookMeta');
     const summaryWarning = document.getElementById('summaryWarning');
 
-    function bindLiveFilter(inputId, selectEl) {
-        const input = document.getElementById(inputId);
-        if (!input || !selectEl) return;
-        input.addEventListener('input', function () {
-            const term = input.value.trim().toLowerCase();
-            Array.from(selectEl.options).forEach(function (opt) {
-                const hay = opt.getAttribute('data-search') || opt.textContent.toLowerCase();
-                opt.hidden = term !== '' && !hay.includes(term);
-            });
+    function filterList(items, query, selectedId, emptyEl, countEl) {
+        const term = query.trim().toLowerCase();
+        const matches = [];
+        items.forEach(function (btn) {
+            const hay = btn.getAttribute('data-search') || '';
+            const isSelected = selectedId && btn.getAttribute('data-id') === selectedId;
+            if (term === '' || hay.includes(term) || isSelected) {
+                matches.push(btn);
+            } else {
+                btn.classList.add('d-none');
+            }
         });
+
+        let shown = 0;
+        items.forEach(function (btn) {
+            if (!matches.includes(btn)) return;
+            const isSelected = selectedId && btn.getAttribute('data-id') === selectedId;
+            if (shown < MAX_RESULTS || isSelected) {
+                btn.classList.remove('d-none');
+                shown += 1;
+            } else {
+                btn.classList.add('d-none');
+            }
+        });
+
+        if (emptyEl) {
+            emptyEl.classList.toggle('d-none', matches.length > 0);
+        }
+        if (countEl) {
+            if (matches.length === 0) {
+                countEl.textContent = '0 matches';
+            } else if (matches.length > MAX_RESULTS) {
+                countEl.textContent = `Showing top ${Math.min(shown, MAX_RESULTS)} of ${matches.length}`;
+            } else {
+                countEl.textContent = `${matches.length} result${matches.length === 1 ? '' : 's'}`;
+            }
+        }
     }
 
     function syncSummary() {
-        const mOpt = memberSelect && memberSelect.selectedOptions[0];
-        const bOpt = bookSelect && bookSelect.selectedOptions[0];
+        const selectedMember = memberItems.find((b) => b.getAttribute('data-id') === memberInput.value);
+        const selectedBook = bookItems.find((b) => b.getAttribute('data-id') === bookInput.value);
         const warnings = [];
 
-        if (mOpt && mOpt.value) {
-            summaryMemberName.textContent = mOpt.getAttribute('data-name');
-            const loans = parseInt(mOpt.getAttribute('data-loans') || '0', 10);
-            const active = mOpt.getAttribute('data-active') === '1';
-            summaryMemberMeta.textContent = `${mOpt.getAttribute('data-code')} · ${loans}/3 active loans`;
+        if (selectedMember) {
+            summaryMemberAvatar.textContent = selectedMember.getAttribute('data-initials') || 'M';
+            summaryMemberName.textContent = selectedMember.getAttribute('data-name');
+            const loans = parseInt(selectedMember.getAttribute('data-loans') || '0', 10);
+            const active = selectedMember.getAttribute('data-active') === '1';
+            summaryMemberMeta.textContent = `${selectedMember.getAttribute('data-code')} · ${loans}/3 active`;
             if (!active) warnings.push('Selected member is inactive.');
             if (loans >= 3) warnings.push('Member has reached the 3-book limit.');
         } else {
+            summaryMemberAvatar.textContent = '?';
             summaryMemberName.textContent = 'None selected';
             summaryMemberMeta.textContent = 'Pick a member in Step 1';
         }
 
-        if (bOpt && bOpt.value) {
-            summaryBookTitle.textContent = bOpt.getAttribute('data-title');
-            const avail = parseInt(bOpt.getAttribute('data-available') || '0', 10);
-            const total = bOpt.getAttribute('data-total');
-            summaryBookMeta.textContent = `ISBN ${bOpt.getAttribute('data-isbn')} · ${avail}/${total} available`;
+        if (selectedBook) {
+            const coverUrl = selectedBook.getAttribute('data-cover') || '';
+            const avail = parseInt(selectedBook.getAttribute('data-available') || '0', 10);
+            const total = selectedBook.getAttribute('data-total');
+            summaryBookTitle.textContent = selectedBook.getAttribute('data-title');
+            summaryBookMeta.textContent = `${selectedBook.getAttribute('data-author')} · ${avail}/${total} available`;
+
+            if (coverUrl) {
+                summaryBookCover.onerror = function () {
+                    summaryBookCover.classList.add('d-none');
+                    summaryBookFallback.classList.remove('d-none');
+                };
+                summaryBookCover.src = coverUrl;
+                summaryBookCover.classList.remove('d-none');
+                summaryBookFallback.classList.add('d-none');
+            } else {
+                summaryBookCover.classList.add('d-none');
+                summaryBookFallback.classList.remove('d-none');
+            }
             if (avail <= 0) warnings.push('Selected book has 0 available copies.');
         } else {
             summaryBookTitle.textContent = 'None selected';
             summaryBookMeta.textContent = 'Pick a book in Step 2';
+            summaryBookCover.classList.add('d-none');
+            summaryBookFallback.classList.remove('d-none');
         }
 
         if (warnings.length) {
@@ -193,11 +329,85 @@
         }
     }
 
-    bindLiveFilter('memberSearchInput', memberSelect);
-    bindLiveFilter('bookSearchInput', bookSelect);
-    if (memberSelect) memberSelect.addEventListener('change', syncSummary);
-    if (bookSelect) bookSelect.addEventListener('change', syncSummary);
+    memberItems.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            memberInput.value = btn.getAttribute('data-id');
+            memberItems.forEach((el) => el.classList.toggle('active', el === btn));
+            syncSummary();
+        });
+    });
+
+    bookItems.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            if (btn.disabled) return;
+            bookInput.value = btn.getAttribute('data-id');
+            bookItems.forEach((el) => el.classList.toggle('active', el === btn));
+            syncSummary();
+        });
+    });
+
+    if (memberSearch) {
+        memberSearch.addEventListener('input', function () {
+            filterList(memberItems, memberSearch.value, memberInput.value, memberEmpty, memberCountEl);
+        });
+    }
+    if (bookSearch) {
+        bookSearch.addEventListener('input', function () {
+            filterList(bookItems, bookSearch.value, bookInput.value, bookEmpty, bookCountEl);
+        });
+    }
+
+    filterList(memberItems, memberSearch ? memberSearch.value : '', memberInput.value, memberEmpty, memberCountEl);
+    filterList(bookItems, bookSearch ? bookSearch.value : '', bookInput.value, bookEmpty, bookCountEl);
     syncSummary();
+
+    const scanBtn = document.getElementById('openScannerBtn');
+    if (scanBtn) {
+        scanBtn.addEventListener('click', function () {
+            if (typeof window.lmsOpenScanner !== 'function') return;
+            window.lmsOpenScanner(function (decodedText) {
+                const raw = (decodedText || '').trim();
+                const rawLower = raw.toLowerCase();
+                const cleanIsbn = rawLower.replace(/[\s-]+/g, '');
+
+                const matchedMember = memberItems.find(
+                    (btn) => (btn.getAttribute('data-code') || '').trim().toLowerCase() === rawLower
+                );
+                if (matchedMember) {
+                    memberInput.value = matchedMember.getAttribute('data-id');
+                    memberItems.forEach((el) => el.classList.toggle('active', el === matchedMember));
+                    if (memberSearch) memberSearch.value = matchedMember.getAttribute('data-code') || '';
+                    filterList(memberItems, memberSearch ? memberSearch.value : '', memberInput.value, memberEmpty, memberCountEl);
+                    syncSummary();
+                    return { ok: true };
+                }
+
+                const matchedBook = bookItems.find(
+                    (btn) => (btn.getAttribute('data-isbn') || '').trim().toLowerCase() === cleanIsbn
+                );
+                if (matchedBook) {
+                    if (matchedBook.disabled) {
+                        return {
+                            ok: false,
+                            message: `Scanned "${matchedBook.getAttribute('data-title')}", but 0 copies are currently available.`,
+                        };
+                    }
+                    bookInput.value = matchedBook.getAttribute('data-id');
+                    bookItems.forEach((el) => el.classList.toggle('active', el === matchedBook));
+                    if (bookSearch) bookSearch.value = matchedBook.getAttribute('data-isbn') || '';
+                    filterList(bookItems, bookSearch ? bookSearch.value : '', bookInput.value, bookEmpty, bookCountEl);
+                    syncSummary();
+                    return { ok: true };
+                }
+
+                return {
+                    ok: false,
+                    message: `No member code or book ISBN matched "${raw}".`,
+                };
+            });
+        });
+    }
 })();
 </script>
+{% include 'circulation/_scanner_modal.html' %}
 {% endblock %}

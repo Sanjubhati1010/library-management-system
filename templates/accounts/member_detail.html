@@ -149,58 +149,69 @@
 
 <div class="lms-card p-4">
     <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2 class="h5 font-serif fw-bold mb-0">
-            <i class="bi bi-clock-history me-2 text-primary"></i>Borrowing History
-        </h2>
+        <div>
+            <h2 class="h5 font-serif fw-bold mb-0">
+                <i class="bi bi-clock-history me-2 text-primary"></i>Reading History Timeline
+            </h2>
+            <p class="small text-body-secondary mb-0">Borrowing History grouped chronologically by month</p>
+        </div>
+        <span class="lms-pill lms-pill-neutral lms-mono">{{ borrowing_history|length }} loan{{ borrowing_history|length|pluralize }}</span>
     </div>
 
-    {% if borrowing_history %}
-        <div class="lms-table-wrap">
-            <table class="table table-striped table-hover align-middle lms-table">
-                <thead>
-                    <tr>
-                        <th>Book</th>
-                        <th>Issued On</th>
-                        <th>Due Date</th>
-                        <th>Returned On</th>
-                        <th>Fine</th>
-                        <th>Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for issue in borrowing_history %}
-                        <tr>
-                            <td class="fw-medium">{{ issue.book.title }}</td>
-                            <td>{{ issue.issue_date|date:"M d, Y" }}</td>
-                            <td>{{ issue.due_date|date:"M d, Y" }}</td>
-                            <td>{{ issue.return_date|date:"M d, Y"|default:"—" }}</td>
-                            <td>
-                                {% if issue.fine_amount > 0 %}
-                                    Rs {{ issue.fine_amount }}
-                                    {% if issue.fine_waived %}
-                                        <span class="badge text-bg-info rounded-pill">Waived</span>
-                                    {% elif issue.fine_paid %}
-                                        <span class="badge text-bg-success rounded-pill">Paid</span>
+    {% if reading_timeline %}
+        <div class="d-grid gap-4">
+            {% for group in reading_timeline %}
+                <div>
+                    <div class="lms-eyebrow mb-2">{{ group.month_label }}</div>
+                    <div class="lms-timeline">
+                        {% for entry in group.entries %}
+                            <div class="lms-timeline-item">
+                                <span class="lms-timeline-dot dot-{{ entry.status_kind }}"></span>
+                                <div class="d-flex align-items-center gap-3 min-w-0">
+                                    <a href="{% url 'catalog:book_detail' entry.issue.book.pk %}" class="lms-book-thumb text-decoration-none">
+                                        <img
+                                            src="{{ entry.issue.book.cover_image_url }}"
+                                            alt="{{ entry.issue.book.title }}"
+                                            loading="lazy"
+                                            class="w-100 h-100 object-fit-cover"
+                                            onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');"
+                                        >
+                                        <span class="d-none small text-body-secondary"><i class="bi bi-book"></i></span>
+                                    </a>
+                                    <div class="min-w-0">
+                                        <a href="{% url 'catalog:book_detail' entry.issue.book.pk %}" class="fw-semibold text-decoration-none d-block text-truncate">
+                                            {{ entry.issue.book.title }}
+                                        </a>
+                                        <div class="small text-body-secondary text-truncate mb-1">{{ entry.issue.book.author }}</div>
+                                        <div class="small lms-mono text-body-secondary d-flex flex-wrap gap-2">
+                                            <span>Issued: {{ entry.issue.issue_date|date:"M d, Y" }}</span>
+                                            <span>&middot;</span>
+                                            {% if entry.issue.return_date %}
+                                                <span>Returned: {{ entry.issue.return_date|date:"M d, Y" }}</span>
+                                            {% else %}
+                                                <span>Due: {{ entry.issue.due_date|date:"M d, Y" }}</span>
+                                            {% endif %}
+                                            {% if entry.issue.fine_amount > 0 %}
+                                                <span class="text-danger text-nowrap">&middot; Fine: Rs {{ entry.issue.fine_amount }}</span>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="flex-shrink-0 text-end">
+                                    {% if entry.status_kind == 'on_time' %}
+                                        <span class="lms-pill lms-pill-success">{{ entry.status_label }}</span>
+                                    {% elif entry.status_kind == 'late' or entry.status_kind == 'overdue' %}
+                                        <span class="lms-pill lms-pill-danger">{{ entry.status_label }}</span>
                                     {% else %}
-                                        <span class="badge text-bg-danger rounded-pill">Unpaid</span>
+                                        <span class="lms-pill lms-pill-warning">{{ entry.status_label }}</span>
                                     {% endif %}
-                                {% else %}
-                                    —
-                                {% endif %}
-                            </td>
-                            <td>
-                                {% if issue.return_date %}
-                                    <span class="badge text-bg-success rounded-pill">Returned</span>
-                                {% elif issue.is_overdue %}
-                                    <span class="badge text-bg-danger rounded-pill">Overdue</span>
-                                {% else %}
-                                    <span class="badge text-bg-warning rounded-pill">Issued</span>
-                                {% endif %}
-                            </td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endfor %}
         </div>
     {% else %}
         <div class="text-center py-4 text-body-secondary">

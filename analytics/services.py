@@ -2,7 +2,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.db.models import Count, F, Q, Sum
+from django.db.models import Count, F, Max, Q, Sum
 from django.db.models.functions import TruncMonth
 from django.utils import timezone
 
@@ -106,6 +106,7 @@ def build_issue_heatmap(weeks: int = 18) -> dict:
     counts_by_date = {row['issue_date']: row['total'] for row in counts_qs}
 
     grid_weeks = []
+    month_labels = []
     cursor = start_date
     while cursor <= today:
         week_cells = []
@@ -132,11 +133,42 @@ def build_issue_heatmap(weeks: int = 18) -> dict:
             cursor += timedelta(days=1)
         grid_weeks.append(week_cells)
 
+    last_shown_month = None
+    for idx, week in enumerate(grid_weeks):
+        first_day_cell = next((c for c in week if c and c['date'].day == 1), None)
+        if first_day_cell:
+            m_key = (first_day_cell['date'].year, first_day_cell['date'].month)
+            label = first_day_cell['date'].strftime('%b')
+            last_shown_month = m_key
+        elif idx == 0:
+            first_cell = next((c for c in week if c), None)
+            next_has_first = (
+                len(grid_weeks) > 1
+                and any(c and c['date'].day == 1 for c in grid_weeks[1])
+            )
+            if first_cell and not next_has_first:
+                label = first_cell['date'].strftime('%b')
+                last_shown_month = (first_cell['date'].year, first_cell['date'].month)
+            else:
+                label = ''
+        else:
+            label = ''
+        month_labels.append(label)
+
+    total_issues = sum(counts_by_date.values())
+    active_days = sum(1 for v in counts_by_date.values() if v > 0)
+    busiest_date = max(counts_by_date, key=counts_by_date.get) if active_days else None
+
     return {
         'weeks': grid_weeks,
+        'month_labels': month_labels,
+        'weekday_labels': ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
         'start_date': start_date,
         'end_date': today,
         'counts_by_date': counts_by_date,
+        'total_issues': total_issues,
+        'active_days': active_days,
+        'busiest_day': {'date': busiest_date, 'count': counts_by_date[busiest_date]} if busiest_date else None,
     }
 
 
@@ -185,7 +217,7 @@ def get_staff_dashboard_context() -> dict:
     overdue_alerts = list(
         Issue.objects.filter(return_date__isnull=True, due_date__lt=today)
         .select_related('book', 'member')
-        .order_by('due_date', '-id')[:10]
+        .order_by('due_date', '-id')[:5]
     )
     waiting_qs = Reservation.objects.filter(
         status__in=[Reservation.Status.WAITING, Reservation.Status.NOTIFIED]
@@ -215,6 +247,7 @@ def get_staff_dashboard_context() -> dict:
         'sparkline_issues': _build_sparkline_points(spark_issues),
         'sparkline_steady': _build_sparkline_points([3, 4, 4, 5, 5, 6, 7]),
         'sparkline_fines': _build_sparkline_points([4, 3, 5, 4, 6, 5, max(1, unpaid_count)]),
+        'leaderboards': get_leaderboards(limit=5),
     }
 
 
@@ -362,4 +395,89 @@ def get_member_dashboard_context(member) -> dict:
             'books_read_year': books_read_year,
             'progress_percent': percent,
         },
+        'leaderboards': get_leaderboards(limit=5),
+    }
+
+
+def get_leaderboards(limit: int = 5) -> dict:
+    """Return top punctual readers this month and top overall readers."""
+    today = timezone.localdate()
+    punctual_readers = list(
+        User.objects.filter(role=User.Role.MEMBER)
+        .annotate(
+            ontime_month=Count(
+                'issues',
+                filter=Q(
+                    issues__return_date__isnull=False,
+                    issues__return_date__year=today.year,
+                    issues__return_date__month=today.month,
+                    issues__return_date__lte=F('issues__due_date'),
+                ),
+            ),
+            total_returned=Count(
+                'issues',
+                filter=Q(issues__return_date__isnull=False),
+            ),
+        )
+        .filter(ontime_month__gt=0)
+        .order_by('-ontime_month', '-total_returned', 'username')[:limit]
+    )
+    top_readers = list(
+        User.objects.filter(role=User.Role.MEMBER)
+        .annotate(
+            books_returned=Count(
+                'issues',
+                filter=Q(issues__return_date__isnull=False),
+            ),
+            ontime_total=Count(
+                'issues',
+                filter=Q(
+                    issues__return_date__isnull=False,
+                    issues__return_date__lte=F('issues__due_date'),
+                ),
+            ),
+        )
+        .filter(books_returned__gt=0)
+        .order_by('-books_returned', '-ontime_total', 'username')[:limit]
+    )
+    return {
+        'month_label': today.strftime('%B %Y'),
+        'punctual_readers': punctual_readers,
+        'top_readers': top_readers,
+    }
+
+
+def get_inventory_health_context(stale_days: int = 180) -> dict:
+    """Identify never-borrowed books, stale books (>6 months), and low-availability books."""
+    cutoff_date = timezone.localdate() - timedelta(days=stale_days)
+    annotated_books = list(
+        Book.objects.select_related('category')
+        .annotate(
+            borrow_count=Count('issues', distinct=True),
+            last_borrowed=Max('issues__issue_date'),
+        )
+        .order_by('title')
+    )
+
+    never_borrowed = [b for b in annotated_books if b.borrow_count == 0]
+    stale_books = sorted(
+        [
+            b for b in annotated_books
+            if b.borrow_count > 0 and b.last_borrowed and b.last_borrowed < cutoff_date
+        ],
+        key=lambda b: (b.last_borrowed, b.title.lower()),
+    )
+    low_availability = sorted(
+        [b for b in annotated_books if b.available_copies <= 1],
+        key=lambda b: (b.available_copies, -b.total_copies, b.title.lower()),
+    )
+    return {
+        'cutoff_date': cutoff_date,
+        'total_books_count': len(annotated_books),
+        'never_borrowed': never_borrowed,
+        'never_borrowed_count': len(never_borrowed),
+        'stale_books': stale_books,
+        'stale_books_count': len(stale_books),
+        'low_availability': low_availability,
+        'low_availability_count': len(low_availability),
     }
