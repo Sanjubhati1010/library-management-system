@@ -15,6 +15,9 @@
             <a href="{% url 'accounts:profile_edit' %}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
                 <i class="bi bi-telephone me-1"></i>Edit Phone
             </a>
+            <a href="{% url 'accounts:two_factor_setup' %}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+                <i class="bi bi-shield-lock me-1"></i>2FA Security
+            </a>
             <a href="{% url 'accounts:password_change' %}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
                 <i class="bi bi-key me-1"></i>Change Password
             </a>
@@ -57,28 +60,34 @@
             <div class="text-body-secondary small lms-mono mb-3">@{{ member.username }}</div>
 
             <div class="row g-3">
-                <div class="col-sm-6 col-lg-3">
+                <div class="col-sm-6 col-lg">
                     <div class="p-3 rounded-3 bg-body-tertiary h-100">
                         <div class="small text-body-secondary">Member Code</div>
                         <div class="fw-semibold font-monospace">{{ member.member_code|default:"Not assigned" }}</div>
                     </div>
                 </div>
-                <div class="col-sm-6 col-lg-3">
+                <div class="col-sm-6 col-lg">
                     <div class="p-3 rounded-3 bg-body-tertiary h-100">
                         <div class="small text-body-secondary">Email</div>
                         <div class="fw-semibold text-truncate">{{ member.email|default:"—" }}</div>
                     </div>
                 </div>
-                <div class="col-sm-6 col-lg-3">
+                <div class="col-sm-6 col-lg">
                     <div class="p-3 rounded-3 bg-body-tertiary h-100">
                         <div class="small text-body-secondary">Phone</div>
                         <div class="fw-semibold">{{ member.phone|default:"—" }}</div>
                     </div>
                 </div>
-                <div class="col-sm-6 col-lg-3">
+                <div class="col-sm-6 col-lg">
                     <div class="p-3 rounded-3 bg-body-tertiary h-100">
                         <div class="small text-body-secondary">Joined</div>
                         <div class="fw-semibold">{{ member.date_joined|date:"M d, Y" }}</div>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-lg">
+                    <div class="p-3 rounded-3 bg-body-tertiary h-100">
+                        <div class="small text-body-secondary">Reward Points</div>
+                        <div class="fw-bold font-monospace text-primary">{{ member.reward_points }} pts</div>
                     </div>
                 </div>
             </div>

@@ -1,7 +1,12 @@
 django
 pillow
 qrcode
+pyotp
 requests
 python-dotenv
 openpyxl
 reportlab
+djangorestframework
+drf-spectacular
+gunicorn
+whitenoise

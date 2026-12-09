@@ -10,7 +10,7 @@ from django.utils import timezone
 from openpyxl import load_workbook
 
 from catalog.models import Book, Category
-from circulation.models import Issue, Notification
+from circulation.models import Issue, Notification, Reservation
 
 from .models import AuditLog
 
@@ -356,3 +356,70 @@ class AnalyticsTests(TestCase):
         self.assertIn('Weekly Circulation Summary', mail.outbox[0].body)
         self.assertIn('Currently Overdue: 1', mail.outbox[0].body)
         self.assertTrue(mail.outbox[0].alternatives)
+
+    def test_demand_prediction_rising_categories_and_suggested_purchases(self):
+        today = timezone.localdate()
+        m2 = User.objects.create_user(
+            username='demand_m2',
+            password='Password123!',
+            role=User.Role.MEMBER,
+        )
+        m3 = User.objects.create_user(
+            username='demand_m3',
+            password='Password123!',
+            role=User.Role.MEMBER,
+        )
+        # cat_tech: 1 issue 40 days ago (prev 30d), 3 issues in last 5 days -> +200.0% growth
+        prev_dt = today - timedelta(days=40)
+        old_i = Issue.objects.create(
+            book=self.borrowed_book,
+            member=self.member,
+            due_date=prev_dt + timedelta(days=14),
+            return_date=prev_dt + timedelta(days=5),
+        )
+        Issue.objects.filter(pk=old_i.pk).update(issue_date=prev_dt)
+
+        for idx, u in enumerate((self.member, m2, m3)):
+            cur_i = Issue.objects.create(
+                book=self.borrowed_book,
+                member=u,
+                due_date=today + timedelta(days=14),
+            )
+            Issue.objects.filter(pk=cur_i.pk).update(issue_date=today - timedelta(days=idx + 1))
+
+        # High-demand out-of-stock book with waiting reservation
+        oos_book = Book.objects.create(
+            title='Waitlisted Classic',
+            author='Popular Author',
+            isbn='9780000000999',
+            category=self.cat_fiction,
+            total_copies=1,
+            available_copies=0,
+        )
+        Reservation.objects.create(
+            book=oos_book,
+            member=self.member,
+            status=Reservation.Status.WAITING,
+        )
+
+        # Member blocked from staff rising-categories API
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.get(reverse('analytics:api_rising_categories')).status_code, 403)
+
+        # Admin sees rising categories growth % and suggested purchases
+        self.client.force_login(self.admin)
+        rising_resp = self.client.get(reverse('analytics:api_rising_categories'))
+        self.assertEqual(rising_resp.status_code, 200)
+        payload = rising_resp.json()
+        self.assertIn('Technology', payload['labels'])
+        tech_idx = payload['labels'].index('Technology')
+        self.assertEqual(payload['recent'][tech_idx], 3)
+        self.assertEqual(payload['previous'][tech_idx], 1)
+        self.assertEqual(payload['growth'][tech_idx], 200.0)
+
+        admin_dash = self.client.get(reverse('accounts:admin_dashboard'))
+        self.assertEqual(admin_dash.status_code, 200)
+        self.assertContains(admin_dash, 'Rising Categories')
+        self.assertContains(admin_dash, 'Suggested Purchases')
+        self.assertContains(admin_dash, '+200.0%')
+        self.assertContains(admin_dash, 'Waitlisted Classic')

@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
+{% load i18n %}
 
-{% block title %}Sign In - LibraryHub{% endblock %}
+{% block title %}{% trans "Sign In" %} - LibraryHub{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center align-items-center py-4 py-md-5">
@@ -14,9 +15,9 @@
                         <path d="M6.5 9.5H12M6.5 13.5H12M20 9.5H25.5M20 13.5H25.5" stroke="#B8860B" stroke-width="1.6" stroke-linecap="round"/>
                     </svg>
                 </div>
-                <div class="lms-eyebrow mb-1">The Reading Room</div>
-                <h1 class="h2 fw-bold mb-1">Welcome Back</h1>
-                <p class="text-body-secondary small mb-0">Sign in to your LibraryHub reading desk</p>
+                <div class="lms-eyebrow mb-1">{% trans "The Reading Room" %}</div>
+                <h1 class="h2 fw-bold mb-1">{% trans "Welcome Back" %}</h1>
+                <p class="text-body-secondary small mb-0">{% trans "Sign in to your LibraryHub reading desk" %}</p>
             </div>
 
             <div class="lms-section-divider my-3">
@@ -34,7 +35,7 @@
             <form method="post" novalidate>
                 {% csrf_token %}
                 <div class="mb-3">
-                    <label for="{{ form.username.id_for_label }}" class="form-label small fw-semibold">Username</label>
+                    <label for="{{ form.username.id_for_label }}" class="form-label small fw-semibold">{% trans "Username" %}</label>
                     {{ form.username }}
                     {% if form.username.errors %}
                         <div class="text-danger small mt-1">{{ form.username.errors|join:", " }}</div>
@@ -42,7 +43,7 @@
                 </div>
 
                 <div class="mb-4">
-                    <label for="{{ form.password.id_for_label }}" class="form-label small fw-semibold">Password</label>
+                    <label for="{{ form.password.id_for_label }}" class="form-label small fw-semibold">{% trans "Password" %}</label>
                     {{ form.password }}
                     {% if form.password.errors %}
                         <div class="text-danger small mt-1">{{ form.password.errors|join:", " }}</div>
@@ -50,17 +51,17 @@
                 </div>
 
                 <button type="submit" class="btn btn-lms-primary w-100 py-2">
-                    <i class="bi bi-box-arrow-in-right me-2"></i>Enter LibraryHub
+                    <i class="bi bi-box-arrow-in-right me-2"></i>{% trans "Enter LibraryHub" %}
                 </button>
             </form>
 
             <div class="lms-section-divider my-4">
-                <span class="small lms-mono text-body-secondary">New Reader?</span>
+                <span class="small lms-mono text-body-secondary">{% trans "New Reader?" %}</span>
             </div>
 
             <div class="d-grid">
                 <a href="{% url 'accounts:register' %}" class="btn btn-lms-brass">
-                    <i class="bi bi-person-plus me-2"></i>Register for a Member Card
+                    <i class="bi bi-person-plus me-2"></i>{% trans "Register for a Member Card" %}
                 </a>
             </div>
         </div>

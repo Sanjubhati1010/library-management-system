@@ -1286,6 +1286,177 @@ tr.table-danger {
     display: block;
 }
 
+/* Floating Reading Room Assistant Chatbot */
+.lms-chatbot-root {
+    position: fixed;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    z-index: 1065;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.75rem;
+}
+
+.lms-chatbot-fab {
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    border: 2px solid var(--lms-accent);
+    background-color: var(--lms-primary);
+    color: #FCF9F2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 12px 28px -10px rgba(20, 15, 10, 0.45);
+    cursor: pointer;
+    transition: transform 0.18s ease, background-color 0.18s ease;
+}
+
+.lms-chatbot-fab:hover {
+    background-color: var(--lms-primary-hover);
+    transform: translateY(-2px);
+}
+
+.lms-chatbot-panel {
+    width: min(370px, calc(100vw - 2rem));
+    max-height: min(520px, calc(100vh - 6.5rem));
+    background-color: var(--lms-surface);
+    color: var(--lms-ink);
+    border: 1px solid var(--lms-border-strong);
+    border-top: 3px solid var(--lms-accent);
+    border-radius: 14px;
+    box-shadow: 0 22px 48px -18px rgba(15, 10, 5, 0.45);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.lms-chatbot-header {
+    background-color: var(--lms-primary);
+    padding: 0.8rem 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.lms-chatbot-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background-color: rgba(252, 249, 242, 0.14);
+    color: #F0CB6B;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.lms-chatbot-messages {
+    padding: 0.85rem;
+    overflow-y: auto;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    background-color: var(--lms-bg);
+    min-height: 220px;
+}
+
+.lms-chat-msg {
+    display: flex;
+}
+
+.lms-chat-msg.is-user {
+    justify-content: flex-end;
+}
+
+.lms-chat-msg.is-bot {
+    justify-content: flex-start;
+}
+
+.lms-chat-bubble {
+    max-width: 86%;
+    padding: 0.6rem 0.82rem;
+    border-radius: 10px;
+    font-size: 0.86rem;
+    line-height: 1.45;
+    white-space: pre-line;
+    word-break: break-word;
+}
+
+.lms-chat-msg.is-user .lms-chat-bubble {
+    background-color: var(--lms-primary);
+    color: #FCF9F2;
+    border-bottom-right-radius: 3px;
+}
+
+.lms-chat-msg.is-bot .lms-chat-bubble {
+    background-color: var(--lms-surface);
+    color: var(--lms-ink);
+    border: 1px solid var(--lms-border);
+    border-bottom-left-radius: 3px;
+}
+
+.lms-typing-bubble {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0.7rem 0.9rem;
+}
+
+.lms-typing-bubble span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: var(--lms-accent);
+    animation: lmsTypingDot 1s infinite ease-in-out;
+}
+
+.lms-typing-bubble span:nth-child(2) { animation-delay: 0.16s; }
+.lms-typing-bubble span:nth-child(3) { animation-delay: 0.32s; }
+
+@keyframes lmsTypingDot {
+    0%, 80%, 100% { opacity: 0.3; transform: translateY(0); }
+    40% { opacity: 1; transform: translateY(-3px); }
+}
+
+.lms-chatbot-chips {
+    display: flex;
+    gap: 0.4rem;
+    overflow-x: auto;
+    padding: 0.5rem 0.8rem;
+    border-top: 1px solid var(--lms-border);
+    background-color: var(--lms-surface);
+    scrollbar-width: thin;
+}
+
+.lms-chatbot-chip {
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-size: 0.74rem;
+    padding: 0.24rem 0.62rem;
+    border-radius: 999px;
+    border: 1px solid var(--lms-border-strong);
+    background-color: var(--lms-surface-alt);
+    color: var(--lms-ink);
+    cursor: pointer;
+}
+
+.lms-chatbot-chip:hover {
+    border-color: var(--lms-accent);
+    background-color: var(--lms-accent-soft);
+}
+
+.lms-chatbot-input-row {
+    display: flex;
+    gap: 0.45rem;
+    padding: 0.6rem 0.75rem;
+    border-top: 1px solid var(--lms-border);
+    background-color: var(--lms-surface);
+}
+
 /* Respect Reduced Motion Preference */
 @media (prefers-reduced-motion: reduce) {
     main,

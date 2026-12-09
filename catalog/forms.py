@@ -2,7 +2,7 @@ import re
 
 from django import forms
 
-from .models import Book, BookRequest, BookReview, Category
+from .models import Book, BookDonation, BookRequest, BookReview, Category
 
 
 class CategoryForm(forms.ModelForm):
@@ -202,3 +202,55 @@ class BookRequestReviewForm(forms.ModelForm):
                 }
             )
         }
+
+
+class BookDonationForm(forms.ModelForm):
+    """Form for members to submit a book donation for catalog review and reward points."""
+
+    isbn = forms.CharField(
+        max_length=20,
+        required=False,
+        widget=forms.TextInput(
+            attrs={
+                'class': 'form-control',
+                'placeholder': 'Optional 10- or 13-digit ISBN',
+            }
+        ),
+    )
+
+    class Meta:
+        model = BookDonation
+        fields = ('title', 'author', 'condition', 'isbn', 'notes')
+        widgets = {
+            'title': forms.TextInput(
+                attrs={
+                    'class': 'form-control',
+                    'placeholder': 'Title of the book you are donating',
+                }
+            ),
+            'author': forms.TextInput(
+                attrs={
+                    'class': 'form-control',
+                    'placeholder': 'Author name(s)',
+                }
+            ),
+            'condition': forms.Select(attrs={'class': 'form-select'}),
+            'notes': forms.Textarea(
+                attrs={
+                    'class': 'form-control',
+                    'rows': 2,
+                    'placeholder': 'Edition, hardcover/paperback, or condition notes (optional)',
+                }
+            ),
+        }
+
+    def clean_isbn(self) -> str:
+        raw_isbn = (self.cleaned_data.get('isbn') or '').strip()
+        if not raw_isbn:
+            return ''
+        cleaned = re.sub(r'[\s-]+', '', raw_isbn).upper()
+        if not re.fullmatch(r'(\d{9}[\dX]|\d{13})', cleaned):
+            raise forms.ValidationError(
+                'Enter a valid 10- or 13-digit ISBN or leave blank.'
+            )
+        return cleaned

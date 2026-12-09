@@ -53,6 +53,9 @@ urlpatterns = [
     path('catalog/', include('catalog.urls')),
     path('circulation/', include('circulation.urls')),
     path('analytics/', include('analytics.urls')),
+    path('chatbot/', include('chatbot.urls')),
+    path('api/', include('api.urls')),
+    path('i18n/', include('django.conf.urls.i18n')),
     path('admin/', admin.site.urls),
 ]
 

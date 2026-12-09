@@ -1,0 +1,247 @@
+<div class="lms-chatbot-root d-print-none" aria-label="Library Assistant Widget">
+    <div id="lmsChatbotPanel" class="lms-chatbot-panel d-none" role="dialog" aria-labelledby="lmsChatbotTitle">
+        <div class="lms-chatbot-header">
+            <div class="d-flex align-items-center gap-2">
+                <span class="lms-chatbot-avatar">
+                    <i class="bi bi-book-half"></i>
+                </span>
+                <div>
+                    <h2 id="lmsChatbotTitle" class="h6 font-serif fw-bold mb-0 text-white">Reading Room Assistant</h2>
+                    <div class="lms-mono" style="font-size: 0.68rem; color: #F0CB6B;">Ask about books, loans &amp; fines</div>
+                </div>
+            </div>
+            <div class="d-flex align-items-center gap-1">
+                <button
+                    type="button"
+                    id="lmsChatbotClear"
+                    class="btn btn-sm text-white-50 p-1"
+                    aria-label="Clear chat history"
+                    title="Clear conversation"
+                >
+                    <i class="bi bi-arrow-counterclockwise"></i>
+                </button>
+                <button
+                    type="button"
+                    id="lmsChatbotClose"
+                    class="btn btn-sm text-white p-1"
+                    aria-label="Close Library Assistant"
+                    title="Close"
+                >
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+        </div>
+
+        <div id="lmsChatbotMessages" class="lms-chatbot-messages" aria-live="polite"></div>
+
+        <div id="lmsChatbotQuickReplies" class="lms-chatbot-chips"></div>
+
+        <form id="lmsChatbotForm" class="lms-chatbot-input-row">
+            {% csrf_token %}
+            <input
+                type="text"
+                id="lmsChatbotInput"
+                class="form-control form-control-sm"
+                placeholder="Ask: Is Clean Code available?"
+                maxlength="500"
+                autocomplete="off"
+                aria-label="Message Library Assistant"
+            >
+            <button type="submit" class="btn btn-lms-primary btn-sm px-3" aria-label="Send message">
+                <i class="bi bi-send"></i>
+            </button>
+        </form>
+    </div>
+
+    <button
+        type="button"
+        id="lmsChatbotToggle"
+        class="lms-chatbot-fab"
+        aria-label="Open Library Assistant"
+        aria-expanded="false"
+        aria-controls="lmsChatbotPanel"
+    >
+        <i class="bi bi-chat-dots-fill fs-5" id="lmsChatbotFabIcon"></i>
+    </button>
+</div>
+
+<script>
+(function () {
+    const toggleBtn = document.getElementById('lmsChatbotToggle');
+    const panel = document.getElementById('lmsChatbotPanel');
+    const closeBtn = document.getElementById('lmsChatbotClose');
+    const clearBtn = document.getElementById('lmsChatbotClear');
+    const messagesEl = document.getElementById('lmsChatbotMessages');
+    const chipsEl = document.getElementById('lmsChatbotQuickReplies');
+    const form = document.getElementById('lmsChatbotForm');
+    const input = document.getElementById('lmsChatbotInput');
+    const askUrl = "{% url 'chatbot:ask' %}";
+
+    if (!toggleBtn || !panel || !messagesEl || !form || !input) return;
+
+    const INITIAL_CHIPS = [
+        'My issued books',
+        'What is my due date?',
+        'My fines',
+        'Suggest a Science book',
+        'Is Clean Code available?'
+    ];
+
+    // In-memory conversation history
+    let chatHistory = [];
+    let isBusy = false;
+
+    function addWelcomeIfEmpty() {
+        if (chatHistory.length > 0) return;
+        chatHistory.push({
+            sender: 'bot',
+            text: "Hello! Welcome to The Reading Room Assistant. Ask me about book availability, your due dates, unpaid fines, authors, or category suggestions.",
+            links: []
+        });
+        renderHistory();
+        renderChips(INITIAL_CHIPS);
+    }
+
+    function renderChips(chips) {
+        chipsEl.innerHTML = '';
+        (chips || INITIAL_CHIPS).forEach(function (label) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'lms-chatbot-chip';
+            btn.textContent = label;
+            btn.addEventListener('click', function () {
+                sendMessage(label);
+            });
+            chipsEl.appendChild(btn);
+        });
+    }
+
+    function renderHistory() {
+        messagesEl.innerHTML = '';
+        chatHistory.forEach(function (msg) {
+            const wrap = document.createElement('div');
+            wrap.className = 'lms-chat-msg ' + (msg.sender === 'user' ? 'is-user' : 'is-bot');
+
+            const bubble = document.createElement('div');
+            bubble.className = 'lms-chat-bubble';
+            bubble.textContent = msg.text;
+
+            if (msg.links && msg.links.length > 0) {
+                const linksRow = document.createElement('div');
+                linksRow.className = 'd-flex flex-wrap gap-1 mt-2';
+                msg.links.forEach(function (linkObj) {
+                    const a = document.createElement('a');
+                    a.href = linkObj.url;
+                    a.className = 'lms-pill lms-pill-success text-decoration-none';
+                    a.textContent = linkObj.label;
+                    linksRow.appendChild(a);
+                });
+                bubble.appendChild(linksRow);
+            }
+
+            wrap.appendChild(bubble);
+            messagesEl.appendChild(wrap);
+        });
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function showTyping() {
+        const typing = document.createElement('div');
+        typing.id = 'lmsChatbotTyping';
+        typing.className = 'lms-chat-msg is-bot';
+        typing.innerHTML = '<div class="lms-chat-bubble lms-typing-bubble" aria-label="Assistant is typing"><span></span><span></span><span></span></div>';
+        messagesEl.appendChild(typing);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function hideTyping() {
+        const el = document.getElementById('lmsChatbotTyping');
+        if (el) el.remove();
+    }
+
+    async function sendMessage(rawText) {
+        const text = (rawText || '').trim();
+        if (!text || isBusy) return;
+
+        isBusy = true;
+        chatHistory.push({ sender: 'user', text: text, links: [] });
+        renderHistory();
+        showTyping();
+
+        const csrfInput = form.querySelector('[name="csrfmiddlewaretoken"]');
+        const csrfToken = csrfInput ? csrfInput.value : '';
+
+        try {
+            const resp = await fetch(askUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken,
+                },
+                body: JSON.stringify({ message: text }),
+            });
+            const data = await resp.json();
+            hideTyping();
+            if (!resp.ok) {
+                chatHistory.push({
+                    sender: 'bot',
+                    text: data.error || 'Sorry, I could not process that request.',
+                    links: [],
+                });
+            } else {
+                chatHistory.push({
+                    sender: 'bot',
+                    text: data.reply || '',
+                    links: data.links || [],
+                });
+                renderChips(data.quick_replies || INITIAL_CHIPS);
+            }
+        } catch (err) {
+            hideTyping();
+            chatHistory.push({
+                sender: 'bot',
+                text: 'Connection issue reaching the assistant. Please try again.',
+                links: [],
+            });
+        } finally {
+            isBusy = false;
+            renderHistory();
+        }
+    }
+
+    function setOpen(open) {
+        panel.classList.toggle('d-none', !open);
+        toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) {
+            addWelcomeIfEmpty();
+            input.focus();
+        }
+    }
+
+    toggleBtn.addEventListener('click', function () {
+        const isCurrentlyClosed = panel.classList.contains('d-none');
+        setOpen(isCurrentlyClosed);
+    });
+
+    if (closeBtn) {
+        closeBtn.addEventListener('click', function () {
+            setOpen(false);
+            toggleBtn.focus();
+        });
+    }
+
+    if (clearBtn) {
+        clearBtn.addEventListener('click', function () {
+            chatHistory = [];
+            addWelcomeIfEmpty();
+        });
+    }
+
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const val = input.value;
+        input.value = '';
+        sendMessage(val);
+    });
+})();
+</script>

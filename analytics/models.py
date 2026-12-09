@@ -13,6 +13,7 @@ class AuditLog(models.Model):
         FINE_WAIVE = 'fine_waive', 'Fine Waived'
         BOOK_LOST = 'book_lost', 'Book Marked Lost'
         BOOK_DAMAGED = 'book_damaged', 'Book Marked Damaged'
+        DONATION_APPROVED = 'donation_approved', 'Donation Approved'
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

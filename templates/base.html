@@ -1,6 +1,7 @@
-{% load static %}
+{% load static i18n %}
+{% get_current_language as LANGUAGE_CODE %}
 <!DOCTYPE html>
-<html lang="en" data-bs-theme="light">
+<html lang="{{ LANGUAGE_CODE|default:'en' }}" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -42,7 +43,7 @@
     {% block extra_css %}{% endblock %}
 </head>
 <body class="min-vh-100 d-flex flex-column">
-    <a href="#main-content" class="lms-skip-link d-print-none">Skip to main content</a>
+    <a href="#main-content" class="lms-skip-link d-print-none">{% trans "Skip to main content" %}</a>
     <nav class="navbar navbar-expand-lg sticky-top lms-navbar d-print-none">
         <div class="container">
             <a
@@ -75,22 +76,22 @@
                         {% if user.is_superuser or user.role == 'admin' %}
                             <li class="nav-item">
                                 <a class="nav-link {% if request.resolver_match.url_name == 'admin_dashboard' %}active{% endif %}" href="{% url 'accounts:admin_dashboard' %}">
-                                    Dashboard
+                                    {% trans "Dashboard" %}
                                 </a>
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link {% if request.resolver_match.app_name == 'catalog' and 'category' not in request.resolver_match.url_name and 'review' not in request.resolver_match.url_name %}active{% endif %}" href="{% url 'catalog:book_list' %}">
-                                    Books
+                                    {% trans "Books" %}
                                 </a>
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link {% if request.resolver_match.url_name == 'manage_members' %}active{% endif %}" href="{% url 'accounts:manage_members' %}">
-                                    Members
+                                    {% trans "Members" %}
                                 </a>
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link {% if request.resolver_match.app_name == 'circulation' %}active{% endif %}" href="{% url 'circulation:issue_book' %}">
-                                    Issue &amp; Return
+                                    {% trans "Issue & Return" %}
                                 </a>
                             </li>
                             <li class="nav-item dropdown">
@@ -101,48 +102,63 @@
                                     data-bs-toggle="dropdown"
                                     aria-expanded="false"
                                 >
-                                    More
+                                    {% trans "More" %}
                                 </a>
                                 <ul class="dropdown-menu">
                                     <li>
                                         <a class="dropdown-item" href="{% url 'catalog:category_list' %}">
-                                            <i class="bi bi-tags me-2"></i>Categories
+                                            <i class="bi bi-tags me-2"></i>{% trans "Categories" %}
                                         </a>
                                     </li>
                                     <li>
                                         <a class="dropdown-item" href="{% url 'catalog:book_request_manage' %}">
-                                            <i class="bi bi-inbox me-2"></i>Book Requests
+                                            <i class="bi bi-inbox me-2"></i>{% trans "Book Requests" %}
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item" href="{% url 'circulation:room_schedule' %}">
+                                            <i class="bi bi-door-open me-2"></i>{% trans "Study Rooms" %}
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item" href="{% url 'circulation:room_manage' %}">
+                                            <i class="bi bi-sliders me-2"></i>{% trans "Manage Rooms" %}
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item" href="{% url 'catalog:donation_manage' %}">
+                                            <i class="bi bi-gift me-2"></i>{% trans "Book Donations" %}
                                         </a>
                                     </li>
                                     <li>
                                         <a class="dropdown-item" href="{% url 'analytics:reports' %}">
-                                            <i class="bi bi-file-earmark-spreadsheet me-2"></i>Reports &amp; Exports
+                                            <i class="bi bi-file-earmark-spreadsheet me-2"></i>{% trans "Reports & Exports" %}
                                         </a>
                                     </li>
                                     <li>
                                         <a class="dropdown-item" href="{% url 'analytics:lost_damaged_report' %}">
-                                            <i class="bi bi-exclamation-octagon me-2"></i>Lost &amp; Damaged
+                                            <i class="bi bi-exclamation-octagon me-2"></i>{% trans "Lost & Damaged" %}
                                         </a>
                                     </li>
                                     <li>
                                         <a class="dropdown-item" href="{% url 'analytics:inventory_health' %}">
-                                            <i class="bi bi-heart-pulse me-2"></i>Inventory Health
+                                            <i class="bi bi-heart-pulse me-2"></i>{% trans "Inventory Health" %}
                                         </a>
                                     </li>
                                     <li>
                                         <a class="dropdown-item" href="{% url 'catalog:review_list' %}">
-                                            <i class="bi bi-chat-square-quote me-2"></i>Review Moderation
+                                            <i class="bi bi-chat-square-quote me-2"></i>{% trans "Review Moderation" %}
                                         </a>
                                     </li>
                                     <li>
                                         <a class="dropdown-item" href="{% url 'analytics:audit_logs' %}">
-                                            <i class="bi bi-journal-text me-2"></i>Audit Logs
+                                            <i class="bi bi-journal-text me-2"></i>{% trans "Audit Logs" %}
                                         </a>
                                     </li>
                                     <li><hr class="dropdown-divider"></li>
                                     <li>
                                         <a class="dropdown-item" href="/admin/">
-                                            <i class="bi bi-shield-lock me-2"></i>Django Admin
+                                            <i class="bi bi-shield-lock me-2"></i>{% trans "Django Admin" %}
                                         </a>
                                     </li>
                                 </ul>
@@ -150,22 +166,22 @@
                         {% elif user.role == 'librarian' %}
                             <li class="nav-item">
                                 <a class="nav-link {% if request.resolver_match.url_name == 'librarian_dashboard' %}active{% endif %}" href="{% url 'accounts:librarian_dashboard' %}">
-                                    Dashboard
+                                    {% trans "Dashboard" %}
                                 </a>
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link {% if request.resolver_match.app_name == 'catalog' and 'category' not in request.resolver_match.url_name and 'review' not in request.resolver_match.url_name %}active{% endif %}" href="{% url 'catalog:book_list' %}">
-                                    Manage Books
+                                    {% trans "Manage Books" %}
                                 </a>
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link {% if request.resolver_match.url_name == 'manage_members' %}active{% endif %}" href="{% url 'accounts:manage_members' %}">
-                                    Members
+                                    {% trans "Members" %}
                                 </a>
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link {% if request.resolver_match.app_name == 'circulation' %}active{% endif %}" href="{% url 'circulation:issue_book' %}">
-                                    Issue &amp; Return
+                                    {% trans "Issue & Return" %}
                                 </a>
                             </li>
                             <li class="nav-item dropdown">
@@ -176,32 +192,37 @@
                                     data-bs-toggle="dropdown"
                                     aria-expanded="false"
                                 >
-                                    More
+                                    {% trans "More" %}
                                 </a>
                                 <ul class="dropdown-menu">
                                     <li>
                                         <a class="dropdown-item" href="{% url 'catalog:category_list' %}">
-                                            <i class="bi bi-tags me-2"></i>Categories
+                                            <i class="bi bi-tags me-2"></i>{% trans "Categories" %}
                                         </a>
                                     </li>
                                     <li>
                                         <a class="dropdown-item" href="{% url 'catalog:book_request_manage' %}">
-                                            <i class="bi bi-inbox me-2"></i>Book Requests
+                                            <i class="bi bi-inbox me-2"></i>{% trans "Book Requests" %}
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <a class="dropdown-item" href="{% url 'circulation:room_schedule' %}">
+                                            <i class="bi bi-door-open me-2"></i>{% trans "Study Rooms" %}
                                         </a>
                                     </li>
                                     <li>
                                         <a class="dropdown-item" href="{% url 'analytics:reports' %}">
-                                            <i class="bi bi-file-earmark-spreadsheet me-2"></i>Reports &amp; Exports
+                                            <i class="bi bi-file-earmark-spreadsheet me-2"></i>{% trans "Reports & Exports" %}
                                         </a>
                                     </li>
                                     <li>
                                         <a class="dropdown-item" href="{% url 'analytics:lost_damaged_report' %}">
-                                            <i class="bi bi-exclamation-octagon me-2"></i>Lost &amp; Damaged
+                                            <i class="bi bi-exclamation-octagon me-2"></i>{% trans "Lost & Damaged" %}
                                         </a>
                                     </li>
                                     <li>
                                         <a class="dropdown-item" href="{% url 'catalog:review_list' %}">
-                                            <i class="bi bi-chat-square-quote me-2"></i>Review Moderation
+                                            <i class="bi bi-chat-square-quote me-2"></i>{% trans "Review Moderation" %}
                                         </a>
                                     </li>
                                 </ul>
@@ -209,45 +230,90 @@
                         {% else %}
                             <li class="nav-item">
                                 <a class="nav-link {% if request.resolver_match.url_name == 'member_dashboard' %}active{% endif %}" href="{% url 'accounts:member_dashboard' %}">
-                                    Home
+                                    {% trans "Home" %}
                                 </a>
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link {% if request.resolver_match.app_name == 'catalog' %}active{% endif %}" href="{% url 'catalog:book_list' %}">
-                                    Browse Books
+                                    {% trans "Browse Books" %}
                                 </a>
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link {% if request.resolver_match.url_name == 'my_reservations' %}active{% endif %}" href="{% url 'circulation:my_reservations' %}">
-                                    Reservations
+                                    {% trans "Reservations" %}
                                 </a>
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link {% if request.resolver_match.url_name == 'wishlist' %}active{% endif %}" href="{% url 'circulation:wishlist' %}">
-                                    Wishlist
+                                    {% trans "Wishlist" %}
                                 </a>
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link {% if request.resolver_match.url_name == 'my_history' %}active{% endif %}" href="{% url 'accounts:my_history' %}">
-                                    My History
+                                    {% trans "My History" %}
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link {% if 'room_' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'circulation:room_schedule' %}">
+                                    {% trans "Study Rooms" %}
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link {% if 'donation_' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'catalog:donation_list' %}">
+                                    {% trans "Donate" %}
                                 </a>
                             </li>
                         {% endif %}
                     {% else %}
                         <li class="nav-item">
                             <a class="nav-link {% if request.resolver_match.url_name == 'login' %}active{% endif %}" href="{% url 'accounts:login' %}">
-                                Sign In
+                                {% trans "Sign In" %}
                             </a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link {% if request.resolver_match.url_name == 'register' %}active{% endif %}" href="{% url 'accounts:register' %}">
-                                Register
+                                {% trans "Register" %}
                             </a>
                         </li>
                     {% endif %}
                 </ul>
 
                 <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <div class="dropdown">
+                        <button
+                            type="button"
+                            id="languageSwitcherBtn"
+                            class="btn btn-lms-brass btn-sm px-2 dropdown-toggle d-inline-flex align-items-center gap-1 text-nowrap"
+                            data-bs-toggle="dropdown"
+                            aria-expanded="false"
+                            aria-label="{% trans 'Switch language' %}"
+                        >
+                            <i class="bi bi-translate"></i>
+                            <span class="lms-mono small">{{ LANGUAGE_CODE|upper }}</span>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end mt-2" style="min-width: 9rem;">
+                            <li>
+                                <form method="post" action="{% url 'set_language' %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                    <input type="hidden" name="language" value="en">
+                                    <button type="submit" class="dropdown-item {% if LANGUAGE_CODE == 'en' %}fw-bold{% endif %}">
+                                        English (EN)
+                                    </button>
+                                </form>
+                            </li>
+                            <li>
+                                <form method="post" action="{% url 'set_language' %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                    <input type="hidden" name="language" value="hi">
+                                    <button type="submit" class="dropdown-item {% if LANGUAGE_CODE == 'hi' %}fw-bold{% endif %}">
+                                        हिन्दी (HI)
+                                    </button>
+                                </form>
+                            </li>
+                        </ul>
+                    </div>
                     <button
                         type="button"
                         id="themeToggle"
@@ -331,22 +397,37 @@
                                 <li><hr class="dropdown-divider"></li>
                                 <li>
                                     <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:my_profile' %}">
-                                        <i class="bi bi-person-vcard"></i>My Profile
+                                        <i class="bi bi-person-vcard"></i>{% trans "My Profile" %}
                                     </a>
                                 </li>
                                 <li>
                                     <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:member_card' user.pk %}">
-                                        <i class="bi bi-qr-code"></i>QR Library Card
+                                        <i class="bi bi-qr-code"></i>{% trans "QR Library Card" %}
                                     </a>
                                 </li>
                                 <li>
                                     <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'catalog:book_request_list' %}">
-                                        <i class="bi bi-journal-plus"></i>Request a Book
+                                        <i class="bi bi-journal-plus"></i>{% trans "Request a Book" %}
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'catalog:donation_list' %}">
+                                        <i class="bi bi-gift"></i>{% trans "Donate a Book" %}
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'circulation:room_schedule' %}">
+                                        <i class="bi bi-door-open"></i>{% trans "Study Rooms" %}
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:two_factor_setup' %}">
+                                        <i class="bi bi-shield-lock"></i>{% trans "Two-Factor Security" %}
                                     </a>
                                 </li>
                                 <li>
                                     <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:profile_edit' %}">
-                                        <i class="bi bi-sliders"></i>Edit Profile
+                                        <i class="bi bi-sliders"></i>{% trans "Edit Profile" %}
                                     </a>
                                 </li>
                                 <li><hr class="dropdown-divider"></li>
@@ -357,10 +438,10 @@
                                         class="dropdown-item d-flex align-items-center justify-content-between gap-2"
                                         role="switch"
                                         aria-checked="false"
-                                        aria-label="Toggle Accessibility Mode"
+                                        aria-label="{% trans 'Toggle Accessibility Mode' %}"
                                     >
                                         <span class="d-inline-flex align-items-center gap-2">
-                                            <i class="bi bi-universal-access"></i>Accessibility Mode
+                                            <i class="bi bi-universal-access"></i>{% trans "Accessibility Mode" %}
                                         </span>
                                         <span id="a11yBadge" class="lms-pill lms-pill-neutral lms-mono" style="font-size: 0.68rem;">Off</span>
                                     </button>
@@ -370,7 +451,7 @@
                                     <form method="post" action="{% url 'accounts:logout' %}">
                                         {% csrf_token %}
                                         <button type="submit" class="dropdown-item rounded-2 text-danger d-flex align-items-center gap-2">
-                                            <i class="bi bi-box-arrow-right"></i>Sign Out
+                                            <i class="bi bi-box-arrow-right"></i>{% trans "Sign Out" %}
                                         </button>
                                     </form>
                                 </li>
@@ -511,6 +592,7 @@
             }
         })();
     </script>
+    {% include 'chatbot/_widget.html' %}
     {% block extra_js %}{% endblock %}
 </body>
 </html>

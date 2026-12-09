@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "Two-Factor Verification" %} - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-4 py-md-5">
+    <div class="col-md-7 col-lg-5">
+        <div class="lms-card lms-card-accent-top p-4 p-md-5">
+            <div class="text-center mb-4">
+                <div class="lms-icon-pill bg-success-subtle text-success mx-auto mb-3" style="width: 3.25rem; height: 3.25rem;">
+                    <i class="bi bi-shield-lock fs-4"></i>
+                </div>
+                <div class="lms-eyebrow mb-1">{% trans "Security Check" %}</div>
+                <h1 class="h3 font-serif fw-bold mb-1">{% trans "Two-Factor Verification" %}</h1>
+                <p class="small text-body-secondary mb-0">
+                    Signing in as <strong class="lms-mono">{{ pending_user.username }}</strong>.
+                    Enter the 6-digit code from your authenticator app or a single-use backup code.
+                </p>
+            </div>
+
+            <form method="post" novalidate>
+                {% csrf_token %}
+                <div class="mb-4">
+                    <label for="{{ form.code.id_for_label }}" class="form-label fw-medium">
+                        {{ form.code.label }}
+                    </label>
+                    {{ form.code }}
+                    {% if form.code.errors %}
+                        <div class="text-danger small mt-1">{{ form.code.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+
+                <button type="submit" class="btn btn-lms-primary w-100 py-2 fw-semibold mb-3">
+                    <i class="bi bi-check2-shield me-1"></i>{% trans "Verify & Sign In" %}
+                </button>
+                <div class="text-center">
+                    <a href="{% url 'accounts:login' %}" class="small text-decoration-none">
+                        <i class="bi bi-arrow-left me-1"></i>{% trans "Back to Sign In" %}
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -13,8 +13,9 @@ from django.utils import timezone
 from analytics.models import AuditLog
 from catalog.models import Book
 
-from . import services
-from .models import Issue, Notification, Reservation, Wishlist
+from . import room_services, services
+from .models import Issue, Notification, Reservation, Room, RoomBooking, Wishlist
+from .room_services import RoomBookingError
 from .services import CirculationError, calculate_fine
 
 User = get_user_model()
@@ -559,4 +560,119 @@ class ReservationNotificationWishlistFlowTests(TestCase):
         self.assertContains(return_page, 'id="openReturnScannerBtn"')
         self.assertContains(return_page, 'id="qrScannerModal"')
         self.assertContains(return_page, 'html5-qrcode')
+
+    def test_study_room_booking_max_duration_no_overlap_and_admin_management(self):
+        # Members cannot access admin room management
+        self.client.force_login(self.member1)
+        self.assertEqual(self.client.get(reverse('circulation:room_manage')).status_code, 403)
+
+        # Admin creates a study room
+        admin_user = User.objects.create_user(
+            username='room_admin',
+            password='Password123!',
+            role=User.Role.ADMIN,
+        )
+        self.client.force_login(admin_user)
+        create_resp = self.client.post(
+            reverse('circulation:room_manage'),
+            {
+                'name': 'Quiet Pod A',
+                'capacity': 4,
+                'location': '2nd Floor East',
+                'amenities': 'Whiteboard, Power',
+                'is_active': True,
+            },
+            follow=True,
+        )
+        self.assertEqual(create_resp.status_code, 200)
+        room = Room.objects.get(name='Quiet Pod A')
+
+        # Member views weekly availability grid
+        self.client.force_login(self.member1)
+        schedule_page = self.client.get(reverse('circulation:room_schedule'))
+        self.assertEqual(schedule_page.status_code, 200)
+        self.assertContains(schedule_page, 'Quiet Pod A')
+        self.assertContains(schedule_page, 'Weekly Availability Grid')
+
+        booking_date = timezone.localdate() + timedelta(days=1)
+
+        # Over 2 hours is rejected
+        too_long = self.client.post(
+            reverse('circulation:room_schedule'),
+            {
+                'room': room.pk,
+                'date': booking_date.isoformat(),
+                'start_time': '09:00',
+                'end_time': '12:00',
+                'purpose': '3h test',
+            },
+            follow=True,
+        )
+        self.assertContains(too_long, 'Maximum duration is 2 hours')
+        self.assertEqual(RoomBooking.objects.count(), 0)
+
+        # Valid 2-hour booking succeeds
+        ok_book = self.client.post(
+            reverse('circulation:room_schedule'),
+            {
+                'room': room.pk,
+                'date': booking_date.isoformat(),
+                'start_time': '10:00',
+                'end_time': '12:00',
+                'purpose': 'Algorithms study',
+            },
+            follow=True,
+        )
+        self.assertEqual(ok_book.status_code, 200)
+        booking = RoomBooking.objects.get(room=room, member=self.member1)
+
+        # Member 2 cannot double-book an overlapping slot (11:00-12:30)
+        self.client.force_login(self.member2)
+        overlap_resp = self.client.post(
+            reverse('circulation:room_schedule'),
+            {
+                'room': room.pk,
+                'date': booking_date.isoformat(),
+                'start_time': '11:00',
+                'end_time': '12:30',
+                'purpose': 'Overlap test',
+            },
+            follow=True,
+        )
+        self.assertContains(overlap_resp, 'already booked')
+        self.assertEqual(RoomBooking.objects.filter(status=RoomBooking.Status.CONFIRMED).count(), 1)
+
+        # Adjacent slot (12:00-13:00) succeeds without overlap
+        adj_resp = self.client.post(
+            reverse('circulation:room_schedule'),
+            {
+                'room': room.pk,
+                'date': booking_date.isoformat(),
+                'start_time': '12:00',
+                'end_time': '13:00',
+                'purpose': 'Adjacent study',
+            },
+            follow=True,
+        )
+        self.assertEqual(adj_resp.status_code, 200)
+        self.assertEqual(RoomBooking.objects.filter(status=RoomBooking.Status.CONFIRMED).count(), 2)
+
+        # Member 2 cannot cancel Member 1's booking
+        bad_cancel = self.client.post(
+            reverse('circulation:room_booking_cancel', args=[booking.pk]),
+            follow=True,
+        )
+        self.assertContains(bad_cancel, 'only cancel your own')
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, RoomBooking.Status.CONFIRMED)
+
+        # Member 1 cancels their own booking
+        self.client.force_login(self.member1)
+        ok_cancel = self.client.post(
+            reverse('circulation:room_booking_cancel', args=[booking.pk]),
+            follow=True,
+        )
+        self.assertEqual(ok_cancel.status_code, 200)
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, RoomBooking.Status.CANCELLED)
 

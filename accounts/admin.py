@@ -14,6 +14,8 @@ class UserAdmin(BaseUserAdmin):
         'role',
         'member_code',
         'is_active_member',
+        'is_2fa_enabled',
+        'reward_points',
         'is_staff',
     )
     list_filter = BaseUserAdmin.list_filter + ('role', 'is_active_member')
@@ -21,7 +23,14 @@ class UserAdmin(BaseUserAdmin):
         (
             'Library Profile',
             {
-                'fields': ('role', 'phone', 'member_code', 'is_active_member'),
+                'fields': (
+                    'role',
+                    'phone',
+                    'member_code',
+                    'is_active_member',
+                    'is_2fa_enabled',
+                    'reward_points',
+                ),
             },
         ),
     )
@@ -29,7 +38,14 @@ class UserAdmin(BaseUserAdmin):
         (
             'Library Profile',
             {
-                'fields': ('role', 'phone', 'member_code', 'is_active_member'),
+                'fields': (
+                    'role',
+                    'phone',
+                    'member_code',
+                    'is_active_member',
+                    'is_2fa_enabled',
+                    'reward_points',
+                ),
             },
         ),
     )

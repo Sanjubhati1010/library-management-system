@@ -1,6 +1,9 @@
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
@@ -177,3 +180,97 @@ class Wishlist(models.Model):
 
     def __str__(self) -> str:
         return f'{self.member.username} wishlisted {self.book.title}'
+
+
+class Room(models.Model):
+    """Quiet or collaborative library study room available for timed slot bookings."""
+
+    name = models.CharField(max_length=100, unique=True)
+    capacity = models.PositiveIntegerField(default=4, validators=[MinValueValidator(1)])
+    location = models.CharField(max_length=120, blank=True)
+    amenities = models.CharField(max_length=255, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self) -> str:
+        return f'{self.name} (Cap: {self.capacity})'
+
+
+class RoomBooking(models.Model):
+    """Member booking for a study room with max 2-hour duration and no overlaps."""
+
+    class Status(models.TextChoices):
+        CONFIRMED = 'confirmed', 'Confirmed'
+        CANCELLED = 'cancelled', 'Cancelled'
+
+    MAX_DURATION = timedelta(hours=2)
+
+    room = models.ForeignKey(
+        Room,
+        on_delete=models.CASCADE,
+        related_name='bookings',
+    )
+    member = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='room_bookings',
+    )
+    date = models.DateField()
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    purpose = models.CharField(max_length=200, blank=True)
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.CONFIRMED,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['date', 'start_time', 'id']
+
+    @property
+    def duration_minutes(self) -> int:
+        delta = datetime.combine(self.date, self.end_time) - datetime.combine(
+            self.date, self.start_time
+        )
+        return int(delta.total_seconds() // 60)
+
+    def clean(self):
+        super().clean()
+        if self.date and self.start_time and self.end_time:
+            if self.end_time <= self.start_time:
+                raise ValidationError({'end_time': 'End time must be after start time.'})
+            duration = datetime.combine(self.date, self.end_time) - datetime.combine(
+                self.date, self.start_time
+            )
+            if duration > self.MAX_DURATION:
+                raise ValidationError('Study room bookings cannot exceed 2 hours.')
+
+        if (
+            self.room_id
+            and self.date
+            and self.start_time
+            and self.end_time
+            and self.status == self.Status.CONFIRMED
+        ):
+            conflict = RoomBooking.objects.filter(
+                room_id=self.room_id,
+                date=self.date,
+                status=self.Status.CONFIRMED,
+                start_time__lt=self.end_time,
+                end_time__gt=self.start_time,
+            )
+            if self.pk:
+                conflict = conflict.exclude(pk=self.pk)
+            if conflict.exists():
+                raise ValidationError('This room is already booked during that time slot.')
+
+    def __str__(self) -> str:
+        return (
+            f'{self.room.name} - {self.date} {self.start_time:%H:%M}-{self.end_time:%H:%M} '
+            f'({self.member.username})'
+        )

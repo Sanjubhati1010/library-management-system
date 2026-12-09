@@ -1,3 +1,4 @@
+import os
 import random
 from datetime import timedelta
 
@@ -126,7 +127,9 @@ class Command(BaseCommand):
                 },
             )
             if lib_created:
-                librarian.set_password('librarian123')
+                librarian.set_password(
+                    os.environ.get('SEED_LIBRARIAN_PASSWORD', 'librarian123')
+                )
                 librarian.save()
 
             # 3. Books (104 realistic titles with Open Library cover_url, descriptions, year, pages, language)
@@ -182,7 +185,9 @@ class Command(BaseCommand):
                     },
                 )
                 if created:
-                    member.set_password('member123')
+                    member.set_password(
+                        os.environ.get('SEED_MEMBER_PASSWORD', 'member123')
+                    )
                     member.save()
                 elif not member.member_code:
                     member.member_code = User.generate_member_code()

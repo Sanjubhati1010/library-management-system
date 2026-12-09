@@ -10,10 +10,11 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from analytics.models import AuditLog
 from circulation.models import Issue, Notification
 
 from .forms import BookForm
-from .models import COVER_PALETTE, Book, BookRequest, BookReview, Category
+from .models import COVER_PALETTE, Book, BookDonation, BookRequest, BookReview, Category
 from .services import get_readers_also_borrowed, smart_search_books
 
 User = get_user_model()
@@ -617,3 +618,93 @@ class CatalogTests(TestCase):
         self.assertIn('Gödel, Escher, Bach', note.message)
         self.assertIn('approved', note.message.lower())
         self.assertIn('Ordered 2 copies for next month.', note.message)
+
+    def test_book_donation_approval_adds_catalog_or_copies_and_awards_points(self):
+        existing_book = Book.objects.create(
+            title='Clean Code',
+            author='Robert C. Martin',
+            isbn='9780132350884',
+            category=self.science,
+            total_copies=1,
+            available_copies=1,
+        )
+
+        self.client.force_login(self.member)
+        # Member cannot access admin donation review pages
+        self.assertEqual(self.client.get(reverse('catalog:donation_manage')).status_code, 403)
+
+        # Submit donation matching existing book ("Good" -> 35 pts)
+        d1_resp = self.client.post(
+            reverse('catalog:donation_list'),
+            {
+                'title': 'clean code',
+                'author': 'robert c. martin',
+                'condition': BookDonation.Condition.GOOD,
+            },
+            follow=True,
+        )
+        self.assertEqual(d1_resp.status_code, 200)
+
+        # Submit brand-new book donation ("Like New" -> 50 pts)
+        d2_resp = self.client.post(
+            reverse('catalog:donation_list'),
+            {
+                'title': 'Structure and Interpretation of Computer Programs',
+                'author': 'Harold Abelson',
+                'condition': BookDonation.Condition.NEW,
+                'isbn': '9780262510875',
+                'notes': 'Clean 2nd edition hardcover.',
+            },
+            follow=True,
+        )
+        self.assertEqual(d2_resp.status_code, 200)
+
+        d_existing = BookDonation.objects.get(title='clean code')
+        d_new = BookDonation.objects.get(title__startswith='Structure')
+
+        # Admin approves both donations
+        self.client.force_login(self.admin)
+        self.client.post(
+            reverse('catalog:donation_review', args=[d_existing.pk]),
+            {'decision': 'approved', 'admin_note': 'Great extra copy!'},
+            follow=True,
+        )
+        self.client.post(
+            reverse('catalog:donation_review', args=[d_new.pk]),
+            {'decision': 'approved', 'category': self.science.pk},
+            follow=True,
+        )
+
+        # Verify existing book copies incremented (not duplicated)
+        existing_book.refresh_from_db()
+        self.assertEqual(existing_book.total_copies, 2)
+        self.assertEqual(existing_book.available_copies, 2)
+
+        # Verify new book created in catalog
+        new_book = Book.objects.get(isbn='9780262510875')
+        self.assertEqual(new_book.total_copies, 1)
+        self.assertEqual(new_book.available_copies, 1)
+        self.assertEqual(new_book.category, self.science)
+
+        # Verify reward points awarded and double-approval blocked
+        self.member.refresh_from_db()
+        self.assertEqual(self.member.reward_points, 85)
+        self.client.post(
+            reverse('catalog:donation_review', args=[d_new.pk]),
+            {'decision': 'approved'},
+        )
+        self.member.refresh_from_db()
+        self.assertEqual(self.member.reward_points, 85)
+        self.assertTrue(
+            AuditLog.objects.filter(action=AuditLog.Action.DONATION_APPROVED).exists()
+        )
+
+        # Verify points show on profile and Top Donors list renders
+        self.client.force_login(self.member)
+        profile = self.client.get(reverse('accounts:my_profile'))
+        self.assertContains(profile, '85 pts')
+        donations_page = self.client.get(reverse('catalog:donation_list'))
+        self.assertContains(donations_page, 'Top Donors')
+        self.assertContains(donations_page, self.member.username)
+        dash = self.client.get(reverse('accounts:member_dashboard'))
+        self.assertContains(dash, 'Top Donors')

@@ -20,5 +20,8 @@ urlpatterns = [
     path('requests/', views.book_request_list_create_view, name='book_request_list'),
     path('requests/manage/', views.book_request_manage_view, name='book_request_manage'),
     path('requests/<int:pk>/review/', views.book_request_review_view, name='book_request_review'),
+    path('donations/', views.donation_list_create_view, name='donation_list'),
+    path('donations/manage/', views.donation_manage_view, name='donation_manage'),
+    path('donations/<int:pk>/review/', views.donation_review_view, name='donation_review'),
     path('api/isbn-lookup/', views.isbn_lookup_view, name='isbn_lookup'),
 ]

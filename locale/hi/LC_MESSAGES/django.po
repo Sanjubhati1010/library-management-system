@@ -1,0 +1,383 @@
+# Hindi translations for LibraryHub ("The Reading Room")
+msgid ""
+msgstr ""
+"Project-Id-Version: LibraryHub 1.0\n"
+"POT-Creation-Date: 2026-12-09 19:20+0530\n"
+"PO-Revision-Date: 2026-12-09 19:20+0530\n"
+"Language: hi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "English"
+msgstr "अंग्रेज़ी"
+
+msgid "Hindi"
+msgstr "हिन्दी"
+
+msgid "Skip to main content"
+msgstr "मुख्य सामग्री पर जाएँ"
+
+msgid "Switch language"
+msgstr "भाषा बदलें"
+
+msgid "Dashboard"
+msgstr "डैशबोर्ड"
+
+msgid "Books"
+msgstr "पुस्तकें"
+
+msgid "Manage Books"
+msgstr "पुस्तक प्रबंधन"
+
+msgid "Members"
+msgstr "सदस्य"
+
+msgid "Issue & Return"
+msgstr "जारी और वापसी"
+
+msgid "More"
+msgstr "अधिक"
+
+msgid "Categories"
+msgstr "श्रेणियाँ"
+
+msgid "Book Requests"
+msgstr "पुस्तक अनुरोध"
+
+msgid "Reports & Exports"
+msgstr "रिपोर्ट और निर्यात"
+
+msgid "Lost & Damaged"
+msgstr "गुम और क्षतिग्रस्त"
+
+msgid "Inventory Health"
+msgstr "संग्रह स्थिति"
+
+msgid "Review Moderation"
+msgstr "समीक्षा नियंत्रण"
+
+msgid "Audit Logs"
+msgstr "ऑडिट लॉग"
+
+msgid "Django Admin"
+msgstr "ड्जैंगो एडमिन"
+
+msgid "Home"
+msgstr "होम"
+
+msgid "Browse Books"
+msgstr "पुस्तकें देखें"
+
+msgid "Reservations"
+msgstr "आरक्षण"
+
+msgid "Wishlist"
+msgstr "इच्छा-सूची"
+
+msgid "My History"
+msgstr "मेरा इतिहास"
+
+msgid "Sign In"
+msgstr "साइन इन"
+
+msgid "Register"
+msgstr "पंजीकरण"
+
+msgid "My Profile"
+msgstr "मेरी प्रोफ़ाइल"
+
+msgid "QR Library Card"
+msgstr "क्यूआर पुस्तकालय कार्ड"
+
+msgid "Request a Book"
+msgstr "नई पुस्तक का अनुरोध"
+
+msgid "Request Book"
+msgstr "पुस्तक अनुरोध"
+
+msgid "Edit Profile"
+msgstr "प्रोफ़ाइल संपादित करें"
+
+msgid "Accessibility Mode"
+msgstr "सुलभता मोड"
+
+msgid "Toggle Accessibility Mode"
+msgstr "सुलभता मोड बदलें"
+
+msgid "Sign Out"
+msgstr "साइन आउट"
+
+msgid "Admin Dashboard"
+msgstr "एडमिन डैशबोर्ड"
+
+msgid "Administrator Desk"
+msgstr "प्रशासक डेस्क"
+
+msgid "Librarian Desk"
+msgstr "लाइब्रेरियन डेस्क"
+
+msgid "Good morning"
+msgstr "सुप्रभात"
+
+msgid "Good afternoon"
+msgstr "नमस्कार"
+
+msgid "Good evening"
+msgstr "शुभ संध्या"
+
+msgid "Here is today's snapshot across the catalog, active circulation, and member holds."
+msgstr "आज के पुस्तक संग्रह, सक्रिय लेन-देन और सदस्य आरक्षण का संक्षिप्त विवरण।"
+
+msgid "Daily overview of holdings, member activity, reservations, and overdue items."
+msgstr "संग्रह, सदस्य गतिविधि, आरक्षण और विलंबित पुस्तकों का दैनिक अवलोकन।"
+
+msgid "Issue Book"
+msgstr "पुस्तक जारी करें"
+
+msgid "Return Book"
+msgstr "पुस्तक वापस करें"
+
+msgid "Reports"
+msgstr "रिपोर्ट"
+
+msgid "Total Books"
+msgstr "कुल पुस्तकें"
+
+msgid "Total Members"
+msgstr "कुल सदस्य"
+
+msgid "Currently Issued"
+msgstr "वर्तमान में जारी"
+
+msgid "Overdue"
+msgstr "विलंबित"
+
+msgid "Unpaid Fines"
+msgstr "बकाया जुर्माना"
+
+msgid "Daily Action Queue"
+msgstr "दैनिक कार्य सूची"
+
+msgid "Needs Attention"
+msgstr "ध्यान देने योग्य"
+
+msgid "Overdue Books"
+msgstr "विलंबित पुस्तकें"
+
+msgid "View all"
+msgstr "सभी देखें"
+
+msgid "Send reminder"
+msgstr "अनुस्मारक भेजें"
+
+msgid "Reservations Waiting"
+msgstr "प्रतीक्षारत आरक्षण"
+
+msgid "Settle"
+msgstr "निपटान करें"
+
+msgid "Books Issued Per Month (Last 12 Months)"
+msgstr "प्रति माह जारी पुस्तकें (पिछले 12 माह)"
+
+msgid "Top 5 Categories"
+msgstr "शीर्ष 5 श्रेणियाँ"
+
+msgid "Most Borrowed Books"
+msgstr "सबसे अधिक पढ़ी गई पुस्तकें"
+
+msgid "Issue Activity Heatmap"
+msgstr "लेन-देन गतिविधि हीटमैप"
+
+msgid "30-Day Trend"
+msgstr "30-दिन की प्रवृत्ति"
+
+msgid "Rising Categories"
+msgstr "बढ़ती श्रेणियाँ"
+
+msgid "Last 30d vs Prev 30d"
+msgstr "पिछले 30 दिन बनाम पूर्व 30 दिन"
+
+msgid "Demand Prediction"
+msgstr "मांग पूर्वानुमान"
+
+msgid "Suggested Purchases"
+msgstr "सुझाई गई खरीद"
+
+msgid "Expand category:"
+msgstr "श्रेणी बढ़ाएँ:"
+
+msgid "recent borrows"
+msgstr "हाल के उधार"
+
+msgid "waiting reservation(s)"
+msgstr "प्रतीक्षारत आरक्षण"
+
+msgid "0 copies available"
+msgstr "0 प्रतियाँ उपलब्ध"
+
+msgid "Add Copies"
+msgstr "प्रतियाँ जोड़ें"
+
+msgid "No urgent purchase demands detected yet."
+msgstr "अभी कोई तात्कालिक खरीद मांग नहीं है।"
+
+msgid "Most Punctual Readers This Month"
+msgstr "इस माह के सबसे समयनिष्ठ पाठक"
+
+msgid "All-Time Borrowing"
+msgstr "सर्वकालिक पाठन"
+
+msgid "Top Readers"
+msgstr "शीर्ष पाठक"
+
+msgid "Top 5"
+msgstr "शीर्ष 5"
+
+msgid "Member Home"
+msgstr "सदस्य होम"
+
+msgid "Member Reading Desk"
+msgstr "सदस्य पठन डेस्क"
+
+msgid "Welcome"
+msgstr "स्वागत है"
+
+msgid "Track your borrowed volumes, upcoming due dates, reading goal, and shelf badges."
+msgstr "अपनी उधार ली गई पुस्तकें, देय तिथियाँ, पठन लक्ष्य और बैज देखें।"
+
+msgid "Member Code"
+msgstr "सदस्य कोड"
+
+msgid "Currently Borrowed"
+msgstr "वर्तमान उधार"
+
+msgid "Books Read"
+msgstr "पढ़ी गई पुस्तकें"
+
+msgid "Total Outstanding Fines"
+msgstr "कुल बकाया जुर्माना"
+
+msgid "Yearly Target"
+msgstr "वार्षिक लक्ष्य"
+
+msgid "Save"
+msgstr "सहेजें"
+
+msgid "My Badges"
+msgstr "मेरे बैज"
+
+msgid "View Profile"
+msgstr "प्रोफ़ाइल देखें"
+
+msgid "My Current Books"
+msgstr "मेरी वर्तमान पुस्तकें"
+
+msgid "Reading History"
+msgstr "पठन इतिहास"
+
+msgid "Full History"
+msgstr "पूरा इतिहास"
+
+msgid "The Reading Room"
+msgstr "द रीडिंग रूम"
+
+msgid "Welcome Back"
+msgstr "पुनः स्वागत है"
+
+msgid "Sign in to your LibraryHub reading desk"
+msgstr "अपने LibraryHub पठन डेस्क में साइन इन करें"
+
+msgid "Username"
+msgstr "उपयोगकर्ता नाम"
+
+msgid "Password"
+msgstr "पासवर्ड"
+
+msgid "Enter LibraryHub"
+msgstr "LibraryHub में प्रवेश करें"
+
+msgid "New Reader?"
+msgstr "नए पाठक?"
+
+msgid "Register for a Member Card"
+msgstr "सदस्य कार्ड के लिए पंजीकरण करें"
+
+msgid "Membership Desk"
+msgstr "सदस्यता डेस्क"
+
+msgid "Apply for Membership"
+msgstr "सदस्यता के लिए आवेदन करें"
+
+msgid "Receive an instant member code to borrow, reserve, and track your reading goals"
+msgstr "पुस्तकें उधार लेने, आरक्षित करने और पठन लक्ष्य देखने के लिए तुरंत सदस्य कोड प्राप्त करें"
+
+msgid "First Name"
+msgstr "पहला नाम"
+
+msgid "Last Name"
+msgstr "अंतिम नाम"
+
+msgid "Email"
+msgstr "ईमेल"
+
+msgid "Phone"
+msgstr "फ़ोन"
+
+msgid "Confirm Password"
+msgstr "पासवर्ड की पुष्टि करें"
+
+msgid "Catalog"
+msgstr "पुस्तक सूची"
+
+msgid "The Reading Room Catalog"
+msgstr "द रीडिंग रूम सूची"
+
+msgid "Find your next read"
+msgstr "अपनी अगली पुस्तक खोजें"
+
+msgid "Reviews"
+msgstr "समीक्षाएँ"
+
+msgid "Add Book"
+msgstr "पुस्तक जोड़ें"
+
+msgid "Available only"
+msgstr "केवल उपलब्ध"
+
+msgid "Go"
+msgstr "खोजें"
+
+msgid "All Categories"
+msgstr "सभी श्रेणियाँ"
+
+msgid "View Details"
+msgstr "विवरण देखें"
+
+msgid "Edit Book"
+msgstr "पुस्तक संपादित करें"
+
+msgid "Add New Book"
+msgstr "नई पुस्तक जोड़ें"
+
+msgid "Back"
+msgstr "वापस"
+
+msgid "Fetch details"
+msgstr "विवरण लाएँ"
+
+msgid "Title"
+msgstr "शीर्षक"
+
+msgid "Author"
+msgstr "लेखक"
+
+msgid "Category"
+msgstr "श्रेणी"
+
+msgid "Publisher"
+msgstr "प्रकाशक"
+
+msgid "Shelf Location"
+msgstr "शेल्फ स्थान"

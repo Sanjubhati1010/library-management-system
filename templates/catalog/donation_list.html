@@ -1,0 +1,160 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "Donate Books" %} - LibraryHub{% endblock %}
+
+{% block content %}
+<section class="lms-card lms-card-accent-top p-4 p-md-5 mb-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <div class="lms-eyebrow mb-1">{% trans "Community Shelf" %}</div>
+            <h1 class="h2 font-serif fw-bold mb-1">
+                <i class="bi bi-gift me-2 text-primary"></i>{% trans "Donate Books & Earn Points" %}
+            </h1>
+            <p class="text-body-secondary small mb-0">
+                {% trans "Share pre-loved books with fellow readers. Once approved by an admin, your book joins the catalog and earns reward points." %}
+            </p>
+        </div>
+        <div class="p-3 rounded-3 border bg-body-tertiary text-md-end flex-shrink-0">
+            <div class="lms-eyebrow">{% trans "Your Reward Points" %}</div>
+            <div class="fs-4 font-serif fw-bold lms-mono text-primary">{{ user.reward_points }} pts</div>
+            {% if user.is_superuser or user.role == 'admin' %}
+                <a href="{% url 'catalog:donation_manage' %}" class="btn btn-lms-brass btn-sm mt-1">
+                    <i class="bi bi-check2-square me-1"></i>{% trans "Review Donations" %}
+                </a>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="lms-card p-4 mb-4">
+            <h2 class="h5 font-serif fw-bold mb-2">{% trans "Submit a Book Donation" %}</h2>
+            <p class="small text-body-secondary mb-3">
+                Points by condition:
+                <span class="lms-pill lms-pill-success">Like New: +{{ condition_points.new }} pts</span>
+                <span class="lms-pill lms-pill-warning">Good: +{{ condition_points.good }} pts</span>
+                <span class="lms-pill lms-pill-neutral">Fair: +{{ condition_points.fair }} pts</span>
+            </p>
+            <form method="post" novalidate>
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label for="{{ form.title.id_for_label }}" class="form-label small fw-medium">{% trans "Book Title" %}</label>
+                    {{ form.title }}
+                    {% if form.title.errors %}<div class="text-danger small mt-1">{{ form.title.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="mb-3">
+                    <label for="{{ form.author.id_for_label }}" class="form-label small fw-medium">{% trans "Author" %}</label>
+                    {{ form.author }}
+                    {% if form.author.errors %}<div class="text-danger small mt-1">{{ form.author.errors|join:", " }}</div>{% endif %}
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label for="{{ form.condition.id_for_label }}" class="form-label small fw-medium">{% trans "Condition" %}</label>
+                        {{ form.condition }}
+                    </div>
+                    <div class="col-6">
+                        <label for="{{ form.isbn.id_for_label }}" class="form-label small fw-medium">{% trans "ISBN (Optional)" %}</label>
+                        {{ form.isbn }}
+                        {% if form.isbn.errors %}<div class="text-danger small mt-1">{{ form.isbn.errors|join:", " }}</div>{% endif %}
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label for="{{ form.notes.id_for_label }}" class="form-label small fw-medium">{% trans "Notes (Optional)" %}</label>
+                    {{ form.notes }}
+                </div>
+                <button type="submit" class="btn btn-lms-primary w-100">
+                    <i class="bi bi-send me-1"></i>{% trans "Submit Donation" %}
+                </button>
+            </form>
+        </div>
+
+        <div class="lms-card p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <div class="lms-eyebrow">{% trans "Community Recognition" %}</div>
+                    <h2 class="h5 font-serif fw-bold mb-0">
+                        <i class="bi bi-trophy text-warning me-2"></i>{% trans "Top Donors" %}
+                    </h2>
+                </div>
+                <span class="lms-pill lms-pill-warning">{% trans "Points" %}</span>
+            </div>
+            {% if top_donors %}
+                <div class="d-grid gap-2">
+                    {% for donor in top_donors %}
+                        <div class="d-flex justify-content-between align-items-center p-2 rounded-3 border bg-body-tertiary">
+                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                <span class="lms-mono fw-bold small {% if forloop.first %}text-warning{% else %}text-body-secondary{% endif %}" style="width: 24px;">
+                                    #{{ forloop.counter }}
+                                </span>
+                                <span class="lms-avatar-circle" style="width: 32px; height: 32px; font-size: 0.78rem;">
+                                    {{ donor.first_name|default:donor.username|slice:":1"|upper }}{{ donor.last_name|slice:":1"|upper }}
+                                </span>
+                                <div class="min-w-0">
+                                    <div class="fw-semibold small text-truncate">{{ donor.get_full_name|default:donor.username }}</div>
+                                    <div class="text-body-secondary lms-mono" style="font-size: 0.7rem;">
+                                        {{ donor.approved_donations }} book{{ donor.approved_donations|pluralize }}
+                                    </div>
+                                </div>
+                            </div>
+                            <span class="lms-pill lms-pill-success lms-mono text-nowrap">
+                                {{ donor.reward_points }} pts
+                            </span>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="small text-body-secondary mb-0">{% trans "No approved book donations yet. Be the first donor!" %}</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="lms-card p-4">
+            <h2 class="h5 font-serif fw-bold mb-3">{% trans "My Donation Submissions" %}</h2>
+            {% if my_donations %}
+                <div class="d-grid gap-3">
+                    {% for donation in my_donations %}
+                        <div class="p-3 rounded-3 border bg-body-tertiary">
+                            <div class="d-flex justify-content-between align-items-start gap-2">
+                                <div>
+                                    <div class="fw-semibold font-serif">{{ donation.title }}</div>
+                                    <div class="small text-body-secondary">
+                                        {{ donation.author }} &middot; Condition: <strong>{{ donation.get_condition_display }}</strong>
+                                    </div>
+                                </div>
+                                {% if donation.status == 'approved' %}
+                                    <span class="lms-stamp lms-stamp-available">+{{ donation.points_awarded }} pts</span>
+                                {% elif donation.status == 'rejected' %}
+                                    <span class="lms-pill lms-pill-danger">Declined</span>
+                                {% else %}
+                                    <span class="lms-pill lms-pill-warning">Pending Review</span>
+                                {% endif %}
+                            </div>
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 pt-2 border-top small">
+                                <span class="lms-mono text-body-secondary">Submitted {{ donation.created_at|date:"M d, Y" }}</span>
+                                {% if donation.catalog_book %}
+                                    <a href="{% url 'catalog:book_detail' donation.catalog_book.pk %}" class="text-decoration-none fw-medium">
+                                        View in Catalog <i class="bi bi-arrow-right ms-1"></i>
+                                    </a>
+                                {% endif %}
+                            </div>
+                            {% if donation.admin_note %}
+                                <div class="small text-body-secondary mt-2">
+                                    <strong>Admin note:</strong> {{ donation.admin_note }}
+                                </div>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="text-center py-5 text-body-secondary">
+                    <i class="bi bi-gift fs-2 d-block mb-2"></i>
+                    <p class="mb-0">{% trans "You haven't submitted any book donations yet." %}</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

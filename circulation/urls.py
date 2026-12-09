@@ -38,4 +38,14 @@ urlpatterns = [
         views.mark_all_notifications_read_view,
         name='notifications_mark_all_read',
     ),
+    # Study Room Booking
+    path('rooms/', views.room_schedule_view, name='room_schedule'),
+    path(
+        'rooms/bookings/<int:pk>/cancel/',
+        views.cancel_room_booking_view,
+        name='room_booking_cancel',
+    ),
+    path('rooms/manage/', views.room_manage_view, name='room_manage'),
+    path('rooms/manage/<int:pk>/edit/', views.room_edit_view, name='room_edit'),
+    path('rooms/manage/<int:pk>/delete/', views.room_delete_view, name='room_delete'),
 ]

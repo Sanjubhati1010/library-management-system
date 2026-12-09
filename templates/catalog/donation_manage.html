@@ -1,0 +1,128 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "Manage Donations" %} - LibraryHub{% endblock %}
+
+{% block content %}
+<section class="lms-card lms-card-accent-top p-4 p-md-5 mb-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <div class="lms-eyebrow mb-1">{% trans "Administrator Review Queue" %}</div>
+            <h1 class="h2 font-serif fw-bold mb-1">
+                <i class="bi bi-gift me-2 text-primary"></i>{% trans "Book Donations" %}
+            </h1>
+            <p class="text-body-secondary small mb-0">
+                {% trans "Approve donations to add them to the catalog (or add copies to matching titles) and award member points." %}
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'catalog:donation_manage' %}" class="btn btn-sm {% if not status_filter %}btn-lms-primary{% else %}btn-lms-brass{% endif %}">
+                {% trans "All" %}
+            </a>
+            <a href="?status=pending" class="btn btn-sm {% if status_filter == 'pending' %}btn-lms-primary{% else %}btn-lms-brass{% endif %}">
+                Pending ({{ counts.pending|default:0 }})
+            </a>
+            <a href="?status=approved" class="btn btn-sm {% if status_filter == 'approved' %}btn-lms-primary{% else %}btn-lms-brass{% endif %}">
+                Approved ({{ counts.approved|default:0 }})
+            </a>
+            <a href="?status=rejected" class="btn btn-sm {% if status_filter == 'rejected' %}btn-lms-primary{% else %}btn-lms-brass{% endif %}">
+                Rejected ({{ counts.rejected|default:0 }})
+            </a>
+        </div>
+    </div>
+</section>
+
+<div class="lms-card p-4">
+    <div class="d-grid gap-3">
+        {% for donation in page_obj %}
+            <div class="p-3 rounded-3 border bg-body-tertiary">
+                <div class="row g-3 align-items-center">
+                    <div class="col-lg-6">
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <h2 class="h6 font-serif fw-bold mb-0">{{ donation.title }}</h2>
+                            <span class="lms-pill lms-pill-neutral">{{ donation.get_condition_display }}</span>
+                            {% if donation.status == 'approved' %}
+                                <span class="lms-stamp lms-stamp-available">Approved (+{{ donation.points_awarded }} pts)</span>
+                            {% elif donation.status == 'rejected' %}
+                                <span class="lms-pill lms-pill-danger">Rejected</span>
+                            {% else %}
+                                <span class="lms-pill lms-pill-warning">Pending</span>
+                            {% endif %}
+                        </div>
+                        <div class="small text-body-secondary mb-1">
+                            by {{ donation.author }}
+                            {% if donation.isbn %} &middot; <span class="lms-mono">ISBN {{ donation.isbn }}</span>{% endif %}
+                        </div>
+                        <div class="small text-body-secondary">
+                            Donated by <strong>{{ donation.member.get_full_name|default:donation.member.username }}</strong>
+                            (<span class="lms-mono">{{ donation.member.member_code|default:donation.member.username }}</span>)
+                            &middot; {{ donation.created_at|date:"M d, Y" }}
+                        </div>
+                        {% if donation.notes %}
+                            <div class="small mt-1 fst-italic text-body-secondary">"{{ donation.notes }}"</div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-lg-6">
+                        {% if donation.status == 'pending' %}
+                            <form method="post" action="{% url 'catalog:donation_review' donation.pk %}" class="row g-2 align-items-center">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                <div class="col-sm-4">
+                                    <select name="category" class="form-select form-select-sm" aria-label="Category if new book">
+                                        <option value="">Category (optional)</option>
+                                        {% for cat in categories %}
+                                            <option value="{{ cat.pk }}">{{ cat.name }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="col-sm-4">
+                                    <input type="text" name="admin_note" class="form-control form-control-sm" placeholder="Admin note (optional)">
+                                </div>
+                                <div class="col-sm-4 d-flex gap-2">
+                                    <button type="submit" name="decision" value="approved" class="btn btn-lms-primary btn-sm flex-grow-1">
+                                        Approve
+                                    </button>
+                                    <button type="submit" name="decision" value="rejected" class="btn btn-outline-danger btn-sm">
+                                        Reject
+                                    </button>
+                                </div>
+                            </form>
+                        {% else %}
+                            <div class="text-lg-end small">
+                                {% if donation.catalog_book %}
+                                    <a href="{% url 'catalog:book_detail' donation.catalog_book.pk %}" class="btn btn-lms-brass btn-sm">
+                                        <i class="bi bi-book me-1"></i>View Catalog Book
+                                    </a>
+                                {% endif %}
+                                {% if donation.admin_note %}
+                                    <div class="text-body-secondary mt-1">{{ donation.admin_note }}</div>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        {% empty %}
+            <div class="text-center py-5 text-body-secondary">
+                <i class="bi bi-gift fs-2 d-block mb-2"></i>
+                <p class="mb-0">{% trans "No donations matching this filter." %}</p>
+            </div>
+        {% endfor %}
+    </div>
+
+    {% if page_obj.has_other_pages %}
+        <nav class="mt-4" aria-label="Donation pages">
+            <ul class="pagination justify-content-center mb-0">
+                {% if page_obj.has_previous %}
+                    <li class="page-item"><a class="page-link" href="?{% if filter_querystring %}{{ filter_querystring }}&{% endif %}page={{ page_obj.previous_page_number }}">Previous</a></li>
+                {% endif %}
+                <li class="page-item active"><span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
+                {% if page_obj.has_next %}
+                    <li class="page-item"><a class="page-link" href="?{% if filter_querystring %}{{ filter_querystring }}&{% endif %}page={{ page_obj.next_page_number }}">Next</a></li>
+                {% endif %}
+            </ul>
+        </nav>
+    {% endif %}
+</div>
+{% endblock %}

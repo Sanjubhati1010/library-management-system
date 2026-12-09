@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Book, BookRequest, BookReview, Category
+from .models import Book, BookDonation, BookRequest, BookReview, Category
 
 
 @admin.register(Category)
@@ -49,3 +49,12 @@ class BookRequestAdmin(admin.ModelAdmin):
     list_display = ('title', 'author', 'member', 'status', 'created_at')
     list_filter = ('status', 'created_at')
     search_fields = ('title', 'author', 'member__username', 'reason')
+
+
+@admin.register(BookDonation)
+class BookDonationAdmin(admin.ModelAdmin):
+    """Admin configuration for member book donations."""
+
+    list_display = ('title', 'author', 'member', 'condition', 'status', 'points_awarded', 'created_at')
+    list_filter = ('status', 'condition', 'created_at')
+    search_fields = ('title', 'author', 'isbn', 'member__username')

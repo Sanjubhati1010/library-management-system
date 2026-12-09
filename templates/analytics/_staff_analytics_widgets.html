@@ -1,8 +1,9 @@
+{% load i18n %}
 <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-5 g-3 mb-4">
     <div class="col">
         <div class="lms-card p-3 h-100 d-flex flex-column justify-content-between">
             <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="small text-body-secondary fw-medium">Total Books</span>
+                <span class="small text-body-secondary fw-medium">{% trans "Total Books" %}</span>
                 <span class="lms-icon-pill bg-primary-subtle text-primary" style="width:2.1rem;height:2.1rem;font-size:0.95rem;">
                     <i class="bi bi-journal-bookmark"></i>
                 </span>
@@ -18,7 +19,7 @@
     <div class="col">
         <div class="lms-card p-3 h-100 d-flex flex-column justify-content-between">
             <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="small text-body-secondary fw-medium">Total Members</span>
+                <span class="small text-body-secondary fw-medium">{% trans "Total Members" %}</span>
                 <span class="lms-icon-pill bg-success-subtle text-success" style="width:2.1rem;height:2.1rem;font-size:0.95rem;">
                     <i class="bi bi-people"></i>
                 </span>
@@ -34,7 +35,7 @@
     <div class="col">
         <div class="lms-card p-3 h-100 d-flex flex-column justify-content-between">
             <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="small text-body-secondary fw-medium">Currently Issued</span>
+                <span class="small text-body-secondary fw-medium">{% trans "Currently Issued" %}</span>
                 <span class="lms-icon-pill bg-warning-subtle text-warning" style="width:2.1rem;height:2.1rem;font-size:0.95rem;">
                     <i class="bi bi-book"></i>
                 </span>
@@ -50,7 +51,7 @@
     <div class="col">
         <div class="lms-card p-3 h-100 d-flex flex-column justify-content-between {% if overdue_count > 0 %}border-danger{% endif %}">
             <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="small text-body-secondary fw-medium">Overdue</span>
+                <span class="small text-body-secondary fw-medium">{% trans "Overdue" %}</span>
                 <span class="lms-icon-pill bg-danger-subtle text-danger" style="width:2.1rem;height:2.1rem;font-size:0.95rem;">
                     <i class="bi bi-exclamation-triangle"></i>
                 </span>
@@ -66,7 +67,7 @@
     <div class="col">
         <div class="lms-card p-3 h-100 d-flex flex-column justify-content-between">
             <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="small text-body-secondary fw-medium">Unpaid Fines</span>
+                <span class="small text-body-secondary fw-medium">{% trans "Unpaid Fines" %}</span>
                 <span class="lms-icon-pill bg-warning-subtle text-warning" style="width:2.1rem;height:2.1rem;font-size:0.95rem;">
                     <i class="bi bi-cash-coin"></i>
                 </span>
@@ -85,8 +86,8 @@
 <section class="lms-card p-4 mb-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
-            <div class="lms-eyebrow">Daily Action Queue</div>
-            <h2 class="h4 font-serif fw-bold mb-0">Needs Attention</h2>
+            <div class="lms-eyebrow">{% trans "Daily Action Queue" %}</div>
+            <h2 class="h4 font-serif fw-bold mb-0">{% trans "Needs Attention" %}</h2>
         </div>
         <div class="d-flex flex-wrap gap-2">
             <span class="lms-pill lms-pill-danger">{{ overdue_count }} Overdue</span>
@@ -99,9 +100,9 @@
         <div class="col-lg-7">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <h3 class="h6 fw-bold mb-0 text-danger">
-                    <i class="bi bi-exclamation-circle me-1"></i>Overdue Books
+                    <i class="bi bi-exclamation-circle me-1"></i>{% trans "Overdue Books" %}
                 </h3>
-                <a href="{% url 'circulation:overdue_issues' %}" class="small text-decoration-none">View all</a>
+                <a href="{% url 'circulation:overdue_issues' %}" class="small text-decoration-none">{% trans "View all" %}</a>
             </div>
             {% if overdue_alerts %}
                 <div class="lms-table-wrap">
@@ -130,7 +131,7 @@
                                             {% csrf_token %}
                                             <input type="hidden" name="next" value="{{ request.get_full_path }}">
                                             <button type="submit" class="btn btn-sm btn-lms-terracotta-outline px-2 py-1 text-nowrap">
-                                                <i class="bi bi-send me-1"></i>Send reminder
+                                                <i class="bi bi-send me-1"></i>{% trans "Send reminder" %}
                                             </button>
                                         </form>
                                     </td>
@@ -150,7 +151,7 @@
             <div class="border rounded-3 p-3 bg-body-tertiary">
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <h3 class="h6 fw-bold mb-0">
-                        <i class="bi bi-bookmark-check text-warning me-1"></i>Reservations Waiting
+                        <i class="bi bi-bookmark-check text-warning me-1"></i>{% trans "Reservations Waiting" %}
                     </h3>
                     <span class="lms-pill lms-pill-warning lms-mono">{{ waiting_reservations_count }}</span>
                 </div>
@@ -175,9 +176,9 @@
             <div class="border rounded-3 p-3 bg-body-tertiary">
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <h3 class="h6 fw-bold mb-0">
-                        <i class="bi bi-cash-stack text-danger me-1"></i>Unpaid Fines
+                        <i class="bi bi-cash-stack text-danger me-1"></i>{% trans "Unpaid Fines" %}
                     </h3>
-                    <a href="{% url 'circulation:issue_history' %}?fine_status=unpaid" class="small text-decoration-none">Settle</a>
+                    <a href="{% url 'circulation:issue_history' %}?fine_status=unpaid" class="small text-decoration-none">{% trans "Settle" %}</a>
                 </div>
                 {% if unpaid_fines_alerts %}
                     <ul class="list-unstyled mb-0 small d-grid gap-2">
@@ -203,7 +204,7 @@
     <div class="col-lg-8">
         <div class="lms-card p-4 h-100">
             <h2 class="h6 fw-bold text-uppercase text-body-secondary mb-3">
-                Books Issued Per Month (Last 12 Months)
+                {% trans "Books Issued Per Month (Last 12 Months)" %}
             </h2>
             <div style="height: 260px;">
                 <canvas id="issuesPerMonthChart"></canvas>
@@ -213,7 +214,7 @@
     <div class="col-lg-4">
         <div class="lms-card p-4 h-100">
             <h2 class="h6 fw-bold text-uppercase text-body-secondary mb-3">
-                Top 5 Categories
+                {% trans "Top 5 Categories" %}
             </h2>
             <div style="height: 260px;">
                 <canvas id="topCategoriesChart"></canvas>
@@ -226,7 +227,7 @@
     <div class="col-lg-6">
         <div class="lms-card p-4 h-100">
             <h2 class="h6 fw-bold text-uppercase text-body-secondary mb-3">
-                Most Borrowed Books
+                {% trans "Most Borrowed Books" %}
             </h2>
             <div style="height: 260px;">
                 <canvas id="mostBorrowedChart"></canvas>
@@ -239,7 +240,7 @@
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <div>
                     <h2 class="h6 fw-bold text-uppercase text-body-secondary mb-0">
-                        Issue Activity Heatmap
+                        {% trans "Issue Activity Heatmap" %}
                     </h2>
                     <div class="small text-body-secondary lms-mono">
                         {{ heatmap.start_date|date:"M d" }} &ndash; {{ heatmap.end_date|date:"M d, Y" }}
@@ -295,6 +296,82 @@
                     {% endif %}
                 </div>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- Demand Prediction Row: Rising Categories & Suggested Purchases -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="lms-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <div class="lms-eyebrow">{% trans "30-Day Trend" %}</div>
+                    <h2 class="h5 font-serif fw-bold mb-0">
+                        <i class="bi bi-graph-up-arrow text-success me-2"></i>{% trans "Rising Categories" %}
+                    </h2>
+                </div>
+                <span class="lms-pill lms-pill-neutral small">{% trans "Last 30d vs Prev 30d" %}</span>
+            </div>
+            <div style="height: 240px;">
+                <canvas id="risingCategoriesChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="lms-card p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <div class="lms-eyebrow">{% trans "Demand Prediction" %}</div>
+                    <h2 class="h5 font-serif fw-bold mb-0">
+                        <i class="bi bi-cart-plus text-warning me-2"></i>{% trans "Suggested Purchases" %}
+                    </h2>
+                </div>
+                <a href="{% url 'analytics:inventory_health' %}" class="small text-decoration-none">{% trans "View all" %}</a>
+            </div>
+
+            {% if suggested_purchases.rising_categories or suggested_purchases.books %}
+                <div class="d-grid gap-2">
+                    {% for cat in suggested_purchases.rising_categories %}
+                        <div class="d-flex justify-content-between align-items-center p-2 rounded-3 border bg-body-tertiary">
+                            <div class="min-w-0">
+                                <div class="fw-semibold small text-truncate">
+                                    {% trans "Expand category:" %} {{ cat.name }}
+                                </div>
+                                <div class="small text-body-secondary lms-mono">
+                                    {{ cat.recent }} vs {{ cat.previous }} {% trans "recent borrows" %}
+                                </div>
+                            </div>
+                            <span class="lms-pill lms-pill-success lms-mono text-nowrap">+{{ cat.growth_pct }}%</span>
+                        </div>
+                    {% endfor %}
+
+                    {% for bk in suggested_purchases.books %}
+                        <div class="d-flex justify-content-between align-items-center p-2 rounded-3 border bg-body-tertiary">
+                            <div class="min-w-0">
+                                <a href="{% url 'catalog:book_detail' bk.pk %}" class="fw-semibold small text-decoration-none d-block text-truncate">
+                                    {{ bk.title }}
+                                </a>
+                                <div class="small text-body-secondary lms-mono">
+                                    {% if bk.waiting_count %}
+                                        {{ bk.waiting_count }} {% trans "waiting reservation(s)" %}
+                                    {% endif %}
+                                    {% if bk.waiting_count and bk.available_copies == 0 %} &middot; {% endif %}
+                                    {% if bk.available_copies == 0 %}
+                                        {% trans "0 copies available" %}
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <a href="{% url 'catalog:book_update' bk.pk %}" class="btn btn-lms-brass btn-sm px-2 text-nowrap">
+                                {% trans "Add Copies" %}
+                            </a>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="small text-body-secondary mb-0">{% trans "No urgent purchase demands detected yet." %}</p>
+            {% endif %}
         </div>
     </div>
 </div>

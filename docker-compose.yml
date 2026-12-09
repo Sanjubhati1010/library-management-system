@@ -1,0 +1,19 @@
+services:
+  web:
+    build: .
+    container_name: libraryhub_web
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - DATABASE_PATH=/app/data/db.sqlite3
+      - RUN_SEED_DATA=${RUN_SEED_DATA:-false}
+    volumes:
+      - sqlite_data:/app/data
+      - media_data:/app/media
+    restart: unless-stopped
+
+volumes:
+  sqlite_data:
+  media_data:

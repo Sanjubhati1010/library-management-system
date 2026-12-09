@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+import pyotp
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -451,3 +452,146 @@ class MemberManagementAndQRCardTests(TestCase):
         self.assertContains(dash, 'id="a11yToggleBtn"')
         self.assertContains(dash, 'Atkinson+Hyperlegible')
         self.assertContains(dash, 'rel="manifest"')
+
+    def test_english_and_hindi_translation_switching(self):
+        # Default English login page & language switcher
+        login_en = self.client.get(reverse('accounts:login'))
+        self.assertEqual(login_en.status_code, 200)
+        self.assertContains(login_en, 'id="languageSwitcherBtn"')
+        self.assertContains(login_en, 'Welcome Back')
+        self.assertContains(login_en, 'Username')
+
+        # Switch language to Hindi via Django set_language endpoint
+        switch_resp = self.client.post(
+            reverse('set_language'),
+            {'language': 'hi', 'next': reverse('accounts:login')},
+            follow=True,
+        )
+        self.assertEqual(switch_resp.status_code, 200)
+        self.assertContains(switch_resp, 'पुनः स्वागत है')
+        self.assertContains(switch_resp, 'उपयोगकर्ता नाम')
+        self.assertContains(switch_resp, 'साइन इन')
+
+        # Authenticated member dashboard in Hindi translates nav, labels & buttons
+        self.client.force_login(self.member_one)
+        dash_hi = self.client.get(reverse('accounts:member_dashboard'))
+        self.assertEqual(dash_hi.status_code, 200)
+        self.assertContains(dash_hi, 'पुस्तकें देखें')
+        self.assertContains(dash_hi, 'वर्तमान उधार')
+        self.assertContains(dash_hi, 'मेरे बैज')
+
+        # Admin dashboard in Hindi translates admin labels
+        admin_user = User.objects.create_user(
+            username='i18n_admin',
+            password='Password123!',
+            role=User.Role.ADMIN,
+        )
+        self.client.force_login(admin_user)
+        admin_hi = self.client.get(reverse('accounts:admin_dashboard'))
+        self.assertEqual(admin_hi.status_code, 200)
+        self.assertContains(admin_hi, 'डैशबोर्ड')
+        self.assertContains(admin_hi, 'बढ़ती श्रेणियाँ')
+        self.assertContains(admin_hi, 'सुझाई गई खरीद')
+
+        # Switch back to English cleanly
+        back_en = self.client.post(
+            reverse('set_language'),
+            {'language': 'en', 'next': reverse('accounts:admin_dashboard')},
+            follow=True,
+        )
+        self.assertContains(back_en, 'Rising Categories')
+        self.assertContains(back_en, 'Suggested Purchases')
+
+    def test_two_factor_setup_login_backup_codes_and_mandatory_admin_setting(self):
+        # 1. Member visits 2FA setup page and sees QR code
+        self.client.force_login(self.member_one)
+        setup_get = self.client.get(reverse('accounts:two_factor_setup'))
+        self.assertEqual(setup_get.status_code, 200)
+        self.assertContains(setup_get, 'data:image/png;base64,')
+        secret = setup_get.context['manual_secret']
+        self.assertTrue(secret)
+
+        # Invalid TOTP code does not enable 2FA
+        bad_enable = self.client.post(
+            reverse('accounts:two_factor_setup'),
+            {'action': 'enable', 'code': '000000'},
+        )
+        self.assertEqual(bad_enable.status_code, 200)
+        self.member_one.refresh_from_db()
+        self.assertFalse(self.member_one.is_2fa_enabled)
+
+        # Valid TOTP enables 2FA and returns 8 single-use backup codes
+        valid_code = pyotp.TOTP(secret).now()
+        ok_enable = self.client.post(
+            reverse('accounts:two_factor_setup'),
+            {'action': 'enable', 'code': valid_code},
+        )
+        self.assertEqual(ok_enable.status_code, 200)
+        self.member_one.refresh_from_db()
+        self.assertTrue(self.member_one.is_2fa_enabled)
+        backup_codes = ok_enable.context['fresh_backup_codes']
+        self.assertEqual(len(backup_codes), 8)
+        self.assertEqual(len(self.member_one.backup_codes), 8)
+
+        # 2. Logging in with password routes to 2FA verification before session login
+        self.client.logout()
+        pw_login = self.client.post(
+            reverse('accounts:login'),
+            {'username': self.member_one.username, 'password': 'Password123!'},
+        )
+        self.assertRedirects(pw_login, reverse('accounts:two_factor_verify'))
+        self.assertFalse(pw_login.wsgi_request.user.is_authenticated)
+
+        # Wrong 2FA code rejects login
+        bad_verify = self.client.post(
+            reverse('accounts:two_factor_verify'),
+            {'code': '999999'},
+        )
+        self.assertEqual(bad_verify.status_code, 200)
+        self.assertContains(bad_verify, 'Invalid authenticator code')
+
+        # Valid TOTP logs user in
+        ok_verify = self.client.post(
+            reverse('accounts:two_factor_verify'),
+            {'code': pyotp.TOTP(secret).now()},
+            follow=True,
+        )
+        self.assertRedirects(ok_verify, reverse('accounts:member_dashboard'))
+        self.assertTrue(ok_verify.context['user'].is_authenticated)
+
+        # 3. Backup code logs in once and cannot be reused
+        self.client.logout()
+        self.client.post(
+            reverse('accounts:login'),
+            {'username': self.member_one.username, 'password': 'Password123!'},
+        )
+        used_backup = self.client.post(
+            reverse('accounts:two_factor_verify'),
+            {'code': backup_codes[0]},
+            follow=True,
+        )
+        self.assertRedirects(used_backup, reverse('accounts:member_dashboard'))
+        self.member_one.refresh_from_db()
+        self.assertEqual(len(self.member_one.backup_codes), 7)
+
+        self.client.logout()
+        self.client.post(
+            reverse('accounts:login'),
+            {'username': self.member_one.username, 'password': 'Password123!'},
+        )
+        reuse_backup = self.client.post(
+            reverse('accounts:two_factor_verify'),
+            {'code': backup_codes[0]},
+        )
+        self.assertContains(reuse_backup, 'Invalid authenticator code')
+
+        # 4. Mandatory admin 2FA setting enforces setup redirect for admins without 2FA
+        enforced_admin = User.objects.create_user(
+            username='strict_admin',
+            password='Password123!',
+            role=User.Role.ADMIN,
+        )
+        with override_settings(REQUIRE_ADMIN_2FA=True):
+            self.client.force_login(enforced_admin)
+            blocked_dash = self.client.get(reverse('accounts:admin_dashboard'))
+            self.assertRedirects(blocked_dash, reverse('accounts:two_factor_setup'))

@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
+{% load i18n %}
 
-{% block title %}Member Home - LibraryHub{% endblock %}
+{% block title %}{% trans "Member Home" %} - LibraryHub{% endblock %}
 
 {% block content %}
 <section class="lms-card lms-card-accent-top p-4 p-md-5 mb-4">
@@ -10,22 +11,22 @@
                 {{ user.first_name|default:user.username|slice:":1"|upper }}{{ user.last_name|slice:":1"|upper }}
             </span>
             <div>
-                <div class="lms-eyebrow mb-1">Member Reading Desk</div>
-                <h1 class="h2 font-serif fw-bold mb-1">Welcome, {{ user.get_full_name|default:user.username }}</h1>
+                <div class="lms-eyebrow mb-1">{% trans "Member Reading Desk" %}</div>
+                <h1 class="h2 font-serif fw-bold mb-1">{% trans "Welcome" %}, {{ user.get_full_name|default:user.username }}</h1>
                 <p class="text-body-secondary small mb-0">
-                    Track your borrowed volumes, upcoming due dates, reading goal, and shelf badges.
+                    {% trans "Track your borrowed volumes, upcoming due dates, reading goal, and shelf badges." %}
                 </p>
             </div>
         </div>
         {% if user.member_code %}
             <div class="p-3 rounded-3 border bg-body-tertiary text-md-end flex-shrink-0">
-                <div class="lms-eyebrow">Member Code</div>
+                <div class="lms-eyebrow">{% trans "Member Code" %}</div>
                 <div class="fs-5 fw-bold lms-mono mb-2">{{ user.member_code }}</div>
                 <a href="{% url 'accounts:member_card' user.pk %}" class="btn btn-lms-brass btn-sm px-3">
-                    <i class="bi bi-qr-code me-1"></i>QR Library Card
+                    <i class="bi bi-qr-code me-1"></i>{% trans "QR Library Card" %}
                 </a>
                 <a href="{% url 'catalog:book_request_list' %}" class="btn btn-lms-primary btn-sm px-3">
-                    <i class="bi bi-journal-plus me-1"></i>Request Book
+                    <i class="bi bi-journal-plus me-1"></i>{% trans "Request Book" %}
                 </a>
             </div>
         {% endif %}
@@ -35,19 +36,19 @@
 <div class="row g-3 mb-4">
     <div class="col-md-4">
         <div class="lms-card p-3 h-100">
-            <div class="small text-body-secondary fw-medium mb-1">Currently Borrowed</div>
+            <div class="small text-body-secondary fw-medium mb-1">{% trans "Currently Borrowed" %}</div>
             <div class="h3 font-serif fw-bold mb-0">{{ current_issues|length }} / 3</div>
         </div>
     </div>
     <div class="col-md-4">
         <div class="lms-card p-3 h-100">
-            <div class="small text-body-secondary fw-medium mb-1">Books Read</div>
+            <div class="small text-body-secondary fw-medium mb-1">{% trans "Books Read" %}</div>
             <div class="h3 font-serif fw-bold mb-0">{{ books_read_count }}</div>
         </div>
     </div>
     <div class="col-md-4">
         <div class="lms-card p-3 h-100 {% if total_unpaid_fines > 0 %}border-danger{% endif %}">
-            <div class="small text-body-secondary fw-medium mb-1">Total Outstanding Fines</div>
+            <div class="small text-body-secondary fw-medium mb-1">{% trans "Total Outstanding Fines" %}</div>
             <div class="h3 font-serif fw-bold mb-0 text-nowrap {% if total_unpaid_fines > 0 %}text-danger{% endif %}">
                 Rs {{ total_unpaid_fines }}
             </div>
@@ -90,11 +91,11 @@
                         {% csrf_token %}
                         <input type="hidden" name="next" value="{{ request.get_full_path }}">
                         <div class="col-8">
-                            <label for="id_target_books" class="form-label small fw-medium text-body-secondary">Yearly Target</label>
+                            <label for="id_target_books" class="form-label small fw-medium text-body-secondary">{% trans "Yearly Target" %}</label>
                             {{ reading_goal_form.target_books }}
                         </div>
                         <div class="col-4">
-                            <button type="submit" class="btn btn-lms-primary w-100">Save</button>
+                            <button type="submit" class="btn btn-lms-primary w-100">{% trans "Save" %}</button>
                         </div>
                     </form>
                 </div>
@@ -106,10 +107,10 @@
         <div class="lms-card p-4 h-100">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h2 class="h5 font-serif fw-bold mb-0">
-                    <i class="bi bi-award text-warning me-2"></i>My Badges
+                    <i class="bi bi-award text-warning me-2"></i>{% trans "My Badges" %}
                 </h2>
                 <a href="{% url 'accounts:my_profile' %}" class="btn btn-lms-brass btn-sm px-3">
-                    View Profile
+                    {% trans "View Profile" %}
                 </a>
             </div>
             <div class="row g-2">
@@ -134,10 +135,10 @@
         <div class="lms-card p-4 h-100">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h2 class="h5 font-serif fw-bold mb-0">
-                    <i class="bi bi-book text-primary me-2"></i>My Current Books
+                    <i class="bi bi-book text-primary me-2"></i>{% trans "My Current Books" %}
                 </h2>
                 <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-brass btn-sm px-3">
-                    Browse Books
+                    {% trans "Browse Books" %}
                 </a>
             </div>
             {% if current_issues %}
@@ -181,10 +182,10 @@
         <div class="lms-card p-4 h-100">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h2 class="h5 font-serif fw-bold mb-0">
-                    <i class="bi bi-clock-history text-success me-2"></i>Reading History
+                    <i class="bi bi-clock-history text-success me-2"></i>{% trans "Reading History" %}
                 </h2>
                 <a href="{% url 'accounts:my_history' %}" class="btn btn-lms-brass btn-sm px-3">
-                    Full History
+                    {% trans "Full History" %}
                 </a>
             </div>
             {% if reading_history %}

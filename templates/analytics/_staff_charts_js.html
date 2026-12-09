@@ -43,6 +43,7 @@
     let cachedMonthly = null;
     let cachedCat = null;
     let cachedBorrowed = null;
+    let cachedRising = null;
 
     function renderCharts() {
         while (instances.length) {
@@ -154,12 +155,64 @@
                 }
             }));
         }
+
+        const risingCanvas = document.getElementById('risingCategoriesChart');
+        if (risingCanvas && cachedRising) {
+            const hasData = cachedRising.growth && cachedRising.growth.length > 0;
+            const labels = hasData ? cachedRising.labels : ['No recent trend data'];
+            const values = hasData ? cachedRising.growth : [0];
+            const barColors = values.map(function (v) {
+                return v > 0 ? t.primaryGreen : (v < 0 ? t.terracotta : t.brassGold);
+            });
+            instances.push(new Chart(risingCanvas, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: '30-Day Growth (%)',
+                        data: values,
+                        backgroundColor: barColors,
+                        borderRadius: 5,
+                        barPercentage: 0.65
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function (ctx) {
+                                    if (!hasData) return '';
+                                    const idx = ctx.dataIndex;
+                                    const recent = cachedRising.recent[idx];
+                                    const prev = cachedRising.previous[idx];
+                                    const sign = ctx.parsed.y > 0 ? '+' : '';
+                                    return `${sign}${ctx.parsed.y}% (${recent} vs ${prev} prev 30d)`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { grid: { display: false } },
+                        y: {
+                            grid: { color: t.gridColor },
+                            ticks: {
+                                callback: function (v) { return (v > 0 ? '+' : '') + v + '%'; }
+                            }
+                        }
+                    }
+                }
+            }));
+        }
     }
 
     Promise.all([
         loadChart("{% url 'analytics:api_issues_per_month' %}", function (p) { cachedMonthly = p; }),
         loadChart("{% url 'analytics:api_top_categories' %}", function (p) { cachedCat = p; }),
         loadChart("{% url 'analytics:api_most_borrowed' %}", function (p) { cachedBorrowed = p; }),
+        loadChart("{% url 'analytics:api_rising_categories' %}", function (p) { cachedRising = p; }),
     ]).then(renderCharts);
 
     window.addEventListener('lms-theme-changed', renderCharts);

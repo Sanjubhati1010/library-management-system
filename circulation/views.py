@@ -15,9 +15,10 @@ from django.views.decorators.http import require_POST
 from accounts.permissions import admin_required, safe_redirect, staff_required
 from catalog.models import Book
 
-from . import services
-from .forms import IssueBookForm, LostDamagedForm, ReturnBookForm
-from .models import Issue, Notification, Reservation, Wishlist
+from . import room_services, services
+from .forms import IssueBookForm, LostDamagedForm, ReturnBookForm, RoomBookingForm, RoomForm
+from .models import Issue, Notification, Reservation, Room, RoomBooking, Wishlist
+from .room_services import RoomBookingError
 from .services import CirculationError
 
 User = get_user_model()
@@ -520,4 +521,172 @@ def mark_all_notifications_read_view(request):
     Notification.objects.filter(member=request.user, is_read=False).update(is_read=True)
     messages.info(request, 'All notifications marked as read.')
     return safe_redirect(request, 'accounts:home')
+
+
+@login_required
+def room_schedule_view(request):
+    """Display the weekly study room availability grid and handle slot bookings."""
+    active_rooms = list(Room.objects.filter(is_active=True).order_by('name'))
+
+    selected_room = None
+    room_param = request.GET.get('room') or request.POST.get('room')
+    if room_param and str(room_param).isdigit():
+        selected_room = next(
+            (r for r in active_rooms if r.pk == int(room_param)),
+            None,
+        )
+    if selected_room is None and active_rooms:
+        selected_room = active_rooms[0]
+
+    week_param = request.GET.get('week', '').strip()
+    target_date = None
+    if week_param:
+        try:
+            target_date = date.fromisoformat(week_param)
+        except ValueError:
+            target_date = None
+    week_start = room_services.get_week_start(target_date)
+
+    if request.method == 'POST':
+        form = RoomBookingForm(request.POST)
+        if form.is_valid():
+            cd = form.cleaned_data
+            try:
+                booking = room_services.create_room_booking(
+                    room_id=cd['room'].pk,
+                    member=request.user,
+                    booking_date=cd['date'],
+                    start_time=cd['start_time'],
+                    end_time=cd['end_time'],
+                    purpose=cd.get('purpose', ''),
+                )
+            except RoomBookingError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(
+                    request,
+                    (
+                        f'Booked {booking.room.name} on {booking.date:%b %d, %Y} '
+                        f'from {booking.start_time:%H:%M} to {booking.end_time:%H:%M}.'
+                    ),
+                )
+                return redirect(
+                    f"{reverse('circulation:room_schedule')}?room={booking.room.pk}"
+                    f"&week={room_services.get_week_start(booking.date).isoformat()}"
+                )
+        else:
+            messages.error(request, 'Please fix the highlighted booking fields.')
+    else:
+        form = RoomBookingForm(
+            initial={
+                'room': selected_room.pk if selected_room else None,
+                'date': timezone.localdate(),
+                'start_time': '10:00',
+                'end_time': '11:00',
+            }
+        )
+
+    grid = room_services.build_weekly_room_grid(selected_room, week_start, request.user)
+    today = timezone.localdate()
+    my_bookings = list(
+        RoomBooking.objects.filter(
+            member=request.user,
+            status=RoomBooking.Status.CONFIRMED,
+            date__gte=today,
+        )
+        .select_related('room')
+        .order_by('date', 'start_time')
+    )
+    is_admin_user = request.user.is_superuser or request.user.role == User.Role.ADMIN
+
+    return render(
+        request,
+        'circulation/room_schedule.html',
+        {
+            'rooms': active_rooms,
+            'selected_room': selected_room,
+            'grid': grid,
+            'form': form,
+            'my_bookings': my_bookings,
+            'is_admin_user': is_admin_user,
+        },
+    )
+
+
+@login_required
+@require_POST
+def cancel_room_booking_view(request, pk):
+    """Cancel a confirmed study room booking."""
+    try:
+        booking = room_services.cancel_room_booking(pk, request.user)
+    except RoomBookingError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.info(
+            request,
+            f'Cancelled booking for {booking.room.name} on {booking.date:%b %d, %Y}.',
+        )
+    return safe_redirect(request, 'circulation:room_schedule')
+
+
+@admin_required
+def room_manage_view(request):
+    """Admin view to list and create study rooms."""
+    if request.method == 'POST':
+        form = RoomForm(request.POST)
+        if form.is_valid():
+            room = form.save()
+            messages.success(request, f'Study room "{room.name}" created.')
+            return redirect('circulation:room_manage')
+        messages.error(request, 'Please fix the errors below.')
+    else:
+        form = RoomForm()
+
+    rooms = Room.objects.annotate(
+        upcoming_count=Count(
+            'bookings',
+            filter=Q(
+                bookings__status=RoomBooking.Status.CONFIRMED,
+                bookings__date__gte=timezone.localdate(),
+            ),
+        )
+    ).order_by('name')
+    return render(
+        request,
+        'circulation/room_manage.html',
+        {'rooms': rooms, 'form': form, 'is_edit': False},
+    )
+
+
+@admin_required
+def room_edit_view(request, pk):
+    """Admin view to edit a study room."""
+    room = get_object_or_404(Room, pk=pk)
+    if request.method == 'POST':
+        form = RoomForm(request.POST, instance=room)
+        if form.is_valid():
+            room = form.save()
+            messages.success(request, f'Updated study room "{room.name}".')
+            return redirect('circulation:room_manage')
+        messages.error(request, 'Please fix the errors below.')
+    else:
+        form = RoomForm(instance=room)
+
+    rooms = Room.objects.all().order_by('name')
+    return render(
+        request,
+        'circulation/room_manage.html',
+        {'rooms': rooms, 'form': form, 'editing_room': room, 'is_edit': True},
+    )
+
+
+@admin_required
+@require_POST
+def room_delete_view(request, pk):
+    """Admin endpoint to remove a study room."""
+    room = get_object_or_404(Room, pk=pk)
+    name = room.name
+    room.delete()
+    messages.info(request, f'Removed study room "{name}".')
+    return redirect('circulation:room_manage')
 

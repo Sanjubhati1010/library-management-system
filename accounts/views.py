@@ -1,8 +1,11 @@
 import base64
+import re
 from io import BytesIO
 
+import pyotp
 import qrcode
 from django.apps import apps
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
@@ -16,6 +19,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
 
@@ -36,6 +40,7 @@ from .forms import (
     MemberSelfProfileForm,
     MemberUpdateForm,
     ReadingGoalForm,
+    TwoFactorCodeForm,
 )
 from .models import ReadingGoal, User
 from .permissions import (
@@ -134,20 +139,199 @@ def _build_reading_timeline(issues) -> list[dict]:
 
 
 class CustomLoginView(LoginView):
-    """Render login page and authenticate users."""
+    """Render login page and authenticate users (challenging 2FA when enabled)."""
 
     template_name = 'accounts/login.html'
     authentication_form = CustomAuthenticationForm
     redirect_authenticated_user = True
 
     def form_valid(self, form):
+        user = form.get_user()
+        if user.requires_two_factor():
+            self.request.session['_2fa_user_id'] = user.pk
+            self.request.session['_2fa_backend'] = getattr(
+                user,
+                'backend',
+                'django.contrib.auth.backends.ModelBackend',
+            )
+            next_url = self.get_redirect_url()
+            if next_url:
+                self.request.session['_2fa_next'] = next_url
+            return redirect('accounts:two_factor_verify')
+
         response = super().form_valid(form)
         user = self.request.user
+        if (
+            getattr(settings, 'REQUIRE_ADMIN_2FA', False)
+            and (user.is_superuser or user.role == User.Role.ADMIN)
+            and not user.requires_two_factor()
+        ):
+            messages.warning(
+                self.request,
+                'Two-factor authentication is mandatory for administrators. Please complete setup first.',
+            )
+            return redirect('accounts:two_factor_setup')
+
         messages.success(
             self.request,
             f'Welcome back, {user.get_full_name() or user.username}!',
         )
         return response
+
+
+def two_factor_verify_view(request):
+    """Verify TOTP or single-use backup code for a pending password-authenticated login."""
+    if request.user.is_authenticated:
+        return redirect('accounts:home')
+
+    user_id = request.session.get('_2fa_user_id')
+    if not user_id:
+        return redirect('accounts:login')
+
+    user = get_object_or_404(User, pk=user_id, is_active=True)
+
+    if request.method == 'POST':
+        form = TwoFactorCodeForm(request.POST)
+        if form.is_valid():
+            raw_code = form.cleaned_data['code']
+            used_backup = False
+            valid = user.verify_totp(raw_code)
+            if not valid:
+                valid = user.consume_backup_code(raw_code)
+                used_backup = valid
+
+            if valid:
+                backend = request.session.pop(
+                    '_2fa_backend',
+                    'django.contrib.auth.backends.ModelBackend',
+                )
+                request.session.pop('_2fa_user_id', None)
+                next_url = request.session.pop('_2fa_next', None)
+                login(request, user, backend=backend)
+                if used_backup:
+                    messages.info(
+                        request,
+                        f'Signed in with a backup code ({len(user.backup_codes)} backup code(s) remaining).',
+                    )
+                else:
+                    messages.success(
+                        request,
+                        f'Welcome back, {user.get_full_name() or user.username}!',
+                    )
+                if next_url and url_has_allowed_host_and_scheme(
+                    next_url,
+                    allowed_hosts={request.get_host()},
+                    require_https=request.is_secure(),
+                ):
+                    return redirect(next_url)
+                return redirect('accounts:home')
+
+            form.add_error('code', 'Invalid authenticator code or backup code.')
+    else:
+        form = TwoFactorCodeForm()
+
+    return render(
+        request,
+        'accounts/two_factor_verify.html',
+        {'form': form, 'pending_user': user},
+    )
+
+
+@login_required
+def two_factor_setup_view(request):
+    """Enable, manage, regenerate backup codes for, or disable TOTP 2FA."""
+    user = request.user
+    is_admin_mandatory = bool(
+        getattr(settings, 'REQUIRE_ADMIN_2FA', False)
+        and (user.is_superuser or user.role == User.Role.ADMIN)
+    )
+    fresh_backup_codes = None
+
+    if request.method == 'POST':
+        action = request.POST.get('action', 'enable')
+
+        if action == 'enable':
+            pending_secret = request.session.get('_2fa_setup_secret')
+            form = TwoFactorCodeForm(request.POST)
+            if not pending_secret:
+                messages.error(request, 'Your 2FA setup session expired. Please scan the new QR code.')
+                return redirect('accounts:two_factor_setup')
+
+            if form.is_valid():
+                cleaned = re.sub(r'[\s-]+', '', form.cleaned_data['code'])
+                if cleaned.isdigit() and pyotp.TOTP(pending_secret).verify(cleaned, valid_window=1):
+                    user.totp_secret = pending_secret
+                    user.is_2fa_enabled = True
+                    user.save(update_fields=['totp_secret', 'is_2fa_enabled'])
+                    fresh_backup_codes = user.generate_backup_codes(count=8)
+                    request.session.pop('_2fa_setup_secret', None)
+                    messages.success(
+                        request,
+                        'Two-factor authentication is now enabled. Save your backup codes securely.',
+                    )
+                else:
+                    form.add_error('code', 'Code did not match. Ensure your device clock is accurate.')
+
+        elif action == 'regenerate_backup':
+            if not user.requires_two_factor():
+                messages.error(request, 'Enable two-factor authentication before generating backup codes.')
+                return redirect('accounts:two_factor_setup')
+            fresh_backup_codes = user.generate_backup_codes(count=8)
+            messages.success(request, 'Generated 8 new backup codes. Old backup codes are now invalid.')
+
+        elif action == 'disable':
+            if is_admin_mandatory:
+                messages.error(
+                    request,
+                    'Administrator accounts cannot disable two-factor authentication while REQUIRE_ADMIN_2FA is active.',
+                )
+                return redirect('accounts:two_factor_setup')
+            confirm_code = request.POST.get('confirm_code', '').strip()
+            if (
+                user.verify_totp(confirm_code)
+                or user.consume_backup_code(confirm_code)
+                or user.check_password(confirm_code)
+            ):
+                user.is_2fa_enabled = False
+                user.totp_secret = ''
+                user.backup_codes = []
+                user.save(update_fields=['is_2fa_enabled', 'totp_secret', 'backup_codes'])
+                messages.info(request, 'Two-factor authentication has been disabled.')
+                return redirect('accounts:two_factor_setup')
+            messages.error(
+                request,
+                'Enter your current 6-digit authenticator code, a backup code, or your password to disable 2FA.',
+            )
+
+    qr_data_uri = ''
+    manual_secret = ''
+    if not user.requires_two_factor():
+        pending_secret = request.session.get('_2fa_setup_secret')
+        if not pending_secret:
+            pending_secret = pyotp.random_base32()
+            request.session['_2fa_setup_secret'] = pending_secret
+        manual_secret = pending_secret
+        issuer = getattr(settings, 'TWO_FACTOR_ISSUER_NAME', 'LibraryHub')
+        uri = pyotp.TOTP(pending_secret).provisioning_uri(
+            name=user.username,
+            issuer_name=issuer,
+        )
+        qr_b64 = base64.b64encode(_build_qr_png_bytes(uri)).decode('ascii')
+        qr_data_uri = f'data:image/png;base64,{qr_b64}'
+
+    return render(
+        request,
+        'accounts/two_factor_setup.html',
+        {
+            'is_2fa_enabled': user.requires_two_factor(),
+            'is_admin_mandatory': is_admin_mandatory,
+            'qr_data_uri': qr_data_uri,
+            'manual_secret': manual_secret,
+            'backup_codes_remaining': len(user.backup_codes or []),
+            'fresh_backup_codes': fresh_backup_codes,
+            'verify_form': TwoFactorCodeForm(),
+        },
+    )
 
 
 class CustomLogoutView(LogoutView):

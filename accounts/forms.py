@@ -207,3 +207,21 @@ class ReadingGoalForm(forms.ModelForm):
         labels = {
             'target_books': 'Yearly Target (Books)',
         }
+
+
+class TwoFactorCodeForm(forms.Form):
+    """Form for entering a 6-digit authenticator TOTP code or a single-use backup code."""
+
+    code = forms.CharField(
+        max_length=32,
+        required=True,
+        label='Verification Code',
+        widget=forms.TextInput(
+            attrs={
+                'class': 'form-control form-control-lg text-center lms-mono',
+                'placeholder': '123456 or ABCD-EFGH',
+                'autocomplete': 'one-time-code',
+                'autofocus': True,
+            }
+        ),
+    )

@@ -6,8 +6,10 @@ app_name = 'accounts'
 
 urlpatterns = [
     path('login/', views.CustomLoginView.as_view(), name='login'),
+    path('login/2fa/', views.two_factor_verify_view, name='two_factor_verify'),
     path('logout/', views.CustomLogoutView.as_view(), name='logout'),
     path('register/', views.register_view, name='register'),
+    path('security/2fa/', views.two_factor_setup_view, name='two_factor_setup'),
     path('home/', views.home_redirect_view, name='home'),
     path(
         'dashboard/admin/',

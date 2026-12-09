@@ -42,6 +42,13 @@ def most_borrowed_json(request):
 
 
 @staff_required
+@require_GET
+def rising_categories_json(request):
+    """Return 30-day category growth percentages for Chart.js rising categories chart."""
+    return JsonResponse(services.get_rising_categories_data())
+
+
+@staff_required
 @require_POST
 def send_overdue_reminder_view(request, issue_id):
     """Create an in-app overdue reminder notification for the borrower."""

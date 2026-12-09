@@ -21,6 +21,11 @@ urlpatterns = [
         name='api_most_borrowed',
     ),
     path(
+        'api/rising-categories/',
+        views.rising_categories_json,
+        name='api_rising_categories',
+    ),
+    path(
         'overdue/<int:issue_id>/remind/',
         views.send_overdue_reminder_view,
         name='send_overdue_reminder',

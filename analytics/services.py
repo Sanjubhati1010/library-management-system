@@ -7,7 +7,7 @@ from django.db.models.functions import TruncMonth
 from django.utils import timezone
 
 from accounts.models import ReadingGoal
-from catalog.models import Book
+from catalog.models import Book, Category
 from circulation.models import Issue, Reservation
 
 from .models import AuditLog
@@ -86,6 +86,85 @@ def get_most_borrowed_books_data(limit: int = 8) -> dict:
     return {
         'labels': [book.title for book in books],
         'data': [book.borrow_count for book in books],
+    }
+
+
+def get_rising_categories_data(days: int = 30, limit: int = 6) -> dict:
+    """Compare last `days` issue counts vs previous `days` per category and compute % growth."""
+    today = timezone.localdate()
+    recent_start = today - timedelta(days=days - 1)
+    prev_start = recent_start - timedelta(days=days)
+
+    categories = (
+        Category.objects.annotate(
+            recent_issues=Count(
+                'books__issues',
+                filter=Q(
+                    books__issues__issue_date__gte=recent_start,
+                    books__issues__issue_date__lte=today,
+                ),
+            ),
+            prev_issues=Count(
+                'books__issues',
+                filter=Q(
+                    books__issues__issue_date__gte=prev_start,
+                    books__issues__issue_date__lt=recent_start,
+                ),
+            ),
+        )
+        .order_by('name')
+    )
+
+    items = []
+    for cat in categories:
+        recent = cat.recent_issues or 0
+        prev = cat.prev_issues or 0
+        if recent == 0 and prev == 0:
+            continue
+        if prev > 0:
+            growth = round(((recent - prev) / prev) * 100, 1)
+        else:
+            growth = 100.0
+        items.append({
+            'id': cat.pk,
+            'name': cat.name,
+            'recent': recent,
+            'previous': prev,
+            'growth_pct': growth,
+        })
+
+    items.sort(key=lambda item: (-item['growth_pct'], -item['recent'], item['name']))
+    top_items = items[:limit]
+    return {
+        'labels': [item['name'] for item in top_items],
+        'growth': [item['growth_pct'] for item in top_items],
+        'recent': [item['recent'] for item in top_items],
+        'previous': [item['previous'] for item in top_items],
+        'items': top_items,
+    }
+
+
+def get_suggested_purchases(limit: int = 5) -> dict:
+    """Suggest new purchases from high-growth categories and high-demand/out-of-stock books."""
+    rising = get_rising_categories_data(limit=6)
+    rising_categories = [c for c in rising['items'] if c['growth_pct'] > 0][:3]
+
+    high_demand_books = list(
+        Book.objects.select_related('category')
+        .annotate(
+            waiting_count=Count(
+                'reservations',
+                filter=Q(reservations__status=Reservation.Status.WAITING),
+                distinct=True,
+            ),
+            borrow_count=Count('issues', distinct=True),
+        )
+        .filter(Q(waiting_count__gt=0) | Q(available_copies=0))
+        .order_by('-waiting_count', 'available_copies', '-borrow_count', 'title')[:limit]
+    )
+    return {
+        'rising_categories': rising_categories,
+        'books': high_demand_books,
     }
 
 
@@ -248,6 +327,7 @@ def get_staff_dashboard_context() -> dict:
         'sparkline_steady': _build_sparkline_points([3, 4, 4, 5, 5, 6, 7]),
         'sparkline_fines': _build_sparkline_points([4, 3, 5, 4, 6, 5, max(1, unpaid_count)]),
         'leaderboards': get_leaderboards(limit=5),
+        'suggested_purchases': get_suggested_purchases(limit=5),
     }
 
 
@@ -440,10 +520,21 @@ def get_leaderboards(limit: int = 5) -> dict:
         .filter(books_returned__gt=0)
         .order_by('-books_returned', '-ontime_total', 'username')[:limit]
     )
+    top_donors = list(
+        User.objects.filter(reward_points__gt=0)
+        .annotate(
+            donations_count=Count(
+                'book_donations',
+                filter=Q(book_donations__status='approved'),
+            )
+        )
+        .order_by('-reward_points', '-donations_count', 'username')[:limit]
+    )
     return {
         'month_label': today.strftime('%B %Y'),
         'punctual_readers': punctual_readers,
         'top_readers': top_readers,
+        'top_donors': top_donors,
     }
 
 

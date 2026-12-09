@@ -1,13 +1,14 @@
 {% extends 'base.html' %}
+{% load i18n %}
 
-{% block title %}Catalog - LibraryHub{% endblock %}
+{% block title %}{% trans "Catalog" %} - LibraryHub{% endblock %}
 
 {% block content %}
 <section class="lms-catalog-hero p-4 p-md-5 mb-4">
     <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-start gap-3 mb-4">
         <div>
-            <div class="lms-eyebrow mb-1">The Reading Room Catalog</div>
-            <h1 class="display-6 fw-bold mb-1">Find your next read</h1>
+            <div class="lms-eyebrow mb-1">{% trans "The Reading Room Catalog" %}</div>
+            <h1 class="display-6 fw-bold mb-1">{% trans "Find your next read" %}</h1>
             <p class="text-body-secondary mb-0">
                 Browse {{ page_obj.paginator.count }} volume{{ page_obj.paginator.count|pluralize }} across our collection
             </p>
@@ -15,22 +16,22 @@
         {% if user.is_superuser or user.role == 'admin' or user.role == 'librarian' %}
             <div class="d-flex flex-wrap gap-2">
                 <a href="{% url 'catalog:book_request_manage' %}" class="btn btn-lms-brass btn-sm px-3">
-                    <i class="bi bi-inbox me-1"></i>Book Requests
+                    <i class="bi bi-inbox me-1"></i>{% trans "Book Requests" %}
                 </a>
                 <a href="{% url 'catalog:review_list' %}" class="btn btn-lms-brass btn-sm px-3">
-                    <i class="bi bi-chat-square-quote me-1"></i>Reviews
+                    <i class="bi bi-chat-square-quote me-1"></i>{% trans "Reviews" %}
                 </a>
                 <a href="{% url 'catalog:category_list' %}" class="btn btn-lms-brass btn-sm px-3">
-                    <i class="bi bi-tags me-1"></i>Categories
+                    <i class="bi bi-tags me-1"></i>{% trans "Categories" %}
                 </a>
                 <a href="{% url 'catalog:book_create' %}" class="btn btn-lms-primary btn-sm px-3">
-                    <i class="bi bi-plus-lg me-1"></i>Add Book
+                    <i class="bi bi-plus-lg me-1"></i>{% trans "Add Book" %}
                 </a>
             </div>
         {% else %}
             <div class="d-flex flex-wrap gap-2">
                 <a href="{% url 'catalog:book_request_list' %}" class="btn btn-lms-brass btn-sm px-3">
-                    <i class="bi bi-journal-plus me-1"></i>Request a Book
+                    <i class="bi bi-journal-plus me-1"></i>{% trans "Request a Book" %}
                 </a>
             </div>
         {% endif %}
@@ -87,11 +88,11 @@
                         onchange="this.form.submit()"
                         {% if available_only %}checked{% endif %}
                     >
-                    <label class="form-check-label small fw-medium" for="availableOnly">Available only</label>
+                    <label class="form-check-label small fw-medium" for="availableOnly">{% trans "Available only" %}</label>
                 </div>
             </div>
             <div class="col-sm-3 col-lg-1 d-flex gap-1">
-                <button type="submit" class="btn btn-lms-primary w-100">Go</button>
+                <button type="submit" class="btn btn-lms-primary w-100">{% trans "Go" %}</button>
                 {% if query or selected_category or available_only or sort_by != 'newest' %}
                     <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-brass" title="Reset filters" aria-label="Reset catalog filters">
                         <i class="bi bi-x-lg"></i>
@@ -105,7 +106,7 @@
                 href="?{% if chip_base_querystring %}{{ chip_base_querystring }}{% endif %}"
                 class="lms-chip {% if not selected_category %}active{% endif %}"
             >
-                All Categories
+                {% trans "All Categories" %}
             </a>
             {% for cat in categories %}
                 <a
@@ -279,7 +280,7 @@
 
                         <div class="d-flex gap-2">
                             <a href="{% url 'catalog:book_detail' book.pk %}" class="btn btn-lms-brass btn-sm flex-grow-1">
-                                View Details
+                                {% trans "View Details" %}
                             </a>
                             {% if user.is_superuser or user.role == 'admin' or user.role == 'librarian' %}
                                 {% if book.is_available %}

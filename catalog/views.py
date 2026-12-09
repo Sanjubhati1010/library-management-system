@@ -3,9 +3,11 @@ from datetime import timedelta
 
 import requests
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Avg, Count, F, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -13,7 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from accounts.permissions import safe_redirect, staff_required
+from accounts.permissions import admin_required, safe_redirect, staff_required
 from analytics.models import AuditLog
 from circulation.models import Issue, Notification, Reservation, Wishlist
 from circulation.services import (
@@ -22,13 +24,14 @@ from circulation.services import (
 )
 
 from .forms import (
+    BookDonationForm,
     BookForm,
     BookRequestForm,
     BookRequestReviewForm,
     BookReviewForm,
     CategoryForm,
 )
-from .models import Book, BookRequest, BookReview, Category
+from .models import Book, BookDonation, BookRequest, BookReview, Category
 from .services import get_readers_also_borrowed, smart_search_books
 
 OPEN_LIBRARY_BOOKS_URL = 'https://openlibrary.org/api/books'
@@ -631,3 +634,230 @@ def book_request_review_view(request, pk):
     else:
         messages.error(request, 'Invalid review status selected.')
     return safe_redirect(request, 'catalog:book_request_manage')
+
+
+def _generate_donation_isbn(donation_id: int) -> str:
+    """Generate a unique 13-digit synthetic ISBN when a donated book omits one."""
+    seq = donation_id
+    while True:
+        candidate = f'979{seq % 10_000_000_000:010d}'
+        if not Book.objects.filter(isbn=candidate).exists():
+            return candidate
+        seq += 1
+
+
+@login_required
+def donation_list_create_view(request):
+    """Allow members to submit book donations, track approvals, and see Top Donors."""
+    UserModel = get_user_model()
+    if request.method == 'POST':
+        form = BookDonationForm(request.POST)
+        if form.is_valid():
+            donation = form.save(commit=False)
+            donation.member = request.user
+            donation.save()
+            messages.success(
+                request,
+                f'Thank you! Your donation "{donation.title}" has been submitted for admin approval.',
+            )
+            return redirect('catalog:donation_list')
+        messages.error(request, 'Please correct the donation form errors below.')
+    else:
+        form = BookDonationForm()
+
+    my_donations = BookDonation.objects.filter(member=request.user).select_related('catalog_book')
+    top_donors = list(
+        UserModel.objects.filter(reward_points__gt=0)
+        .annotate(
+            approved_donations=Count(
+                'book_donations',
+                filter=Q(book_donations__status=BookDonation.Status.APPROVED),
+            )
+        )
+        .order_by('-reward_points', '-approved_donations', 'username')[:10]
+    )
+
+    return render(
+        request,
+        'catalog/donation_list.html',
+        {
+            'form': form,
+            'my_donations': my_donations,
+            'top_donors': top_donors,
+            'condition_points': BookDonation.CONDITION_POINTS,
+        },
+    )
+
+
+@admin_required
+def donation_manage_view(request):
+    """Admin review queue for member book donations."""
+    status_filter = request.GET.get('status', '').strip()
+    donations_qs = BookDonation.objects.select_related('member', 'catalog_book', 'reviewed_by').all()
+    if status_filter in (
+        BookDonation.Status.PENDING,
+        BookDonation.Status.APPROVED,
+        BookDonation.Status.REJECTED,
+    ):
+        donations_qs = donations_qs.filter(status=status_filter)
+    else:
+        status_filter = ''
+
+    counts = BookDonation.objects.aggregate(
+        pending=Count('id', filter=Q(status=BookDonation.Status.PENDING)),
+        approved=Count('id', filter=Q(status=BookDonation.Status.APPROVED)),
+        rejected=Count('id', filter=Q(status=BookDonation.Status.REJECTED)),
+    )
+
+    paginator = Paginator(donations_qs, 15)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    params = request.GET.copy()
+    params.pop('page', None)
+
+    return render(
+        request,
+        'catalog/donation_manage.html',
+        {
+            'page_obj': page_obj,
+            'status_filter': status_filter,
+            'filter_querystring': params.urlencode(),
+            'counts': counts,
+            'categories': Category.objects.order_by('name'),
+        },
+    )
+
+
+@admin_required
+@require_POST
+def donation_review_view(request, pk):
+    """Approve or reject a member book donation; approval adds/increments catalog and awards points."""
+    decision = request.POST.get('decision', '').strip().lower()
+    admin_note = request.POST.get('admin_note', '').strip()[:255]
+    category_id = request.POST.get('category', '').strip()
+
+    if decision not in (BookDonation.Status.APPROVED, BookDonation.Status.REJECTED):
+        messages.error(request, 'Invalid donation decision.')
+        return safe_redirect(request, 'catalog:donation_manage')
+
+    with transaction.atomic():
+        donation = (
+            BookDonation.objects.select_for_update()
+            .select_related('member')
+            .filter(pk=pk)
+            .first()
+        )
+        if donation is None:
+            messages.error(request, 'Donation record not found.')
+            return safe_redirect(request, 'catalog:donation_manage')
+
+        if donation.status != BookDonation.Status.PENDING:
+            messages.warning(
+                request,
+                f'Donation "{donation.title}" has already been {donation.get_status_display().lower()}.',
+            )
+            return safe_redirect(request, 'catalog:donation_manage')
+
+        donation.reviewed_by = request.user
+        donation.reviewed_at = timezone.now()
+        donation.admin_note = admin_note
+
+        if decision == BookDonation.Status.REJECTED:
+            donation.status = BookDonation.Status.REJECTED
+            donation.save(
+                update_fields=['status', 'reviewed_by', 'reviewed_at', 'admin_note']
+            )
+            note_suffix = f' Note: {admin_note}' if admin_note else ''
+            Notification.objects.create(
+                member=donation.member,
+                message=f'Your book donation "{donation.title}" was declined.{note_suffix}',
+                link=reverse('catalog:donation_list'),
+            )
+            messages.info(request, f'Rejected donation "{donation.title}".')
+            return safe_redirect(request, 'catalog:donation_manage')
+
+        # Approve donation: match existing book by ISBN or exact title+author, else create new book
+        existing_book = None
+        if donation.isbn:
+            existing_book = Book.objects.select_for_update().filter(isbn=donation.isbn).first()
+        if existing_book is None:
+            existing_book = (
+                Book.objects.select_for_update()
+                .filter(
+                    title__iexact=donation.title.strip(),
+                    author__iexact=donation.author.strip(),
+                )
+                .first()
+            )
+
+        if existing_book is not None:
+            was_unavailable = existing_book.available_copies == 0
+            existing_book.total_copies += 1
+            existing_book.available_copies += 1
+            existing_book.save(update_fields=['total_copies', 'available_copies'])
+            catalog_book = existing_book
+            action_note = f'Added +1 copy to existing book #{catalog_book.pk}.'
+            if was_unavailable:
+                notify_next_waiting_reservation(catalog_book)
+                notify_wishlist_available(catalog_book)
+        else:
+            category = None
+            if category_id.isdigit():
+                category = Category.objects.filter(pk=int(category_id)).first()
+            isbn_value = donation.isbn or _generate_donation_isbn(donation.pk)
+            if Book.objects.filter(isbn=isbn_value).exists():
+                isbn_value = _generate_donation_isbn(donation.pk)
+            catalog_book = Book.objects.create(
+                title=donation.title.strip(),
+                author=donation.author.strip(),
+                isbn=isbn_value,
+                category=category,
+                description=donation.notes.strip()
+                or f'Generously donated to the Reading Room by {donation.member.get_full_name() or donation.member.username}.',
+                total_copies=1,
+                available_copies=1,
+            )
+            action_note = f'Created new catalog book #{catalog_book.pk}.'
+
+        points = BookDonation.CONDITION_POINTS.get(donation.condition, 25)
+        donation.status = BookDonation.Status.APPROVED
+        donation.points_awarded = points
+        donation.catalog_book = catalog_book
+        donation.save(
+            update_fields=[
+                'status',
+                'points_awarded',
+                'catalog_book',
+                'reviewed_by',
+                'reviewed_at',
+                'admin_note',
+            ]
+        )
+
+        UserModel = get_user_model()
+        UserModel.objects.filter(pk=donation.member_id).update(
+            reward_points=F('reward_points') + points
+        )
+
+        Notification.objects.create(
+            member=donation.member,
+            message=(
+                f'Your donation "{donation.title}" was approved! '
+                f'+{points} reward points added to your profile.'
+            ),
+            link=reverse('catalog:book_detail', args=[catalog_book.pk]),
+        )
+        AuditLog.objects.create(
+            user=request.user,
+            action=AuditLog.Action.DONATION_APPROVED,
+            target=f'{catalog_book.title} ({donation.member.username})',
+            details=f'{action_note} Awarded {points} reward points.',
+        )
+
+    messages.success(
+        request,
+        (
+            f'Approved donation "{donation.title}" (+{points} pts to '
+            f'{donation.member.username}) and updated the catalog.'
+        ),
+    )
+    return safe_redirect(request, 'catalog:donation_manage')

@@ -169,3 +169,67 @@ class BookRequest(models.Model):
 
     def __str__(self) -> str:
         return f'{self.title} by {self.author} ({self.get_status_display()})'
+
+
+class BookDonation(models.Model):
+    """Member book donation submission reviewed by admin to grow catalog & award points."""
+
+    class Condition(models.TextChoices):
+        NEW = 'new', 'Like New'
+        GOOD = 'good', 'Good'
+        FAIR = 'fair', 'Fair'
+
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Pending'
+        APPROVED = 'approved', 'Approved'
+        REJECTED = 'rejected', 'Rejected'
+
+    CONDITION_POINTS = {
+        Condition.NEW: 50,
+        Condition.GOOD: 35,
+        Condition.FAIR: 20,
+    }
+
+    member = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='book_donations',
+    )
+    title = models.CharField(max_length=255)
+    author = models.CharField(max_length=255)
+    isbn = models.CharField(max_length=13, blank=True)
+    condition = models.CharField(
+        max_length=16,
+        choices=Condition.choices,
+        default=Condition.GOOD,
+    )
+    notes = models.TextField(blank=True)
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    points_awarded = models.PositiveIntegerField(default=0)
+    catalog_book = models.ForeignKey(
+        Book,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='donations',
+    )
+    admin_note = models.CharField(max_length=255, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='reviewed_donations',
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+    def __str__(self) -> str:
+        return f'{self.title} donated by {self.member.username} ({self.get_status_display()})'

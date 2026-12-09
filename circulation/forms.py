@@ -3,7 +3,7 @@ from decimal import Decimal
 from django import forms
 from django.utils import timezone
 
-from .models import Issue
+from .models import Issue, Room, RoomBooking
 
 
 class IssueBookForm(forms.Form):
@@ -58,5 +58,46 @@ class LostDamagedForm(forms.Form):
                 'rows': 3,
                 'placeholder': 'Describe damage, loss circumstances, or replacement details...',
             }
+        ),
+    )
+
+
+class RoomForm(forms.ModelForm):
+    """Admin form for creating or editing a library study room."""
+
+    class Meta:
+        model = Room
+        fields = ('name', 'capacity', 'location', 'amenities', 'is_active')
+        widgets = {
+            'name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g., Quiet Pod A'}),
+            'capacity': forms.NumberInput(attrs={'class': 'form-control', 'min': 1, 'max': 50}),
+            'location': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g., 2nd Floor · East Wing'}),
+            'amenities': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Whiteboard, Power, Wi-Fi'}),
+            'is_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+        }
+
+
+class RoomBookingForm(forms.Form):
+    """Form for booking an available study room time slot (max 2 hours)."""
+
+    room = forms.ModelChoiceField(
+        queryset=Room.objects.filter(is_active=True),
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    date = forms.DateField(
+        initial=timezone.localdate,
+        widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+    )
+    start_time = forms.TimeField(
+        widget=forms.TimeInput(attrs={'class': 'form-control', 'type': 'time'}),
+    )
+    end_time = forms.TimeField(
+        widget=forms.TimeInput(attrs={'class': 'form-control', 'type': 'time'}),
+    )
+    purpose = forms.CharField(
+        max_length=200,
+        required=False,
+        widget=forms.TextInput(
+            attrs={'class': 'form-control', 'placeholder': 'Solo study, exam prep, group review (optional)'}
         ),
     )
