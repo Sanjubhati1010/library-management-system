@@ -36,6 +36,8 @@ class User(AbstractUser):
     totp_secret = models.CharField(max_length=64, blank=True)
     backup_codes = models.JSONField(default=list, blank=True)
     reward_points = models.PositiveIntegerField(default=0)
+    reading_twin_opt_in = models.BooleanField(default=False)
+    reading_twin_nickname = models.CharField(max_length=40, blank=True)
 
     def requires_two_factor(self) -> bool:
         """Return True when TOTP two-factor authentication is active on this account."""

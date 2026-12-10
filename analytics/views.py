@@ -15,7 +15,7 @@ from catalog.models import Book
 from circulation.models import Issue, Notification
 
 from . import exports, services
-from .models import AuditLog
+from .models import AuditLog, CommunityGoal
 
 User = get_user_model()
 
@@ -232,3 +232,35 @@ def export_inventory_csv(request):
         headers,
         rows,
     )
+
+
+@admin_required
+@require_POST
+def set_community_goal_view(request):
+    """Allow admin to set or update the library-wide monthly Community Goal target."""
+    today = timezone.localdate()
+    raw_target = (request.POST.get('target_books') or '').strip()
+    if not raw_target.isdigit() or not (1 <= int(raw_target) <= 50000):
+        messages.error(request, 'Please enter a valid monthly community target between 1 and 50,000.')
+        return safe_redirect(request, 'accounts:admin_dashboard')
+
+    target_val = int(raw_target)
+    goal, _ = CommunityGoal.objects.update_or_create(
+        year=today.year,
+        month=today.month,
+        defaults={'target_books': target_val, 'updated_by': request.user},
+    )
+    messages.success(
+        request,
+        f'Updated {today:%B %Y} Community Goal to {goal.target_books} books.',
+    )
+    return safe_redirect(request, 'accounts:admin_dashboard')
+
+
+@staff_required
+def shelf_map_view(request):
+    """Interactive SVG floor plan and 30/90-day borrow heatmap for staff."""
+    raw_days = request.GET.get('days', '30').strip()
+    days = 90 if raw_days == '90' else 30
+    context = services.get_shelf_map_context(days=days)
+    return render(request, 'analytics/shelf_map.html', context)

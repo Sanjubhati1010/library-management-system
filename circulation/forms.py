@@ -3,7 +3,7 @@ from decimal import Decimal
 from django import forms
 from django.utils import timezone
 
-from .models import Issue, Room, RoomBooking
+from .models import BlindDatePick, Issue, Room, RoomBooking
 
 
 class IssueBookForm(forms.Form):
@@ -22,6 +22,28 @@ class ReturnBookForm(forms.Form):
         initial=timezone.localdate,
         widget=forms.DateInput(
             attrs={'class': 'form-control form-control-sm', 'type': 'date'}
+        ),
+    )
+    reader_note = forms.CharField(
+        max_length=200,
+        required=False,
+        widget=forms.TextInput(
+            attrs={
+                'class': 'form-control form-control-sm',
+                'maxlength': '200',
+                'placeholder': 'Leave a note for the next reader (optional)',
+            }
+        ),
+    )
+    time_capsule_message = forms.CharField(
+        max_length=1000,
+        required=False,
+        widget=forms.TextInput(
+            attrs={
+                'class': 'form-control form-control-sm',
+                'maxlength': '1000',
+                'placeholder': 'Time capsule to your future self (+6 months, optional)',
+            }
         ),
     )
 
@@ -101,3 +123,23 @@ class RoomBookingForm(forms.Form):
             attrs={'class': 'form-control', 'placeholder': 'Solo study, exam prep, group review (optional)'}
         ),
     )
+
+
+class BlindDateRequestForm(forms.Form):
+    """Member preferences for drawing a Mystery Pick Blind Date book."""
+
+    genre = forms.ChoiceField(
+        required=False,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    mood = forms.ChoiceField(
+        choices=BlindDatePick.Mood.choices,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+
+    def __init__(self, *args, categories=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        genre_choices = [('', 'Surprise me (Any genre)')]
+        if categories is not None:
+            genre_choices.extend((str(c.pk), c.name) for c in categories)
+        self.fields['genre'].choices = genre_choices

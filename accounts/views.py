@@ -24,9 +24,11 @@ from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
 
 from analytics.services import (
+    get_community_goal_context,
     get_member_badges,
     get_member_dashboard_context,
     get_member_reading_goal_progress,
+    get_reading_twins,
     get_staff_dashboard_context,
 )
 
@@ -40,6 +42,7 @@ from .forms import (
     MemberSelfProfileForm,
     MemberUpdateForm,
     ReadingGoalForm,
+    ReadingTwinSettingsForm,
     TwoFactorCodeForm,
 )
 from .models import ReadingGoal, User
@@ -599,6 +602,7 @@ def member_detail_view(request, pk):
         request.user, (User.Role.ADMIN, User.Role.LIBRARIAN)
     )
     reading_goal = get_member_reading_goal_progress(member)
+    community_goal = get_community_goal_context(member=member)
     return render(
         request,
         'accounts/member_detail.html',
@@ -610,6 +614,7 @@ def member_detail_view(request, pk):
             'is_own_profile': request.user.pk == member.pk,
             'badges': get_member_badges(member),
             'reading_goal': reading_goal,
+            'community_badges': community_goal['earned_community_badges'],
         },
     )
 
@@ -659,6 +664,36 @@ def profile_edit_view(request):
         form = MemberSelfProfileForm(instance=request.user)
 
     return render(request, 'accounts/profile_edit.html', {'form': form})
+
+
+@login_required
+def reading_twin_view(request):
+    """Opt-in Reading Twin matching settings and privacy-safe top 3 matches."""
+    if request.method == 'POST':
+        form = ReadingTwinSettingsForm(request.POST, instance=request.user)
+        if form.is_valid():
+            form.save()
+            if request.user.reading_twin_opt_in:
+                messages.success(
+                    request,
+                    f'Reading Twin enabled under nickname "{request.user.reading_twin_nickname}".',
+                )
+            else:
+                messages.info(request, 'Reading Twin matching is turned off.')
+            return safe_redirect(request, 'accounts:reading_twin')
+        messages.error(request, 'Please fix the errors below.')
+    else:
+        form = ReadingTwinSettingsForm(instance=request.user)
+
+    reading_twins = get_reading_twins(request.user, limit=3)
+    return render(
+        request,
+        'accounts/reading_twin.html',
+        {
+            'form': form,
+            'reading_twins': reading_twins,
+        },
+    )
 
 
 class CustomPasswordChangeView(LoginRequiredMixin, PasswordChangeView):

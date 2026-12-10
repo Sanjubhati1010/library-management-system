@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Book, BookDonation, BookRequest, BookReview, Category
+from .models import Book, BookDonation, BookNote, BookRequest, BookReview, Category
 
 
 @admin.register(Category)
@@ -58,3 +58,12 @@ class BookDonationAdmin(admin.ModelAdmin):
     list_display = ('title', 'author', 'member', 'condition', 'status', 'points_awarded', 'created_at')
     list_filter = ('status', 'condition', 'created_at')
     search_fields = ('title', 'author', 'isbn', 'member__username')
+
+
+@admin.register(BookNote)
+class BookNoteAdmin(admin.ModelAdmin):
+    """Admin configuration for anonymous pass-it-on reader notes."""
+
+    list_display = ('book', 'author', 'text', 'is_hidden', 'created_at')
+    list_filter = ('is_hidden', 'created_at')
+    search_fields = ('book__title', 'author__username', 'text')

@@ -225,3 +225,41 @@ class TwoFactorCodeForm(forms.Form):
             }
         ),
     )
+
+
+class ReadingTwinSettingsForm(forms.ModelForm):
+    """Opt-in Reading Twin matching toggle and anonymous display nickname."""
+
+    class Meta:
+        model = User
+        fields = ('reading_twin_opt_in', 'reading_twin_nickname')
+        labels = {
+            'reading_twin_opt_in': 'Show me my reading twin',
+            'reading_twin_nickname': 'Anonymous Reading Twin Nickname',
+        }
+        widgets = {
+            'reading_twin_opt_in': forms.CheckboxInput(
+                attrs={'class': 'form-check-input', 'role': 'switch'}
+            ),
+            'reading_twin_nickname': forms.TextInput(
+                attrs={
+                    'class': 'form-control',
+                    'maxlength': '40',
+                    'placeholder': 'e.g., NightOwlReader, TeaLeaf, CosmosFox',
+                }
+            ),
+        }
+
+    def clean_reading_twin_nickname(self) -> str:
+        return (self.cleaned_data.get('reading_twin_nickname') or '').strip()
+
+    def clean(self):
+        cleaned = super().clean()
+        opt_in = cleaned.get('reading_twin_opt_in')
+        nickname = cleaned.get('reading_twin_nickname') or ''
+        if opt_in and not nickname:
+            self.add_error(
+                'reading_twin_nickname',
+                'Please choose an anonymous nickname to turn on Reading Twins.',
+            )
+        return cleaned

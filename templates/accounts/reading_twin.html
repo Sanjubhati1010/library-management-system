@@ -1,0 +1,144 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "Reading Twin" %} - LibraryHub{% endblock %}
+
+{% block content %}
+<section class="lms-card lms-card-accent-top p-4 p-md-5 mb-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <div class="lms-eyebrow mb-1">{% trans "Privacy-First Literary Match" %}</div>
+            <h1 class="h2 font-serif fw-bold mb-1">
+                <i class="bi bi-people-fill me-2 text-primary"></i>{% trans "Reading Twin" %}
+            </h1>
+            <p class="text-body-secondary small mb-0">
+                {% trans "Opt in with a nickname to discover readers with overlapping book and genre tastes. Only members who opt in participate — real names, emails, and borrowing histories stay private." %}
+            </p>
+        </div>
+        {% if user.reading_twin_opt_in %}
+            <span class="lms-stamp lms-stamp-available flex-shrink-0">{% trans "OPTED IN" %}</span>
+        {% else %}
+            <span class="lms-stamp lms-stamp-issued flex-shrink-0">{% trans "OPTED OUT" %}</span>
+        {% endif %}
+    </div>
+</section>
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="lms-card p-4">
+            <div class="lms-eyebrow mb-1">{% trans "Your Privacy Setting" %}</div>
+            <h2 class="h5 font-serif fw-bold mb-3">{% trans "Reading Twin Preferences" %}</h2>
+            <form method="post" novalidate>
+                {% csrf_token %}
+                <div class="form-check form-switch mb-3">
+                    {{ form.reading_twin_opt_in }}
+                    <label for="{{ form.reading_twin_opt_in.id_for_label }}" class="form-check-label fw-semibold small">
+                        {{ form.reading_twin_opt_in.label }}
+                    </label>
+                </div>
+                <div class="mb-3">
+                    <label for="{{ form.reading_twin_nickname.id_for_label }}" class="form-label small fw-medium">
+                        {{ form.reading_twin_nickname.label }}
+                    </label>
+                    {{ form.reading_twin_nickname }}
+                    <div class="form-text small">
+                        Pick a fun alias (never your real name or email). Other twins see only this nickname.
+                    </div>
+                    {% if form.reading_twin_nickname.errors %}
+                        <div class="text-danger small mt-1">{{ form.reading_twin_nickname.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+                <button type="submit" class="btn btn-lms-primary w-100">
+                    <i class="bi bi-check2-circle me-1"></i>{% trans "Save Reading Twin Setting" %}
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        {% if not reading_twins.opted_in %}
+            <div class="lms-card p-5 text-center">
+                <i class="bi bi-shield-lock fs-1 text-body-secondary d-block mb-2"></i>
+                <h2 class="h5 font-serif fw-bold">{% trans "Reading Twin matching is currently off" %}</h2>
+                <p class="small text-body-secondary mb-0">
+                    Enable <strong>"Show me my reading twin"</strong> and choose an anonymous nickname on the left to unlock your top 3 matches.
+                </p>
+            </div>
+        {% elif not reading_twins.eligible and reading_twins.reason == 'min_books' %}
+            <div class="lms-card p-5 text-center">
+                <i class="bi bi-bookshelf fs-1 text-warning d-block mb-2"></i>
+                <h2 class="h5 font-serif fw-bold">{% trans "Almost there!" %}</h2>
+                <p class="small text-body-secondary mb-2">
+                    Reading Twin matching needs at least <strong>5 borrowed books</strong> to compute accurate Jaccard overlap.
+                </p>
+                <span class="lms-pill lms-pill-warning lms-mono">{{ reading_twins.member_book_count }} / 5 borrowed</span>
+                <div class="mt-3">
+                    <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-primary btn-sm px-3">Browse Catalog</a>
+                </div>
+            </div>
+        {% elif reading_twins.twins %}
+            <div class="d-grid gap-4">
+                {% for twin in reading_twins.twins %}
+                    <div class="lms-card p-4">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                            <div class="d-flex align-items-center gap-3">
+                                <span class="lms-avatar-circle">
+                                    {{ twin.nickname|slice:":2"|upper }}
+                                </span>
+                                <div>
+                                    <div class="lms-eyebrow">Reading Twin #{{ forloop.counter }}</div>
+                                    <h2 class="h5 font-serif fw-bold mb-0">{{ twin.nickname }}</h2>
+                                </div>
+                            </div>
+                            <span class="lms-stamp lms-stamp-available lms-mono">
+                                {{ twin.match_pct }}% match
+                            </span>
+                        </div>
+
+                        <div class="small fw-semibold text-body-secondary mb-2">
+                            <i class="bi bi-heart-fill text-danger me-1"></i>
+                            Books your twin loved that you haven't read
+                        </div>
+                        {% if twin.loved_books %}
+                            <div class="row g-2">
+                                {% for bk in twin.loved_books %}
+                                    <div class="col-sm-6">
+                                        <a href="{% url 'catalog:book_detail' bk.pk %}" class="d-flex align-items-center gap-2 p-2 rounded-3 border bg-body-tertiary text-decoration-none h-100">
+                                            <div class="lms-book-thumb flex-shrink-0">
+                                                <img
+                                                    src="{{ bk.cover_image_url }}"
+                                                    alt="{{ bk.title }}"
+                                                    loading="lazy"
+                                                    class="w-100 h-100 object-fit-cover"
+                                                    onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');"
+                                                >
+                                                <span class="d-none small text-body-secondary"><i class="bi bi-book"></i></span>
+                                            </div>
+                                            <div class="min-w-0">
+                                                <div class="fw-semibold small text-body text-truncate">{{ bk.title }}</div>
+                                                <div class="small text-body-secondary text-truncate">{{ bk.author }}</div>
+                                            </div>
+                                        </a>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            <p class="small text-body-secondary mb-0">
+                                You and {{ twin.nickname }} already read many of the same books!
+                            </p>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="lms-card p-5 text-center">
+                <i class="bi bi-compass fs-1 text-body-secondary d-block mb-2"></i>
+                <h2 class="h5 font-serif fw-bold">{% trans "No opted-in reading twins found yet" %}</h2>
+                <p class="small text-body-secondary mb-0">
+                    No other opted-in readers with at least 5 books share overlap yet. Check back soon as more members opt in!
+                </p>
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

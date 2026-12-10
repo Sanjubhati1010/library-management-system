@@ -1,3 +1,4 @@
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -7,10 +8,10 @@ from django.db.models.functions import TruncMonth
 from django.utils import timezone
 
 from accounts.models import ReadingGoal
-from catalog.models import Book, Category
+from catalog.models import Book, BookReview, Category
 from circulation.models import Issue, Reservation
 
-from .models import AuditLog
+from .models import AuditLog, CommunityGoal
 
 User = get_user_model()
 
@@ -328,6 +329,7 @@ def get_staff_dashboard_context() -> dict:
         'sparkline_fines': _build_sparkline_points([4, 3, 5, 4, 6, 5, max(1, unpaid_count)]),
         'leaderboards': get_leaderboards(limit=5),
         'suggested_purchases': get_suggested_purchases(limit=5),
+        'community_goal': get_community_goal_context(),
     }
 
 
@@ -476,6 +478,8 @@ def get_member_dashboard_context(member) -> dict:
             'progress_percent': percent,
         },
         'leaderboards': get_leaderboards(limit=5),
+        'community_goal': get_community_goal_context(member=member),
+        'reading_twins': get_reading_twins(member, limit=3),
     }
 
 
@@ -571,4 +575,522 @@ def get_inventory_health_context(stale_days: int = 180) -> dict:
         'stale_books_count': len(stale_books),
         'low_availability': low_availability,
         'low_availability_count': len(low_availability),
+    }
+
+
+def get_community_goal_context(member=None) -> dict:
+    """Compute monthly library-wide reading target, milestones (25/50/75/100%), badges, and 6-month stamps."""
+    today = timezone.localdate()
+    month_dates = [_subtract_months(today, offset) for offset in range(5, -1, -1)]
+    start_6m = month_dates[0]
+
+    monthly_reads = {
+        (row['return_date__year'], row['return_date__month']): row['total']
+        for row in (
+            Issue.objects.filter(return_date__isnull=False, return_date__gte=start_6m)
+            .values('return_date__year', 'return_date__month')
+            .annotate(total=Count('id'))
+        )
+    }
+
+    goal_map = {
+        (g.year, g.month): g.target_books
+        for g in CommunityGoal.objects.filter(year__gte=start_6m.year)
+    }
+
+    history_stamps: list[dict] = []
+    for m_date in month_dates:
+        y, m = m_date.year, m_date.month
+        target = goal_map.get((y, m), CommunityGoal.DEFAULT_MONTHLY_TARGET)
+        books_read = monthly_reads.get((y, m), 0)
+        raw_pct = round((books_read / target) * 100) if target > 0 else 0
+        history_stamps.append({
+            'year': y,
+            'month': m,
+            'label': m_date.strftime('%b %Y'),
+            'short_label': m_date.strftime('%b'),
+            'month_name': m_date.strftime('%B'),
+            'books_read': books_read,
+            'target': target,
+            'percent': min(100, raw_pct),
+            'raw_percent': raw_pct,
+            'achieved_100': books_read >= target,
+        })
+
+    current = history_stamps[-1]
+    raw_percent = current['raw_percent']
+    milestones = [
+        {'pct': threshold, 'reached': raw_percent >= threshold}
+        for threshold in (25, 50, 75, 100)
+    ]
+    reached_thresholds = [m['pct'] for m in milestones if m['reached']]
+    current_milestone = max(reached_thresholds) if reached_thresholds else None
+
+    if raw_percent >= 100:
+        celebration_text = (
+            f"100% Milestone Celebrated! Every active member unlocked the "
+            f"Community Reader badge for {current['month_name']}!"
+        )
+    elif raw_percent >= 75:
+        celebration_text = '75% Milestone Reached! Final stretch to unlock the Community Reader badge!'
+    elif raw_percent >= 50:
+        celebration_text = 'Halfway There (50% Milestone)! Keep the pages turning together!'
+    elif raw_percent >= 25:
+        celebration_text = '25% Milestone Reached! Great community momentum this month!'
+    else:
+        celebration_text = ''
+
+    is_active = bool(member and getattr(member, 'is_active_member', False))
+    earned_community_badges = (
+        [
+            {
+                'label': stamp['label'],
+                'month_year': f"{stamp['month_name']} {stamp['year']}",
+                'books_read': stamp['books_read'],
+                'target': stamp['target'],
+            }
+            for stamp in history_stamps
+            if stamp['achieved_100']
+        ]
+        if is_active
+        else []
+    )
+
+    return {
+        'year': current['year'],
+        'month': current['month'],
+        'month_label': f"{current['month_name']} {current['year']}",
+        'books_read': current['books_read'],
+        'target_books': current['target'],
+        'progress_percent': current['percent'],
+        'raw_percent': raw_percent,
+        'milestones': milestones,
+        'current_milestone': current_milestone,
+        'celebration_text': celebration_text,
+        'achieved_100': current['achieved_100'],
+        'history_stamps': history_stamps,
+        'earned_community_badges': earned_community_badges,
+    }
+
+
+def get_reading_twins(member, limit: int = 3) -> dict:
+    """
+    Compute top Reading Twins via Jaccard overlap of borrowed books & categories.
+    Strictly opt-in (`reading_twin_opt_in=True`), requires >= 5 distinct borrowed books each,
+    and exposes only nickname, match percentage, and unread books the twin loved.
+    """
+    my_issues = list(
+        Issue.objects.filter(member=member).values_list('book_id', 'book__category_id')
+    )
+    my_books = {book_id for book_id, _ in my_issues}
+    my_cats = {cat_id for _, cat_id in my_issues if cat_id is not None}
+
+    if not getattr(member, 'reading_twin_opt_in', False):
+        return {
+            'opted_in': False,
+            'eligible': False,
+            'reason': 'opt_in_required',
+            'member_book_count': len(my_books),
+            'twins': [],
+        }
+
+    if len(my_books) < 5:
+        return {
+            'opted_in': True,
+            'eligible': False,
+            'reason': 'min_books',
+            'member_book_count': len(my_books),
+            'twins': [],
+        }
+
+    # Fetch ONLY opted-in, active members with non-empty nicknames
+    candidates = list(
+        User.objects.filter(
+            role=User.Role.MEMBER,
+            is_active_member=True,
+            reading_twin_opt_in=True,
+        )
+        .exclude(pk=member.pk)
+        .exclude(reading_twin_nickname='')
+        .values('id', 'reading_twin_nickname')
+    )
+    if not candidates:
+        return {
+            'opted_in': True,
+            'eligible': True,
+            'reason': 'no_matches',
+            'member_book_count': len(my_books),
+            'twins': [],
+        }
+
+    candidate_by_id = {c['id']: c['reading_twin_nickname'] for c in candidates}
+    books_by_member: dict[int, set[int]] = {}
+    cats_by_member: dict[int, set[int]] = {}
+
+    for uid, book_id, cat_id in Issue.objects.filter(
+        member_id__in=candidate_by_id.keys()
+    ).values_list('member_id', 'book_id', 'book__category_id'):
+        books_by_member.setdefault(uid, set()).add(book_id)
+        if cat_id is not None:
+            cats_by_member.setdefault(uid, set()).add(cat_id)
+
+    scored: list[tuple[int, int, str, set[int]]] = []
+    for uid, nickname in candidate_by_id.items():
+        other_books = books_by_member.get(uid, set())
+        if len(other_books) < 5:
+            continue
+        other_cats = cats_by_member.get(uid, set())
+
+        book_union = my_books | other_books
+        book_jaccard = (len(my_books & other_books) / len(book_union)) if book_union else 0.0
+        cat_union = my_cats | other_cats
+        cat_jaccard = (len(my_cats & other_cats) / len(cat_union)) if cat_union else 0.0
+
+        match_pct = round((0.6 * book_jaccard + 0.4 * cat_jaccard) * 100)
+        if match_pct > 0:
+            scored.append((match_pct, uid, nickname, other_books))
+
+    scored.sort(key=lambda item: (-item[0], item[2].lower(), item[1]))
+    top_scored = scored[:limit]
+    if not top_scored:
+        return {
+            'opted_in': True,
+            'eligible': True,
+            'reason': 'no_matches',
+            'member_book_count': len(my_books),
+            'twins': [],
+        }
+
+    top_ids = [item[1] for item in top_scored]
+    loved_ratings: dict[tuple[int, int], int] = {
+        (rev.member_id, rev.book_id): rev.rating
+        for rev in BookReview.objects.filter(member_id__in=top_ids, rating__gte=4)
+    }
+
+    unread_candidate_ids: set[int] = set()
+    for _, _, _, other_books in top_scored:
+        unread_candidate_ids.update(other_books - my_books)
+
+    books_map = Book.objects.select_related('category').in_bulk(unread_candidate_ids)
+
+    twins_payload = []
+    for match_pct, uid, nickname, other_books in top_scored:
+        unread_ids = list(other_books - my_books)
+        # Prioritize books the twin rated 4-5 stars, then remaining unread books they read
+        unread_ids.sort(
+            key=lambda bid: (
+                -(loved_ratings.get((uid, bid), 0)),
+                books_map[bid].title.lower() if bid in books_map else '',
+            )
+        )
+        recommended_books = [
+            books_map[bid] for bid in unread_ids[:4] if bid in books_map
+        ]
+        twins_payload.append({
+            'nickname': nickname,
+            'match_pct': match_pct,
+            'loved_books': recommended_books,
+        })
+
+    return {
+        'opted_in': True,
+        'eligible': True,
+        'reason': 'ok',
+        'member_book_count': len(my_books),
+        'twins': twins_payload,
+    }
+
+
+_SHELF_RE = re.compile(
+    r'^\s*aisle\s+(\d+)\s*[-–:\s]+shelf\s+([a-z0-9]+)\s*$',
+    re.IGNORECASE,
+)
+
+
+def parse_shelf_location(value: str) -> tuple[int, str] | None:
+    """Parse shelf strings like 'Aisle 3 - Shelf D' into (3, 'D')."""
+    if not value:
+        return None
+    match = _SHELF_RE.match(value)
+    if not match:
+        return None
+    return int(match.group(1)), match.group(2).upper()
+
+
+def _heat_level_for(count: int, max_count: int) -> int:
+    if count <= 0 or max_count <= 0:
+        return 0
+    ratio = count / max_count
+    if ratio <= 0.25:
+        return 1
+    if ratio <= 0.50:
+        return 2
+    if ratio <= 0.75:
+        return 3
+    return 4
+
+
+def get_shelf_map_context(days: int = 30) -> dict:
+    """Build SVG floor plan coordinates, 30/90d borrow heatmap counts, hover data, and suggestions."""
+    days = 90 if days == 90 else 30
+    today = timezone.localdate()
+    cutoff_window = today - timedelta(days=days)
+    cutoff_90 = today - timedelta(days=90)
+
+    # Aggregate borrows per book in both active window and 90-day window (1 query each / combined!)
+    borrow_stats = {
+        row['book_id']: {
+            'win': row['win_count'] or 0,
+            'd90': row['d90_count'] or 0,
+        }
+        for row in Issue.objects.values('book_id').annotate(
+            win_count=Count('id', filter=Q(issue_date__gte=cutoff_window)),
+            d90_count=Count('id', filter=Q(issue_date__gte=cutoff_90)),
+        )
+    }
+
+    books = list(Book.objects.select_related('category').order_by('title'))
+    shelf_buckets: dict[tuple[int, str], list[dict]] = {}
+    unparsed_books: list[Book] = []
+
+    for book in books:
+        parsed = parse_shelf_location(book.shelf_location)
+        if parsed is None:
+            unparsed_books.append(book)
+            continue
+        stats = borrow_stats.get(book.pk, {'win': 0, 'd90': 0})
+        shelf_buckets.setdefault(parsed, []).append({
+            'book': book,
+            'borrows_win': stats['win'],
+            'borrows_90d': stats['d90'],
+        })
+
+    parsed_aisles = [a for a, _ in shelf_buckets.keys()]
+    parsed_shelves = {s for _, s in shelf_buckets.keys()}
+    max_aisle = max(max(parsed_aisles), 8) if parsed_aisles else 8
+    aisle_numbers = list(range(1, max_aisle + 1))
+
+    base_shelves = ['A', 'B', 'C', 'D', 'E']
+    extra_shelves = sorted(s for s in parsed_shelves if s not in base_shelves)
+    shelf_codes = base_shelves + extra_shelves
+
+    band_w = 112
+    band_gap = 16
+    margin_x = 20
+    header_y = 48
+    cell_w = 92
+    cell_h = 56
+    cell_gap_y = 12
+    footer_h = 52
+
+    svg_width = margin_x * 2 + len(aisle_numbers) * band_w + max(0, len(aisle_numbers) - 1) * band_gap
+    shelves_area_h = len(shelf_codes) * cell_h + max(0, len(shelf_codes) - 1) * cell_gap_y
+    svg_height = header_y + shelves_area_h + footer_h
+
+    raw_cells: list[dict] = []
+    max_borrows = 0
+    for aisle_idx, aisle_num in enumerate(aisle_numbers):
+        band_x = margin_x + aisle_idx * (band_w + band_gap)
+        cell_x = band_x + (band_w - cell_w) // 2
+        for shelf_idx, shelf_code in enumerate(shelf_codes):
+            cell_y = header_y + shelf_idx * (cell_h + cell_gap_y)
+            entries = shelf_buckets.get((aisle_num, shelf_code), [])
+            sorted_entries = sorted(
+                entries,
+                key=lambda e: (-e['borrows_win'], -e['borrows_90d'], e['book'].title.lower()),
+            )
+            borrows_win = sum(e['borrows_win'] for e in sorted_entries)
+            borrows_90d = sum(e['borrows_90d'] for e in sorted_entries)
+            max_borrows = max(max_borrows, borrows_win)
+
+            top_entry = sorted_entries[0] if sorted_entries else None
+            raw_cells.append({
+                'aisle': aisle_num,
+                'shelf': shelf_code,
+                'band_x': band_x,
+                'x': cell_x,
+                'y': cell_y,
+                'width': cell_w,
+                'height': cell_h,
+                'label': f'Aisle {aisle_num} - Shelf {shelf_code}',
+                'short_name': f'Aisle {aisle_num} Shelf {shelf_code}',
+                'borrows': borrows_win,
+                'borrows_90d': borrows_90d,
+                'book_count': len(sorted_entries),
+                'available_copies': sum(e['book'].available_copies for e in sorted_entries),
+                'total_copies': sum(e['book'].total_copies for e in sorted_entries),
+                'top_book_title': top_entry['book'].title if top_entry else '',
+                'top_book_author': top_entry['book'].author if top_entry else '',
+                'top_book_pk': top_entry['book'].pk if top_entry else None,
+                'top_book_borrows': top_entry['borrows_win'] if top_entry else 0,
+                'books_preview': [
+                    {
+                        'pk': e['book'].pk,
+                        'title': e['book'].title,
+                        'author': e['book'].author,
+                        'borrows': e['borrows_win'],
+                        'available': e['book'].available_copies,
+                        'total': e['book'].total_copies,
+                    }
+                    for e in sorted_entries
+                ],
+            })
+
+    aisle_bands = []
+    for aisle_idx, aisle_num in enumerate(aisle_numbers):
+        band_x = margin_x + aisle_idx * (band_w + band_gap)
+        cells_for_aisle = [c for c in raw_cells if c['aisle'] == aisle_num]
+        for cell in cells_for_aisle:
+            cell['heat_level'] = _heat_level_for(cell['borrows'], max_borrows)
+        aisle_bands.append({
+            'aisle': aisle_num,
+            'label': f'Aisle {aisle_num}',
+            'x': band_x,
+            'y': 14,
+            'width': band_w,
+            'height': header_y + shelves_area_h - 4,
+            'center_x': band_x + band_w // 2,
+            'total_borrows': sum(c['borrows'] for c in cells_for_aisle),
+            'cells': cells_for_aisle,
+        })
+
+    # Suggestions
+    populated_cells = [c for c in raw_cells if c['book_count'] > 0]
+    busiest_cell = None
+    if populated_cells:
+        top_candidate = max(
+            populated_cells,
+            key=lambda c: (c['borrows'], c['borrows_90d'], -c['aisle']),
+        )
+        if top_candidate['borrows'] > 0:
+            busiest_cell = top_candidate
+
+    cold_cells = sorted(
+        [c for c in populated_cells if c['borrows_90d'] == 0],
+        key=lambda c: (c['aisle'], c['shelf']),
+    )
+
+    suggestions = []
+    if busiest_cell is not None:
+        suggestions.append({
+            'kind': 'hot',
+            'icon': 'bi-fire',
+            'text': (
+                f"{busiest_cell['short_name']} is the busiest ({busiest_cell['borrows']} "
+                f"borrow{'s' if busiest_cell['borrows'] != 1 else ''} in last {days} days), "
+                f"consider moving its top books near the entrance"
+            ),
+            'shelf_label': busiest_cell['label'],
+            'top_book_title': busiest_cell['top_book_title'],
+            'top_book_pk': busiest_cell['top_book_pk'],
+        })
+    for cold in cold_cells[:4]:
+        suggestions.append({
+            'kind': 'cold',
+            'icon': 'bi-snow2',
+            'text': f"{cold['short_name']} hasn't had a borrow in 90 days",
+            'shelf_label': cold['label'],
+            'top_book_title': cold['top_book_title'],
+            'top_book_pk': cold['top_book_pk'],
+        })
+
+    return {
+        'days': days,
+        'svg_width': svg_width,
+        'svg_height': svg_height,
+        'entrance_y': header_y + shelves_area_h + 16,
+        'entrance_w': min(240, svg_width - margin_x * 2),
+        'aisle_bands': aisle_bands,
+        'shelf_codes': shelf_codes,
+        'all_cells': raw_cells,
+        'max_borrows': max_borrows,
+        'total_mapped_books': sum(c['book_count'] for c in raw_cells),
+        'total_borrows_window': sum(c['borrows'] for c in raw_cells),
+        'unparsed_count': len(unparsed_books),
+        'busiest_cell': busiest_cell,
+        'cold_cells': cold_cells,
+        'suggestions': suggestions,
+    }
+
+
+def get_book_mini_map_context(book: Book) -> dict | None:
+    """Return compact SVG floor plan coordinates highlighting a single book's shelf."""
+    parsed = parse_shelf_location(book.shelf_location)
+    if parsed is None:
+        return None
+    target_aisle, target_shelf = parsed
+
+    existing_locations = Book.objects.exclude(shelf_location='').values_list(
+        'shelf_location', flat=True
+    )
+    aisles_found = [target_aisle]
+    shelves_found = {target_shelf}
+    for loc in existing_locations:
+        p = parse_shelf_location(loc)
+        if p is not None:
+            aisles_found.append(p[0])
+            shelves_found.add(p[1])
+
+    max_aisle = max(max(aisles_found), 8)
+    aisle_numbers = list(range(1, max_aisle + 1))
+    base_shelves = ['A', 'B', 'C', 'D', 'E']
+    shelf_codes = base_shelves + sorted(s for s in shelves_found if s not in base_shelves)
+
+    band_w = 34
+    band_gap = 6
+    margin_x = 10
+    header_y = 24
+    cell_w = 26
+    cell_h = 18
+    cell_gap_y = 5
+    footer_h = 26
+
+    svg_width = margin_x * 2 + len(aisle_numbers) * band_w + max(0, len(aisle_numbers) - 1) * band_gap
+    shelves_area_h = len(shelf_codes) * cell_h + max(0, len(shelf_codes) - 1) * cell_gap_y
+    svg_height = header_y + shelves_area_h + footer_h
+
+    aisle_bands = []
+    target_coords = None
+    for a_idx, a_num in enumerate(aisle_numbers):
+        band_x = margin_x + a_idx * (band_w + band_gap)
+        cell_x = band_x + (band_w - cell_w) // 2
+        cells = []
+        for s_idx, s_code in enumerate(shelf_codes):
+            cell_y = header_y + s_idx * (cell_h + cell_gap_y)
+            is_target = a_num == target_aisle and s_code == target_shelf
+            cell_dict = {
+                'aisle': a_num,
+                'shelf': s_code,
+                'x': cell_x,
+                'y': cell_y,
+                'width': cell_w,
+                'height': cell_h,
+                'is_target': is_target,
+                'center_x': cell_x + cell_w // 2,
+                'center_y': cell_y + cell_h // 2,
+            }
+            if is_target:
+                target_coords = cell_dict
+            cells.append(cell_dict)
+        aisle_bands.append({
+            'aisle': a_num,
+            'x': band_x,
+            'y': 6,
+            'width': band_w,
+            'height': header_y + shelves_area_h - 2,
+            'center_x': band_x + band_w // 2,
+            'is_target_aisle': a_num == target_aisle,
+            'cells': cells,
+        })
+
+    return {
+        'target_aisle': target_aisle,
+        'target_shelf': target_shelf,
+        'label': f'Aisle {target_aisle} - Shelf {target_shelf}',
+        'svg_width': svg_width,
+        'svg_height': svg_height,
+        'entrance_x': margin_x,
+        'entrance_y': header_y + shelves_area_h + 8,
+        'aisle_bands': aisle_bands,
+        'target_coords': target_coords,
     }

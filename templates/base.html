@@ -146,6 +146,11 @@
                                         </a>
                                     </li>
                                     <li>
+                                        <a class="dropdown-item" href="{% url 'analytics:shelf_map' %}">
+                                            <i class="bi bi-map me-2"></i>{% trans "Visual Shelf Map" %}
+                                        </a>
+                                    </li>
+                                    <li>
                                         <a class="dropdown-item" href="{% url 'catalog:review_list' %}">
                                             <i class="bi bi-chat-square-quote me-2"></i>{% trans "Review Moderation" %}
                                         </a>
@@ -221,6 +226,11 @@
                                         </a>
                                     </li>
                                     <li>
+                                        <a class="dropdown-item" href="{% url 'analytics:shelf_map' %}">
+                                            <i class="bi bi-map me-2"></i>{% trans "Visual Shelf Map" %}
+                                        </a>
+                                    </li>
+                                    <li>
                                         <a class="dropdown-item" href="{% url 'catalog:review_list' %}">
                                             <i class="bi bi-chat-square-quote me-2"></i>{% trans "Review Moderation" %}
                                         </a>
@@ -261,6 +271,11 @@
                             <li class="nav-item">
                                 <a class="nav-link {% if 'donation_' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'catalog:donation_list' %}">
                                     {% trans "Donate" %}
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link {% if 'blind_date' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'circulation:blind_date' %}">
+                                    {% trans "Mystery Pick" %}
                                 </a>
                             </li>
                         {% endif %}
@@ -421,8 +436,23 @@
                                     </a>
                                 </li>
                                 <li>
+                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'circulation:blind_date' %}">
+                                        <i class="bi bi-gift"></i>{% trans "Mystery Pick" %}
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'circulation:my_capsules' %}">
+                                        <i class="bi bi-hourglass-split"></i>{% trans "My Capsules" %}
+                                    </a>
+                                </li>
+                                <li>
                                     <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:two_factor_setup' %}">
                                         <i class="bi bi-shield-lock"></i>{% trans "Two-Factor Security" %}
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:reading_twin' %}">
+                                        <i class="bi bi-people-fill"></i>{% trans "Reading Twin" %}
                                     </a>
                                 </li>
                                 <li>

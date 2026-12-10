@@ -1,3 +1,6 @@
+import calendar
+import random
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -8,9 +11,9 @@ from django.urls import reverse
 from django.utils import timezone
 
 from analytics.models import AuditLog
-from catalog.models import Book
+from catalog.models import Book, Category
 
-from .models import Issue, Notification, Reservation, Wishlist
+from .models import BlindDatePick, Issue, Notification, Reservation, TimeCapsule, Wishlist
 
 User = get_user_model()
 
@@ -184,6 +187,21 @@ def issue_book(book_id: int, member_id: int, actor=None) -> Issue:
             member_reservation.status = Reservation.Status.FULFILLED
             member_reservation.save(update_fields=['status'])
 
+        pending_blind_date = (
+            BlindDatePick.objects.select_for_update()
+            .filter(
+                member=member,
+                book=book,
+                status=BlindDatePick.Status.PENDING_PICKUP,
+            )
+            .order_by('-created_at', '-id')
+            .first()
+        )
+        if pending_blind_date is not None:
+            pending_blind_date.issue = issue
+            pending_blind_date.status = BlindDatePick.Status.ISSUED
+            pending_blind_date.save(update_fields=['issue', 'status'])
+
         AuditLog.objects.create(
             user=actor if (actor is not None and getattr(actor, 'is_authenticated', False)) else None,
             action=AuditLog.Action.ISSUE,
@@ -219,6 +237,10 @@ def return_book(issue_id: int, return_date: date | None = None, actor=None) -> I
         issue.return_date = effective_return_date
         issue.fine_amount = calculate_fine(issue.due_date, effective_return_date)
         issue.save(update_fields=['return_date', 'fine_amount'])
+
+        BlindDatePick.objects.filter(issue=issue).update(
+            status=BlindDatePick.Status.RETURNED
+        )
 
         book = Book.objects.select_for_update().get(pk=issue.book_id)
         was_unavailable = book.available_copies == 0
@@ -597,3 +619,245 @@ def attach_queue_positions(reservations: list[Reservation]) -> list[Reservation]
         if r.status == Reservation.Status.WAITING:
             r._prefetched_queue_position = pos_map.get(r.pk)
     return reservations
+
+
+MOOD_PROFILES = {
+    BlindDatePick.Mood.COZY: {
+        'keywords': ('warm', 'home', 'quiet', 'life', 'friendship', 'family', 'heart', 'gentle', 'village'),
+        'fallback_hints': ('Warm', 'Gentle', 'Fireside'),
+    },
+    BlindDatePick.Mood.THRILLING: {
+        'keywords': ('murder', 'mystery', 'secret', 'dark', 'shadow', 'chase', 'detective', 'danger', 'crime'),
+        'fallback_hints': ('Shadow', 'Pulse', 'Suspense'),
+    },
+    BlindDatePick.Mood.THOUGHTFUL: {
+        'keywords': ('mind', 'human', 'history', 'philosophy', 'science', 'meaning', 'society', 'idea', 'truth'),
+        'fallback_hints': ('Reflective', 'Layered', 'Deep'),
+    },
+    BlindDatePick.Mood.FUNNY: {
+        'keywords': ('humor', 'humour', 'wit', 'absurd', 'satire', 'comedy', 'quirky', 'charming', 'laugh'),
+        'fallback_hints': ('Witty', 'Playful', 'Clever'),
+    },
+    BlindDatePick.Mood.ADVENTUROUS: {
+        'keywords': ('journey', 'quest', 'space', 'voyage', 'ocean', 'expedition', 'empire', 'island', 'explore'),
+        'fallback_hints': ('Horizon', 'Quest', 'Odyssey'),
+    },
+}
+
+_HINT_STOPWORDS = frozenset({
+    'about', 'after', 'along', 'always', 'among', 'around', 'author', 'before',
+    'being', 'between', 'book', 'books', 'could', 'during', 'every', 'first',
+    'found', 'from', 'great', 'have', 'into', 'just', 'later', 'life', 'little',
+    'looks', 'many', 'more', 'most', 'much', 'must', 'never', 'novel', 'other',
+    'over', 'own', 'pages', 'read', 'reader', 'readers', 'said', 'some', 'story',
+    'such', 'than', 'that', 'their', 'them', 'then', 'there', 'these', 'they',
+    'this', 'those', 'through', 'time', 'under', 'until', 'very', 'what', 'when',
+    'where', 'which', 'while', 'with', 'without', 'world', 'would', 'years',
+})
+
+
+def format_page_range(pages: int | None) -> str:
+    """Return an approximate page-count bucket without revealing exact metadata."""
+    if not pages:
+        return '~250-350 pages'
+    if pages < 200:
+        return 'Under 200 pages'
+    if pages >= 500:
+        return '500+ pages'
+    low = (pages // 100) * 100
+    return f'{low}-{low + 100} pages'
+
+
+def generate_hint_words(book: Book, mood: str) -> str:
+    """Pick 3 safe hint words from the book's vibe/description, excluding title/author words."""
+    forbidden = {
+        tok.lower()
+        for tok in re.findall(r'[a-zA-Z]+', f'{book.title} {book.author}')
+    }
+    profile = MOOD_PROFILES.get(mood, MOOD_PROFILES[BlindDatePick.Mood.COZY])
+    candidates = re.findall(r'[a-zA-Z]{4,}', book.description or '')
+
+    chosen: list[str] = []
+    seen_lower: set[str] = set()
+    for word in candidates:
+        low = word.lower()
+        if (
+            low in _HINT_STOPWORDS
+            or low in forbidden
+            or low in seen_lower
+        ):
+            continue
+        seen_lower.add(low)
+        chosen.append(word.capitalize())
+        if len(chosen) >= 2:
+            break
+
+    for fallback in profile['fallback_hints']:
+        low = fallback.lower()
+        if low not in seen_lower and low not in forbidden:
+            seen_lower.add(low)
+            chosen.append(fallback)
+        if len(chosen) >= 3:
+            break
+
+    return ', '.join(chosen[:3])
+
+
+def pick_blind_date_book(
+    member: User,
+    category: Category | None = None,
+    mood: str = BlindDatePick.Mood.COZY,
+) -> BlindDatePick:
+    """Select an unborrowed, available book matching genre & mood for a Blind Date Mystery Pick."""
+    if mood not in MOOD_PROFILES:
+        raise CirculationError('Choose a valid reading mood.')
+    if not member.is_active_member:
+        raise CirculationError('Only active members can request a Mystery Pick.')
+
+    pool = (
+        Book.objects.filter(available_copies__gt=0)
+        .exclude(issues__member=member)
+        .select_related('category')
+    )
+    if category is not None:
+        pool = pool.filter(category=category)
+
+    candidates = list(pool)
+    if not candidates:
+        raise CirculationError(
+            'No unborrowed available books match that genre right now. Try another genre!'
+        )
+
+    # Prefer books not already pending/suggested for this member
+    already_picked_ids = set(
+        BlindDatePick.objects.filter(
+            member=member,
+            status__in=[
+                BlindDatePick.Status.SUGGESTED,
+                BlindDatePick.Status.PENDING_PICKUP,
+                BlindDatePick.Status.ISSUED,
+            ],
+        ).values_list('book_id', flat=True)
+    )
+    fresh_candidates = [b for b in candidates if b.pk not in already_picked_ids]
+    if fresh_candidates:
+        candidates = fresh_candidates
+
+    keywords = MOOD_PROFILES[mood]['keywords']
+    scored: list[tuple[int, Book]] = []
+    for book in candidates:
+        hay = f'{book.description} {book.category.name if book.category else ""}'.lower()
+        score = sum(2 for kw in keywords if kw in hay)
+        if mood == BlindDatePick.Mood.COZY and book.pages and 150 <= book.pages <= 360:
+            score += 1
+        elif mood == BlindDatePick.Mood.THOUGHTFUL and book.pages and book.pages >= 250:
+            score += 1
+        scored.append((score, book))
+
+    best_score = max(item[0] for item in scored)
+    top_books = [item[1] for item in scored if item[0] == best_score]
+    chosen_book = random.choice(top_books)
+
+    return BlindDatePick.objects.create(
+        member=member,
+        book=chosen_book,
+        genre=category or chosen_book.category,
+        mood=mood,
+        hint_words=generate_hint_words(chosen_book, mood),
+        page_range=format_page_range(chosen_book.pages),
+        status=BlindDatePick.Status.SUGGESTED,
+        is_revealed=False,
+    )
+
+
+def confirm_blind_date_pick(pick_id: int, member: User) -> BlindDatePick:
+    """Confirm a suggested Blind Date pick so librarians receive the wrapped issue request."""
+    pick = BlindDatePick.objects.select_related('book').filter(pk=pick_id, member=member).first()
+    if pick is None:
+        raise CirculationError('Blind Date pick not found.')
+    if pick.status != BlindDatePick.Status.SUGGESTED:
+        raise CirculationError('This Blind Date has already been confirmed.')
+    if pick.book.available_copies <= 0:
+        raise CirculationError('That mystery book was just checked out — please draw another!')
+    active_count = Issue.objects.filter(member=member, return_date__isnull=True).count()
+    if active_count >= MAX_ACTIVE_ISSUES:
+        raise CirculationError(
+            f'You already have {MAX_ACTIVE_ISSUES} active books checked out.'
+        )
+
+    pick.status = BlindDatePick.Status.PENDING_PICKUP
+    pick.save(update_fields=['status'])
+    return pick
+
+
+def cancel_blind_date_pick(pick_id: int, member: User) -> BlindDatePick:
+    """Cancel a suggested or pending-pickup Blind Date pick."""
+    pick = BlindDatePick.objects.filter(pk=pick_id, member=member).first()
+    if pick is None:
+        raise CirculationError('Blind Date pick not found.')
+    if pick.status not in (
+        BlindDatePick.Status.SUGGESTED,
+        BlindDatePick.Status.PENDING_PICKUP,
+    ):
+        raise CirculationError('Cannot cancel an issued Blind Date.')
+    pick.status = BlindDatePick.Status.CANCELLED
+    pick.save(update_fields=['status'])
+    return pick
+
+
+def reveal_blind_date_pick(pick_id: int, member: User) -> BlindDatePick:
+    """Unwrap an issued Blind Date pick so the member discovers the book title and cover."""
+    pick = BlindDatePick.objects.select_related('book').filter(pk=pick_id, member=member).first()
+    if pick is None:
+        raise CirculationError('Blind Date pick not found.')
+    if pick.status not in (BlindDatePick.Status.ISSUED, BlindDatePick.Status.RETURNED):
+        raise CirculationError('You can reveal your book only after the librarian issues it!')
+    if not pick.is_revealed:
+        pick.is_revealed = True
+        pick.save(update_fields=['is_revealed'])
+    return pick
+
+
+def rate_blind_date_pick(pick_id: int, member: User, rating: int) -> BlindDatePick:
+    """Store a 1-5 'Did the surprise work?' rating after the Blind Date book is returned."""
+    pick = BlindDatePick.objects.filter(pk=pick_id, member=member).first()
+    if pick is None:
+        raise CirculationError('Blind Date pick not found.')
+    if pick.status != BlindDatePick.Status.RETURNED:
+        raise CirculationError('You can rate the surprise after returning the book.')
+    if not (1 <= int(rating) <= 5):
+        raise CirculationError('Surprise rating must be between 1 and 5.')
+    pick.surprise_rating = int(rating)
+    pick.save(update_fields=['surprise_rating'])
+    return pick
+
+
+def add_six_months(start_date: date | None = None) -> date:
+    """Return a date 6 calendar months after start_date (or today)."""
+    ref = start_date or timezone.localdate()
+    total_months = ref.month - 1 + 6
+    target_year = ref.year + (total_months // 12)
+    target_month = (total_months % 12) + 1
+    last_day = calendar.monthrange(target_year, target_month)[1]
+    return date(target_year, target_month, min(ref.day, last_day))
+
+
+def create_time_capsule(
+    member: User,
+    book: Book,
+    raw_message: str,
+    deliver_on: date | None = None,
+) -> TimeCapsule:
+    """Save a sealed Time Capsule message to the member's future self (+6 months)."""
+    cleaned = (raw_message or '').strip()
+    if not cleaned:
+        raise CirculationError('Time capsule message cannot be empty.')
+    if len(cleaned) > 1000:
+        raise CirculationError('Time capsule message must be 1000 characters or fewer.')
+    return TimeCapsule.objects.create(
+        member=member,
+        book=book,
+        message=cleaned,
+        deliver_on=deliver_on or add_six_months(),
+        delivered=False,
+    )

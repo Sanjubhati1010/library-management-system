@@ -1,9 +1,11 @@
+import json
 import re
 from datetime import date, timedelta
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count, Exists, OuterRef, Q, Value
 from django.db.models.functions import Concat
@@ -13,11 +15,28 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.permissions import admin_required, safe_redirect, staff_required
-from catalog.models import Book
+from catalog.models import Book, BookNote, Category
+from catalog.services import create_book_note, validate_book_note_text
 
 from . import room_services, services
-from .forms import IssueBookForm, LostDamagedForm, ReturnBookForm, RoomBookingForm, RoomForm
-from .models import Issue, Notification, Reservation, Room, RoomBooking, Wishlist
+from .forms import (
+    BlindDateRequestForm,
+    IssueBookForm,
+    LostDamagedForm,
+    ReturnBookForm,
+    RoomBookingForm,
+    RoomForm,
+)
+from .models import (
+    BlindDatePick,
+    Issue,
+    Notification,
+    Reservation,
+    Room,
+    RoomBooking,
+    TimeCapsule,
+    Wishlist,
+)
 from .room_services import RoomBookingError
 from .services import CirculationError
 
@@ -79,6 +98,23 @@ def issue_book_view(request):
             Q(title__icontains=book_q) | Q(isbn__icontains=clean_isbn)
         )
 
+    books_list = list(books)
+    book_ids = [b.pk for b in books_list]
+    notes_by_book: dict[int, list[dict]] = {}
+    if book_ids:
+        for note in BookNote.objects.filter(
+            book_id__in=book_ids,
+            is_hidden=False,
+        ).order_by('-created_at', '-id'):
+            bucket = notes_by_book.setdefault(note.book_id, [])
+            if len(bucket) < 3:
+                bucket.append({
+                    'text': note.text,
+                    'date': note.created_at.strftime('%b %d, %Y'),
+                })
+    for b in books_list:
+        b.reader_notes_json = json.dumps(notes_by_book.get(b.pk, []))
+
     selected_member_id = request.POST.get('member') or request.GET.get('member') or ''
     selected_book_id = request.POST.get('book') or request.GET.get('book') or ''
 
@@ -105,13 +141,20 @@ def issue_book_view(request):
     else:
         form = IssueBookForm()
 
+    pending_blind_dates = list(
+        BlindDatePick.objects.filter(status=BlindDatePick.Status.PENDING_PICKUP)
+        .select_related('member', 'book', 'genre')
+        .order_by('created_at', 'id')
+    )
+
     return render(
         request,
         'circulation/issue_book.html',
         {
             'form': form,
             'members': members,
-            'books': books,
+            'books': books_list,
+            'pending_blind_dates': pending_blind_dates,
             'member_q': member_q,
             'book_q': book_q,
             'selected_member_id': str(selected_member_id),
@@ -124,32 +167,61 @@ def issue_book_view(request):
 
 @staff_required
 def return_book_view(request):
-    """Select an active issue, set return date, and calculate any overdue fine."""
+    """Select an active issue, set return date, optionally leave a pass-it-on note, and calculate fine."""
     if request.method == 'POST':
         form = ReturnBookForm(request.POST)
         if form.is_valid():
             issue_id = form.cleaned_data['issue_id']
             ret_date = form.cleaned_data.get('return_date') or timezone.localdate()
-            try:
-                issue = services.return_book(
-                    issue_id=issue_id,
-                    return_date=ret_date,
-                    actor=request.user,
-                )
-            except CirculationError as exc:
-                messages.error(request, str(exc))
+            raw_note = (form.cleaned_data.get('reader_note') or '').strip()
+            raw_capsule = (form.cleaned_data.get('time_capsule_message') or '').strip()
+            cleaned_note = ''
+            note_error = None
+            if raw_note:
+                try:
+                    cleaned_note = validate_book_note_text(raw_note)
+                except ValidationError as exc:
+                    note_error = exc.messages[0] if exc.messages else str(exc)
+
+            if note_error:
+                messages.error(request, note_error)
             else:
-                if issue.fine_amount > 0:
-                    messages.warning(
-                        request,
-                        f'Returned "{issue.book.title}". Overdue fine: Rs {issue.fine_amount}.',
+                try:
+                    issue = services.return_book(
+                        issue_id=issue_id,
+                        return_date=ret_date,
+                        actor=request.user,
                     )
+                except CirculationError as exc:
+                    messages.error(request, str(exc))
                 else:
-                    messages.success(
-                        request,
-                        f'Returned "{issue.book.title}" on time (Fine: Rs 0.00).',
-                    )
-                return redirect('circulation:return_book')
+                    if cleaned_note:
+                        create_book_note(
+                            book=issue.book,
+                            author=issue.member,
+                            raw_text=cleaned_note,
+                        )
+                    if raw_capsule:
+                        capsule = services.create_time_capsule(
+                            member=issue.member,
+                            book=issue.book,
+                            raw_message=raw_capsule,
+                        )
+                        messages.info(
+                            request,
+                            f'Time capsule sealed until {capsule.deliver_on:%b %d, %Y}.',
+                        )
+                    if issue.fine_amount > 0:
+                        messages.warning(
+                            request,
+                            f'Returned "{issue.book.title}". Overdue fine: Rs {issue.fine_amount}.',
+                        )
+                    else:
+                        messages.success(
+                            request,
+                            f'Returned "{issue.book.title}" on time (Fine: Rs 0.00).',
+                        )
+                    return redirect('circulation:return_book')
         else:
             messages.error(request, 'Invalid return submission.')
 
@@ -689,4 +761,196 @@ def room_delete_view(request, pk):
     room.delete()
     messages.info(request, f'Removed study room "{name}".')
     return redirect('circulation:room_manage')
+
+
+@login_required
+def blind_date_view(request):
+    """Mystery Pick Blind Date page: draw a wrapped pick, confirm, unwrap/reveal, and rate."""
+    categories = Category.objects.order_by('name')
+    if request.method == 'POST':
+        form = BlindDateRequestForm(request.POST, categories=categories)
+        if form.is_valid():
+            genre_id = form.cleaned_data.get('genre')
+            category = (
+                Category.objects.filter(pk=int(genre_id)).first()
+                if genre_id and str(genre_id).isdigit()
+                else None
+            )
+            mood = form.cleaned_data['mood']
+            try:
+                services.pick_blind_date_book(
+                    member=request.user,
+                    category=category,
+                    mood=mood,
+                )
+            except CirculationError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(
+                    request,
+                    'We wrapped a mystery volume for you! Review the 3 hints and confirm to send it to the desk.',
+                )
+                return redirect('circulation:blind_date')
+    else:
+        form = BlindDateRequestForm(categories=categories)
+
+    picks = list(
+        BlindDatePick.objects.filter(member=request.user)
+        .exclude(status=BlindDatePick.Status.CANCELLED)
+        .select_related('book', 'genre', 'issue')
+        .order_by('-created_at', '-id')
+    )
+    current_picks = [
+        p
+        for p in picks
+        if p.status in (
+            BlindDatePick.Status.SUGGESTED,
+            BlindDatePick.Status.PENDING_PICKUP,
+            BlindDatePick.Status.ISSUED,
+        )
+    ]
+    needs_rating_picks = [
+        p
+        for p in picks
+        if p.status == BlindDatePick.Status.RETURNED and p.surprise_rating is None
+    ]
+    past_picks = [
+        p
+        for p in picks
+        if p.status == BlindDatePick.Status.RETURNED and p.surprise_rating is not None
+    ]
+
+    return render(
+        request,
+        'circulation/blind_date.html',
+        {
+            'form': form,
+            'current_picks': current_picks,
+            'needs_rating_picks': needs_rating_picks,
+            'past_picks': past_picks,
+        },
+    )
+
+
+@login_required
+@require_POST
+def blind_date_confirm_view(request, pk):
+    """Confirm a suggested Blind Date pick and route it to the librarian issue desk."""
+    try:
+        services.confirm_blind_date_pick(pk, request.user)
+    except CirculationError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            'Confirmed! Visit the circulation desk — a librarian has your Blind Date request ready.',
+        )
+    return redirect('circulation:blind_date')
+
+
+@login_required
+@require_POST
+def blind_date_cancel_view(request, pk):
+    """Cancel an unissued Blind Date suggestion or pickup request."""
+    try:
+        services.cancel_blind_date_pick(pk, request.user)
+    except CirculationError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.info(request, 'Blind Date pick cleared. Feel free to draw a fresh mystery!')
+    return redirect('circulation:blind_date')
+
+
+@login_required
+@require_POST
+def blind_date_reveal_view(request, pk):
+    """Unwrap an issued Blind Date book so the member sees its title, author, and cover."""
+    try:
+        pick = services.reveal_blind_date_pick(pk, request.user)
+    except CirculationError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            f'Surprise unwrapped! Your Mystery Pick is "{pick.book.title}" by {pick.book.author}.',
+        )
+    return redirect('circulation:blind_date')
+
+
+@login_required
+@require_POST
+def blind_date_rate_view(request, pk):
+    """Save a 1-5 surprise rating after returning a Blind Date book."""
+    raw_rating = request.POST.get('surprise_rating', '')
+    if not str(raw_rating).isdigit():
+        messages.error(request, 'Please select a rating between 1 and 5.')
+        return redirect('circulation:blind_date')
+    try:
+        services.rate_blind_date_pick(pk, request.user, int(raw_rating))
+    except CirculationError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, 'Thanks for rating your Blind Date surprise!')
+    return redirect('circulation:blind_date')
+
+
+@login_required
+def my_capsules_view(request):
+    """Show sealed and opened Time Capsules, and allow sealing a capsule for returned books."""
+    returned_book_ids = list(
+        Issue.objects.filter(member=request.user, return_date__isnull=False)
+        .values_list('book_id', flat=True)
+        .distinct()
+    )
+    returned_books = Book.objects.filter(pk__in=returned_book_ids).order_by('title')
+
+    if request.method == 'POST':
+        book_id = request.POST.get('book_id', '')
+        raw_message = request.POST.get('message', '')
+        target_book = (
+            returned_books.filter(pk=int(book_id)).first()
+            if str(book_id).isdigit()
+            else None
+        )
+        if target_book is None:
+            messages.error(request, 'Select a book you have finished returning.')
+        else:
+            try:
+                capsule = services.create_time_capsule(
+                    member=request.user,
+                    book=target_book,
+                    raw_message=raw_message,
+                )
+            except CirculationError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(
+                    request,
+                    f'Time Capsule sealed for "{target_book.title}"! Unlocks on {capsule.deliver_on:%b %d, %Y}.',
+                )
+                return redirect('circulation:my_capsules')
+
+    capsules = list(
+        TimeCapsule.objects.filter(member=request.user)
+        .select_related('book')
+        .order_by('-delivered', 'deliver_on', '-created_at')
+    )
+    today = timezone.localdate()
+    opened_capsules = [c for c in capsules if c.delivered]
+    sealed_capsules = []
+    for c in capsules:
+        if not c.delivered:
+            c.days_until_open = max(0, (c.deliver_on - today).days)
+            sealed_capsules.append(c)
+
+    return render(
+        request,
+        'circulation/my_capsules.html',
+        {
+            'opened_capsules': opened_capsules,
+            'sealed_capsules': sealed_capsules,
+            'returned_books': returned_books,
+            'default_deliver_on': services.add_six_months(today),
+        },
+    )
 

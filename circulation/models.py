@@ -3,11 +3,11 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
-from catalog.models import Book
+from catalog.models import Book, Category
 
 
 class Issue(models.Model):
@@ -274,3 +274,102 @@ class RoomBooking(models.Model):
             f'{self.room.name} - {self.date} {self.start_time:%H:%M}-{self.end_time:%H:%M} '
             f'({self.member.username})'
         )
+
+
+class BlindDatePick(models.Model):
+    """Mystery book selection wrapped in brown paper until confirmed, issued, and revealed."""
+
+    class Mood(models.TextChoices):
+        COZY = 'cozy', 'Cozy'
+        THRILLING = 'thrilling', 'Thrilling'
+        THOUGHTFUL = 'thoughtful', 'Thoughtful'
+        FUNNY = 'funny', 'Funny'
+        ADVENTUROUS = 'adventurous', 'Adventurous'
+
+    class Status(models.TextChoices):
+        SUGGESTED = 'suggested', 'Suggested'
+        PENDING_PICKUP = 'pending_pickup', 'Pending Pickup'
+        ISSUED = 'issued', 'Issued'
+        RETURNED = 'returned', 'Returned'
+        CANCELLED = 'cancelled', 'Cancelled'
+
+    member = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='blind_date_picks',
+    )
+    book = models.ForeignKey(
+        Book,
+        on_delete=models.CASCADE,
+        related_name='blind_date_picks',
+    )
+    genre = models.ForeignKey(
+        Category,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='blind_date_picks',
+    )
+    mood = models.CharField(
+        max_length=20,
+        choices=Mood.choices,
+        default=Mood.COZY,
+    )
+    hint_words = models.CharField(max_length=120)
+    page_range = models.CharField(max_length=40)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.SUGGESTED,
+    )
+    is_revealed = models.BooleanField(default=False)
+    issue = models.OneToOneField(
+        Issue,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='blind_date_pick',
+    )
+    surprise_rating = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(5)],
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+    @property
+    def hint_list(self) -> list[str]:
+        return [w.strip() for w in (self.hint_words or '').split(',') if w.strip()]
+
+    def __str__(self) -> str:
+        return f'Blind Date ({self.get_mood_display()}) for {self.member.username} [{self.status}]'
+
+
+class TimeCapsule(models.Model):
+    """Message written by a member on returning a book, sealed for 6 months."""
+
+    member = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='time_capsules',
+    )
+    book = models.ForeignKey(
+        Book,
+        on_delete=models.CASCADE,
+        related_name='time_capsules',
+    )
+    message = models.TextField(max_length=1000)
+    deliver_on = models.DateField()
+    delivered = models.BooleanField(default=False)
+    delivered_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['deliver_on', '-created_at', '-id']
+
+    def __str__(self) -> str:
+        state = 'Opened' if self.delivered else f'Sealed until {self.deliver_on:%Y-%m-%d}'
+        return f'TimeCapsule by {self.member.username} for {self.book.title} ({state})'

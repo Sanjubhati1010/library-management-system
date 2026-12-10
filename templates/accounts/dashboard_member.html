@@ -126,7 +126,54 @@
                     </div>
                 {% endfor %}
             </div>
+            {% if community_goal.earned_community_badges %}
+                <div class="mt-3 pt-2 border-top d-flex flex-wrap align-items-center gap-2">
+                    <span class="small fw-semibold text-body-secondary">Community Reader:</span>
+                    {% for cb in community_goal.earned_community_badges %}
+                        <span class="lms-stamp lms-stamp-available" style="font-size: 0.68rem;">
+                            <i class="bi bi-people-fill me-1"></i>Community Reader ({{ cb.label }})
+                        </span>
+                    {% endfor %}
+                </div>
+            {% endif %}
         </div>
+    </div>
+</div>
+
+{% include 'analytics/_community_goal_card.html' with show_admin_form=False %}
+
+<div class="lms-card p-4 mb-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <div class="lms-eyebrow mb-1">{% trans "Opt-In Literary Match" %}</div>
+            <h2 class="h5 font-serif fw-bold mb-1">
+                <i class="bi bi-people-fill text-primary me-2"></i>{% trans "Reading Twin" %}
+            </h2>
+            {% if reading_twins.twins %}
+                <p class="small text-body-secondary mb-0">
+                    Matched with
+                    {% for tw in reading_twins.twins %}
+                        <span class="lms-pill lms-pill-success lms-mono">{{ tw.nickname }} ({{ tw.match_pct }}%)</span>
+                    {% endfor %}
+                </p>
+            {% elif reading_twins.opted_in %}
+                <p class="small text-body-secondary mb-0">
+                    Opted in as <strong class="lms-mono">{{ user.reading_twin_nickname }}</strong>.
+                    {% if reading_twins.reason == 'min_books' %}
+                        Borrow {{ 5|add:"0" }} books total to unlock matches ({{ reading_twins.member_book_count }}/5).
+                    {% else %}
+                        Check your Reading Twin page for newly matched readers!
+                    {% endif %}
+                </p>
+            {% else %}
+                <p class="small text-body-secondary mb-0">
+                    Opt in with a private nickname ("Show me my reading twin") to find readers with similar book tastes.
+                </p>
+            {% endif %}
+        </div>
+        <a href="{% url 'accounts:reading_twin' %}" class="btn btn-lms-primary btn-sm px-3 flex-shrink-0">
+            <i class="bi bi-sliders me-1"></i>{% trans "Reading Twin Settings & Matches" %}
+        </a>
     </div>
 </div>
 

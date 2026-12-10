@@ -25,6 +25,7 @@
                         <th>Returned On</th>
                         <th>Fine</th>
                         <th>Status</th>
+                        <th>Pass-It-On Note</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -60,6 +61,28 @@
                                     <span class="badge text-bg-danger rounded-pill">Overdue</span>
                                 {% else %}
                                     <span class="badge text-bg-primary rounded-pill">Issued</span>
+                                {% endif %}
+                            </td>
+                            <td style="min-width: 240px;">
+                                {% if issue.return_date %}
+                                    <form method="post" action="{% url 'catalog:add_book_note' issue.book.pk %}" class="d-flex gap-1">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                        <input
+                                            type="text"
+                                            name="text"
+                                            maxlength="200"
+                                            required
+                                            class="form-control form-control-sm"
+                                            placeholder="Leave a note for the next reader"
+                                            aria-label="Leave a note for the next reader of {{ issue.book.title }}"
+                                        >
+                                        <button type="submit" class="btn btn-lms-brass btn-sm text-nowrap">
+                                            Slip Note
+                                        </button>
+                                    </form>
+                                {% else %}
+                                    <span class="small text-body-secondary">Available after return</span>
                                 {% endif %}
                             </td>
                         </tr>

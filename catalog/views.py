@@ -5,7 +5,7 @@ import requests
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Avg, Count, F, Q
@@ -17,6 +17,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from accounts.permissions import admin_required, safe_redirect, staff_required
 from analytics.models import AuditLog
+from analytics.services import get_book_mini_map_context
 from circulation.models import Issue, Notification, Reservation, Wishlist
 from circulation.services import (
     notify_next_waiting_reservation,
@@ -26,13 +27,20 @@ from circulation.services import (
 from .forms import (
     BookDonationForm,
     BookForm,
+    BookNoteForm,
     BookRequestForm,
     BookRequestReviewForm,
     BookReviewForm,
     CategoryForm,
 )
-from .models import Book, BookDonation, BookRequest, BookReview, Category
-from .services import get_readers_also_borrowed, smart_search_books
+from .models import Book, BookDonation, BookNote, BookRequest, BookReview, Category
+from .services import (
+    create_book_note,
+    get_book_passport,
+    get_latest_reader_notes,
+    get_readers_also_borrowed,
+    smart_search_books,
+)
 
 OPEN_LIBRARY_BOOKS_URL = 'https://openlibrary.org/api/books'
 
@@ -211,11 +219,35 @@ def book_detail_view(request, pk):
         book=book,
         member=request.user,
     ).exists()
+    has_returned_before = Issue.objects.filter(
+        book=book,
+        member=request.user,
+        return_date__isnull=False,
+    ).exists()
     existing_review = next(
         (r for r in reviews if r.member_id == request.user.pk),
         None,
     )
     review_form = BookReviewForm(instance=existing_review)
+    note_form = BookNoteForm()
+
+    is_staff_viewer = bool(
+        request.user.is_superuser
+        or request.user.role in ('admin', 'librarian')
+    )
+    passport = get_book_passport(
+        book,
+        request.user,
+        avg_rating=avg_rating,
+        review_count=total_reviews,
+    )
+    latest_reader_notes = get_latest_reader_notes(book, limit=3)
+    moderation_notes = (
+        list(book.notes.select_related('author').all()[:20])
+        if is_staff_viewer
+        else []
+    )
+    active_tab = 'passport' if request.GET.get('tab') == 'passport' else 'overview'
 
     availability_percent = (
         round((book.available_copies / book.total_copies) * 100)
@@ -251,14 +283,62 @@ def book_detail_view(request, pk):
             'review_count': total_reviews,
             'rating_breakdown': rating_breakdown,
             'has_borrowed_before': has_borrowed_before,
+            'has_returned_before': has_returned_before,
             'existing_review': existing_review,
             'review_form': review_form,
+            'note_form': note_form,
+            'passport': passport,
+            'latest_reader_notes': latest_reader_notes,
+            'moderation_notes': moderation_notes,
+            'is_staff_viewer': is_staff_viewer,
+            'active_tab': active_tab,
+            'mini_map': get_book_mini_map_context(book),
             'availability_percent': availability_percent,
             'readers_also_borrowed': readers_also_borrowed,
             'more_by_author': more_by_author,
             'similar_books': similar_books,
         },
     )
+
+
+@login_required
+@require_POST
+def add_book_note_view(request, pk):
+    """Allow a member who has returned a book to leave an anonymous pass-it-on note."""
+    book = get_object_or_404(Book, pk=pk)
+    has_returned = Issue.objects.filter(
+        book=book,
+        member=request.user,
+        return_date__isnull=False,
+    ).exists()
+    if not has_returned:
+        raise PermissionDenied(
+            'You can only leave a pass-it-on note for books you have returned.'
+        )
+
+    raw_text = request.POST.get('text', '')
+    try:
+        create_book_note(book=book, author=request.user, raw_text=raw_text)
+    except ValidationError as exc:
+        messages.error(request, exc.messages[0] if exc.messages else str(exc))
+    else:
+        messages.success(
+            request,
+            f'Your anonymous note was slipped inside "{book.title}" for the next reader.',
+        )
+    return safe_redirect(request, reverse('catalog:book_detail', args=[book.pk]))
+
+
+@staff_required
+@require_POST
+def toggle_book_note_hide_view(request, pk):
+    """Hide or restore an inappropriate anonymous pass-it-on note (staff only)."""
+    note = get_object_or_404(BookNote.objects.select_related('book'), pk=pk)
+    note.is_hidden = not note.is_hidden
+    note.save(update_fields=['is_hidden'])
+    state_label = 'hidden' if note.is_hidden else 'restored'
+    messages.info(request, f'Pass-it-on note has been {state_label}.')
+    return safe_redirect(request, reverse('catalog:book_detail', args=[note.book_id]))
 
 
 @login_required

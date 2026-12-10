@@ -1,11 +1,13 @@
 import re
 from dataclasses import dataclass
 
+from django.core.exceptions import ValidationError
 from django.db.models import Count
+from django.utils import timezone
 
 from circulation.models import Issue
 
-from .models import Book
+from .models import Book, BookNote
 
 SMART_STOPWORDS = frozenset({
     'a', 'an', 'the', 'book', 'books', 'novel', 'novels', 'story', 'stories',
@@ -388,3 +390,179 @@ def smart_search_books(queryset, query: str) -> tuple[list[Book], ParsedSmartQue
         )
     )
     return [item[1] for item in scored], parsed
+
+
+def _format_passport_reader(member, can_see_full_names: bool) -> str:
+    """Return full reader name for staff, or privacy-preserving initials like 'R.V.' for members."""
+    if can_see_full_names:
+        return member.get_full_name() or member.username
+
+    first = (member.first_name or '').strip()
+    last = (member.last_name or '').strip()
+    if first and last:
+        return f'{first[0].upper()}.{last[0].upper()}.'
+    if first:
+        return f'{first[0].upper()}.'
+
+    parts = [p for p in re.split(r'[\s._-]+', (member.username or '').strip()) if p]
+    if len(parts) >= 2:
+        return f'{parts[0][0].upper()}.{parts[1][0].upper()}.'
+    if parts:
+        return f'{parts[0][0].upper()}.'
+    return 'R.'
+
+
+def get_book_passport(
+    book: Book,
+    viewer_user,
+    avg_rating: float | None = None,
+    review_count: int = 0,
+) -> dict:
+    """Build Book Passport statistics, auto-generated story lines, and privacy-scoped journey timeline."""
+    today = timezone.localdate()
+    can_see_full_names = bool(
+        viewer_user
+        and viewer_user.is_authenticated
+        and (viewer_user.is_superuser or viewer_user.role in ('admin', 'librarian'))
+    )
+    issues = list(
+        Issue.objects.filter(book=book)
+        .select_related('member')
+        .order_by('-issue_date', '-id')
+    )
+
+    total_borrowed = len(issues)
+    unique_readers = len({issue.member_id for issue in issues})
+    returned_issues = [issue for issue in issues if issue.return_date is not None]
+
+    if returned_issues:
+        total_kept = sum(
+            max(0, (issue.return_date - issue.issue_date).days)
+            for issue in returned_issues
+        )
+        avg_days_kept = round(total_kept / len(returned_issues), 1)
+    elif issues:
+        total_active_days = sum(
+            max(0, (today - issue.issue_date).days) for issue in issues
+        )
+        avg_days_kept = round(total_active_days / len(issues), 1)
+    else:
+        avg_days_kept = None
+
+    times_late = sum(
+        1 for issue in returned_issues if issue.return_date > issue.due_date
+    )
+
+    start_year = book.created_at.year if book.created_at else today.year
+    tagline_lines: list[str] = []
+    if total_borrowed == 0:
+        tagline_lines.append(
+            f'Freshly stamped and awaiting its first reader since {start_year}.'
+        )
+    else:
+        tagline_lines.append(
+            f"Travelled to {unique_readers} reader{'s' if unique_readers != 1 else ''} since {start_year}"
+        )
+        if returned_issues and times_late == 0:
+            tagline_lines.append('Never been late')
+        elif times_late == 1:
+            tagline_lines.append('Returned late just once')
+        elif times_late > 1:
+            tagline_lines.append(f'Returned late {times_late} times')
+
+        if total_borrowed >= 5:
+            tagline_lines.append('A frequent traveller')
+        elif avg_rating is not None and avg_rating >= 4.2 and review_count >= 2:
+            tagline_lines.append('A favourite stop for readers')
+        elif avg_days_kept is not None:
+            rounded_days = round(avg_days_kept)
+            tagline_lines.append(
+                f"Average stay: {rounded_days} day{'s' if rounded_days != 1 else ''}"
+            )
+
+    journey_entries = []
+    for idx, issue in enumerate(issues):
+        stamp_number = total_borrowed - idx
+        if issue.return_date is not None:
+            days_kept = max(0, (issue.return_date - issue.issue_date).days)
+            if issue.return_date > issue.due_date:
+                status_kind = 'late'
+                status_label = 'Late'
+            else:
+                status_kind = 'on_time'
+                status_label = 'On-time'
+        else:
+            days_kept = max(0, (today - issue.issue_date).days)
+            if issue.due_date < today:
+                status_kind = 'overdue'
+                status_label = 'Overdue now'
+            else:
+                status_kind = 'active'
+                status_label = 'Reading now'
+
+        journey_entries.append({
+            'stamp_number': stamp_number,
+            'month_year': issue.issue_date.strftime('%b %Y'),
+            'reader_label': _format_passport_reader(issue.member, can_see_full_names),
+            'days_kept': days_kept,
+            'status_kind': status_kind,
+            'status_label': status_label,
+            'is_returned': issue.return_date is not None,
+        })
+
+    return {
+        'added_date': book.created_at,
+        'total_borrowed': total_borrowed,
+        'unique_readers': unique_readers,
+        'avg_days_kept': avg_days_kept,
+        'times_late': times_late,
+        'avg_rating': avg_rating,
+        'review_count': review_count,
+        'tagline_lines': tagline_lines,
+        'journey_entries': journey_entries,
+        'can_see_full_names': can_see_full_names,
+    }
+
+
+BASIC_PROFANITY_WORDS = frozenset({
+    'damn', 'hell', 'shit', 'fuck', 'fucking', 'bitch', 'bastard',
+    'asshole', 'crap', 'dick', 'piss', 'slut', 'whore', 'idiot',
+    'moron', 'stupid', 'dumbass',
+})
+_PROFANITY_RE = re.compile(
+    r'\b(' + '|'.join(sorted(BASIC_PROFANITY_WORDS)) + r')\b',
+    re.IGNORECASE,
+)
+
+
+def validate_book_note_text(raw_text: str) -> str:
+    """Validate Pass-It-On note length (1-200 chars) and basic profanity rules."""
+    cleaned = ' '.join((raw_text or '').strip().split())
+    if not cleaned:
+        raise ValidationError('Please enter a short note for the next reader.')
+    if len(cleaned) > 200:
+        raise ValidationError('Pass-it-on notes must be 200 characters or fewer.')
+    if _PROFANITY_RE.search(cleaned):
+        raise ValidationError(
+            'Please keep your pass-it-on note friendly and free of inappropriate language.'
+        )
+    return cleaned
+
+
+def create_book_note(book: Book, author, raw_text: str) -> BookNote:
+    """Validate and quietly save an anonymous Pass-It-On note without notifying anyone."""
+    cleaned = validate_book_note_text(raw_text)
+    return BookNote.objects.create(
+        book=book,
+        author=author,
+        text=cleaned,
+        is_hidden=False,
+    )
+
+
+def get_latest_reader_notes(book: Book, limit: int = 3) -> list[BookNote]:
+    """Return the latest visible anonymous pass-it-on notes for a book."""
+    return list(
+        BookNote.objects.filter(book=book, is_hidden=False)
+        .order_by('-created_at', '-id')[:limit]
+    )

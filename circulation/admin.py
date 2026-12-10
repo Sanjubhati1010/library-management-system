@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Issue, Notification, Reservation, Room, RoomBooking, Wishlist
+from .models import BlindDatePick, Issue, Notification, Reservation, Room, RoomBooking, TimeCapsule, Wishlist
 
 
 @admin.register(Issue)
@@ -71,3 +71,21 @@ class RoomBookingAdmin(admin.ModelAdmin):
     list_display = ('room', 'member', 'date', 'start_time', 'end_time', 'status')
     list_filter = ('status', 'date', 'room')
     search_fields = ('room__name', 'member__username', 'purpose')
+
+
+@admin.register(BlindDatePick)
+class BlindDatePickAdmin(admin.ModelAdmin):
+    """Admin configuration for Blind Date with a Book picks."""
+
+    list_display = ('member', 'book', 'mood', 'status', 'is_revealed', 'surprise_rating', 'created_at')
+    list_filter = ('status', 'mood', 'is_revealed')
+    search_fields = ('member__username', 'book__title')
+
+
+@admin.register(TimeCapsule)
+class TimeCapsuleAdmin(admin.ModelAdmin):
+    """Admin configuration for member time capsules."""
+
+    list_display = ('member', 'book', 'deliver_on', 'delivered', 'created_at')
+    list_filter = ('delivered', 'deliver_on')
+    search_fields = ('member__username', 'book__title', 'message')

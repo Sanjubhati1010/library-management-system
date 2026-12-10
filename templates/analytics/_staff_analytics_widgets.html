@@ -377,3 +377,9 @@
 </div>
 
 {% include 'analytics/_leaderboards_widget.html' %}
+
+{% if user.is_superuser or user.role == 'admin' %}
+    {% include 'analytics/_community_goal_card.html' with show_admin_form=True %}
+{% else %}
+    {% include 'analytics/_community_goal_card.html' with show_admin_form=False %}
+{% endif %}

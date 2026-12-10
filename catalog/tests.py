@@ -14,7 +14,7 @@ from analytics.models import AuditLog
 from circulation.models import Issue, Notification
 
 from .forms import BookForm
-from .models import COVER_PALETTE, Book, BookDonation, BookRequest, BookReview, Category
+from .models import COVER_PALETTE, Book, BookDonation, BookNote, BookRequest, BookReview, Category
 from .services import get_readers_also_borrowed, smart_search_books
 
 User = get_user_model()
@@ -708,3 +708,181 @@ class CatalogTests(TestCase):
         self.assertContains(donations_page, self.member.username)
         dash = self.client.get(reverse('accounts:member_dashboard'))
         self.assertContains(dash, 'Top Donors')
+
+    def test_book_passport_privacy_metrics_and_journey_timeline(self):
+        from datetime import timedelta
+
+        book = Book.objects.create(
+            title='The Dispossessed',
+            author='Ursula K. Le Guin',
+            isbn='9780061054884',
+            category=self.fiction,
+            total_copies=3,
+            available_copies=3,
+        )
+        reader_rv = User.objects.create_user(
+            username='secret_rohan_id',
+            first_name='Rohan',
+            last_name='Verma',
+            password='Password123!',
+            role=User.Role.MEMBER,
+        )
+        reader_ak = User.objects.create_user(
+            username='secret_ananya_id',
+            first_name='Ananya',
+            last_name='Kapoor',
+            password='Password123!',
+            role=User.Role.MEMBER,
+        )
+        BookReview.objects.create(book=book, member=reader_rv, rating=5, comment='Brilliant.')
+
+        today = timezone.localdate()
+        # Loan 1: kept 6 days, returned on time
+        i1 = Issue.objects.create(
+            book=book,
+            member=reader_rv,
+            due_date=today - timedelta(days=10),
+            return_date=today - timedelta(days=14),
+        )
+        Issue.objects.filter(pk=i1.pk).update(issue_date=today - timedelta(days=20))
+
+        # Loan 2: kept 10 days, also returned on time
+        i2 = Issue.objects.create(
+            book=book,
+            member=reader_ak,
+            due_date=today,
+            return_date=today - timedelta(days=2),
+        )
+        Issue.objects.filter(pk=i2.pk).update(issue_date=today - timedelta(days=12))
+
+        # Member (different reader) views Book Passport: sees initials "R.V." & "A.K.", NEVER full names in Passport
+        self.client.force_login(self.member)
+        member_resp = self.client.get(reverse('catalog:book_detail', args=[book.pk]) + '?tab=passport')
+        self.assertEqual(member_resp.status_code, 200)
+        html = member_resp.content.decode('utf-8')
+        passport_section = html[html.index('id="passport-pane"'):html.index('<!-- Pass-It-On Notes')]
+        self.assertIn('Travelled to 2 readers', passport_section)
+        self.assertIn('Never been late', passport_section)
+        self.assertIn('8.0 days', passport_section)
+        self.assertIn('5.0 / 5', passport_section)
+        self.assertIn('R.V.', passport_section)
+        self.assertIn('A.K.', passport_section)
+        self.assertNotIn('Rohan Verma', passport_section)
+        self.assertNotIn('secret_rohan_id', passport_section)
+        self.assertNotIn('Ananya Kapoor', passport_section)
+        self.assertNotIn('secret_ananya_id', passport_section)
+        # Ananya did not write a review, so her name must not appear anywhere on the entire page
+        self.assertNotContains(member_resp, 'Ananya Kapoor')
+        self.assertNotContains(member_resp, 'secret_ananya_id')
+
+        # Staff viewer sees full reader names in Passport journey timeline
+        self.client.force_login(self.librarian)
+        staff_resp = self.client.get(reverse('catalog:book_detail', args=[book.pk]) + '?tab=passport')
+        self.assertEqual(staff_resp.status_code, 200)
+        staff_html = staff_resp.content.decode('utf-8')
+        staff_passport = staff_html[staff_html.index('id="passport-pane"'):staff_html.index('<!-- Pass-It-On Notes')]
+        self.assertIn('Rohan Verma', staff_passport)
+        self.assertIn('Ananya Kapoor', staff_passport)
+
+    def test_pass_it_on_notes_return_history_issue_profanity_and_moderation(self):
+        from datetime import timedelta
+
+        book = Book.objects.create(
+            title='Piranesi',
+            author='Susanna Clarke',
+            isbn='9781635575637',
+            category=self.fiction,
+            total_copies=2,
+            available_copies=1,
+        )
+        reader_one = User.objects.create_user(
+            username='note_reader_one',
+            first_name='Nisha',
+            last_name='Rao',
+            password='Password123!',
+            role=User.Role.MEMBER,
+        )
+        active_issue = Issue.objects.create(
+            book=book,
+            member=reader_one,
+            due_date=timezone.localdate() + timedelta(days=10),
+        )
+
+        # Member who never returned the book cannot post a pass-it-on note
+        self.client.force_login(self.member)
+        blocked_resp = self.client.post(
+            reverse('catalog:add_book_note', args=[book.pk]),
+            {'text': 'Trying to post without reading'},
+        )
+        self.assertEqual(blocked_resp.status_code, 403)
+
+        # 1. Return book via return_book_view with optional note
+        self.client.force_login(self.librarian)
+        profane_return = self.client.post(
+            reverse('circulation:return_book'),
+            {'issue_id': active_issue.pk, 'reader_note': 'This was total shit'},
+            follow=True,
+        )
+        self.assertContains(profane_return, 'friendly and free of inappropriate language')
+        active_issue.refresh_from_db()
+        self.assertIsNone(active_issue.return_date)
+
+        good_return = self.client.post(
+            reverse('circulation:return_book'),
+            {'issue_id': active_issue.pk, 'reader_note': 'Look closely at the tides in part three.'},
+            follow=True,
+        )
+        self.assertEqual(good_return.status_code, 200)
+        self.assertEqual(BookNote.objects.filter(book=book).count(), 1)
+        # Quiet: no Notification should be created for Pass-It-On notes
+        self.assertEqual(Notification.objects.count(), 0)
+
+        # 2. Reader adds more notes from history page; only latest 3 visible are displayed
+        self.client.force_login(reader_one)
+        history_page = self.client.get(reverse('accounts:my_history'))
+        self.assertContains(history_page, 'Leave a note for the next reader')
+
+        for i in range(1, 4):
+            self.client.post(
+                reverse('catalog:add_book_note', args=[book.pk]),
+                {'text': f'Quiet margin thought #{i}'},
+                follow=True,
+            )
+        # >200 chars rejected
+        too_long = self.client.post(
+            reverse('catalog:add_book_note', args=[book.pk]),
+            {'text': 'x' * 201},
+            follow=True,
+        )
+        self.assertContains(too_long, '200 characters or fewer')
+        self.assertEqual(BookNote.objects.filter(book=book).count(), 4)
+        self.assertEqual(Notification.objects.count(), 0)
+
+        # Viewing book detail as another member shows latest 3 notes anonymously
+        self.client.force_login(self.member)
+        detail = self.client.get(reverse('catalog:book_detail', args=[book.pk]))
+        self.assertContains(detail, 'Notes from earlier readers')
+        self.assertContains(detail, 'Quiet margin thought #3')
+        self.assertContains(detail, 'Quiet margin thought #2')
+        self.assertContains(detail, 'Quiet margin thought #1')
+        self.assertNotContains(detail, 'Look closely at the tides in part three.')
+        # Note author's identity must stay anonymous
+        self.assertNotContains(detail, 'Nisha Rao')
+        self.assertNotContains(detail, 'note_reader_one')
+
+        # Issuing page includes latest notes in data attribute for summary panel
+        self.client.force_login(self.librarian)
+        issue_page = self.client.get(reverse('circulation:issue_book'))
+        self.assertContains(issue_page, 'Notes from earlier readers')
+        self.assertContains(issue_page, 'Quiet margin thought #3')
+
+        # 3. Staff can hide a note; hidden note disappears from public display
+        latest_note = BookNote.objects.filter(book=book).first()
+        self.client.post(reverse('catalog:toggle_book_note_hide', args=[latest_note.pk]))
+        latest_note.refresh_from_db()
+        self.assertTrue(latest_note.is_hidden)
+
+        self.client.force_login(self.member)
+        detail_after_hide = self.client.get(reverse('catalog:book_detail', args=[book.pk]))
+        self.assertNotContains(detail_after_hide, 'Quiet margin thought #3')
+        self.assertContains(detail_after_hide, 'Look closely at the tides in part three.')

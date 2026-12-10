@@ -48,4 +48,11 @@ urlpatterns = [
     path('rooms/manage/', views.room_manage_view, name='room_manage'),
     path('rooms/manage/<int:pk>/edit/', views.room_edit_view, name='room_edit'),
     path('rooms/manage/<int:pk>/delete/', views.room_delete_view, name='room_delete'),
+    # Blind Date With a Book (Mystery Pick) & Time Capsules
+    path('blind-date/', views.blind_date_view, name='blind_date'),
+    path('blind-date/<int:pk>/confirm/', views.blind_date_confirm_view, name='blind_date_confirm'),
+    path('blind-date/<int:pk>/cancel/', views.blind_date_cancel_view, name='blind_date_cancel'),
+    path('blind-date/<int:pk>/reveal/', views.blind_date_reveal_view, name='blind_date_reveal'),
+    path('blind-date/<int:pk>/rate/', views.blind_date_rate_view, name='blind_date_rate'),
+    path('capsules/', views.my_capsules_view, name='my_capsules'),
 ]

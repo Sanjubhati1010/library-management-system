@@ -31,6 +31,8 @@ urlpatterns = [
         name='send_overdue_reminder',
     ),
     path('audit-logs/', views.audit_log_list_view, name='audit_logs'),
+    path('shelf-map/', views.shelf_map_view, name='shelf_map'),
+    path('community-goal/', views.set_community_goal_view, name='set_community_goal'),
     path('inventory-health/', views.inventory_health_view, name='inventory_health'),
     path('lost-damaged/', views.lost_damaged_report_view, name='lost_damaged_report'),
     path('reports/', views.reports_page_view, name='reports'),

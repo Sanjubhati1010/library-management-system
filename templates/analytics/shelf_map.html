@@ -1,0 +1,482 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "Visual Shelf Map" %} - LibraryHub{% endblock %}
+
+{% block extra_css %}
+<style>
+    .lms-floorplan-wrap {
+        position: relative;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .lms-floorplan-svg {
+        display: block;
+        width: 100%;
+        min-width: 700px;
+        height: auto;
+        user-select: none;
+    }
+
+    .lms-aisle-band {
+        fill: var(--bs-tertiary-bg, #efe7d8);
+        stroke: var(--bs-border-color, #d8cdba);
+        stroke-width: 1;
+        rx: 10;
+    }
+
+    .lms-aisle-title {
+        fill: var(--bs-body-color, #1f1b16);
+        font-family: 'Fraunces', Georgia, serif;
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    .lms-entrance-bar {
+        fill: rgba(31, 77, 58, 0.14);
+        stroke: #1f4d3a;
+        stroke-width: 1.5;
+        stroke-dasharray: 4 3;
+    }
+
+    [data-bs-theme="dark"] .lms-entrance-bar {
+        fill: rgba(74, 158, 121, 0.16);
+        stroke: #66b892;
+    }
+
+    .lms-entrance-text {
+        fill: #1f4d3a;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+    }
+
+    [data-bs-theme="dark"] .lms-entrance-text {
+        fill: #84d3ae;
+    }
+
+    .lms-shelf-block {
+        cursor: pointer;
+        transition: transform 0.15s ease, filter 0.15s ease;
+    }
+
+    .lms-shelf-block:hover,
+    .lms-shelf-block:focus-visible {
+        filter: brightness(1.06);
+        outline: none;
+    }
+
+    .lms-shelf-rect {
+        stroke-width: 1.5;
+        rx: 7;
+        transition: fill 0.2s ease, stroke 0.2s ease;
+    }
+
+    .lms-shelf-label {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 11px;
+        font-weight: 700;
+        pointer-events: none;
+    }
+
+    .lms-shelf-sub {
+        font-family: 'DM Sans', sans-serif;
+        font-size: 10px;
+        pointer-events: none;
+    }
+
+    /* Heatmap palette (Light Paper theme) */
+    .heat-0 .lms-shelf-rect { fill: #e6dfd1; stroke: #c4b8a2; }
+    .heat-0 .lms-shelf-label, .heat-0 .lms-shelf-sub { fill: #4a4238; }
+
+    .heat-1 .lms-shelf-rect { fill: #cfe2d5; stroke: #76a686; }
+    .heat-1 .lms-shelf-label, .heat-1 .lms-shelf-sub { fill: #163726; }
+
+    .heat-2 .lms-shelf-rect { fill: #ead496; stroke: #b8860b; }
+    .heat-2 .lms-shelf-label, .heat-2 .lms-shelf-sub { fill: #3f2b04; }
+
+    .heat-3 .lms-shelf-rect { fill: #1f4d3a; stroke: #143628; }
+    .heat-3 .lms-shelf-label, .heat-3 .lms-shelf-sub { fill: #f7f1e5; }
+
+    .heat-4 .lms-shelf-rect { fill: #c2562f; stroke: #8f3a1c; }
+    .heat-4 .lms-shelf-label, .heat-4 .lms-shelf-sub { fill: #fff8f2; }
+
+    /* Heatmap palette (Dark Midnight Library theme) */
+    [data-bs-theme="dark"] .heat-0 .lms-shelf-rect { fill: #2a241e; stroke: #4b4137; }
+    [data-bs-theme="dark"] .heat-0 .lms-shelf-label, [data-bs-theme="dark"] .heat-0 .lms-shelf-sub { fill: #c9bfb0; }
+
+    [data-bs-theme="dark"] .heat-1 .lms-shelf-rect { fill: #264738; stroke: #498769; }
+    [data-bs-theme="dark"] .heat-1 .lms-shelf-label, [data-bs-theme="dark"] .heat-1 .lms-shelf-sub { fill: #e3f3eb; }
+
+    [data-bs-theme="dark"] .heat-2 .lms-shelf-rect { fill: #8a6412; stroke: #d4a634; }
+    [data-bs-theme="dark"] .heat-2 .lms-shelf-label, [data-bs-theme="dark"] .heat-2 .lms-shelf-sub { fill: #fff7e0; }
+
+    [data-bs-theme="dark"] .heat-3 .lms-shelf-rect { fill: #2c6d52; stroke: #64b491; }
+    [data-bs-theme="dark"] .heat-3 .lms-shelf-label, [data-bs-theme="dark"] .heat-3 .lms-shelf-sub { fill: #f4f1ea; }
+
+    [data-bs-theme="dark"] .heat-4 .lms-shelf-rect { fill: #c2562f; stroke: #ef8a63; }
+    [data-bs-theme="dark"] .heat-4 .lms-shelf-label, [data-bs-theme="dark"] .heat-4 .lms-shelf-sub { fill: #fff8f2; }
+
+    /* Layout mode neutral override */
+    .lms-floorplan-svg.is-layout-mode .lms-shelf-rect {
+        fill: var(--bs-body-bg, #f7f1e5) !important;
+        stroke: #1f4d3a !important;
+    }
+    .lms-floorplan-svg.is-layout-mode .lms-shelf-label,
+    .lms-floorplan-svg.is-layout-mode .lms-shelf-sub {
+        fill: var(--bs-body-color, #1f1b16) !important;
+    }
+    [data-bs-theme="dark"] .lms-floorplan-svg.is-layout-mode .lms-shelf-rect {
+        stroke: #b8860b !important;
+    }
+
+    .lms-shelf-block.is-selected .lms-shelf-rect {
+        stroke: #b8860b !important;
+        stroke-width: 3 !important;
+    }
+
+    .lms-map-tooltip {
+        position: fixed;
+        z-index: 1090;
+        pointer-events: none;
+        max-width: 270px;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22);
+    }
+
+    .lms-legend-swatch {
+        width: 14px;
+        height: 14px;
+        border-radius: 4px;
+        display: inline-block;
+        border: 1px solid rgba(0, 0, 0, 0.2);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="lms-card lms-card-accent-top p-4 p-md-5 mb-4">
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+        <div>
+            <div class="lms-eyebrow mb-1">{% trans "Reading Room Floor Plan" %}</div>
+            <h1 class="h2 font-serif fw-bold mb-1">
+                <i class="bi bi-map me-2 text-primary"></i>{% trans "Visual Shelf Map" %}
+            </h1>
+            <p class="text-body-secondary small mb-0">
+                {% trans "Interactive aisle and shelf heatmap showing borrow intensity, top titles per shelf, and placement suggestions." %}
+            </p>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="btn-group btn-group-sm" role="group" aria-label="Timeframe switch">
+                <a href="?days=30" class="btn {% if days == 30 %}btn-lms-primary{% else %}btn-lms-brass{% endif %}">
+                    Last 30 Days
+                </a>
+                <a href="?days=90" class="btn {% if days == 90 %}btn-lms-primary{% else %}btn-lms-brass{% endif %}">
+                    Last 90 Days
+                </a>
+            </div>
+            <button
+                type="button"
+                id="toggleHeatmapModeBtn"
+                class="btn btn-lms-brass btn-sm px-3"
+                aria-pressed="true"
+            >
+                <i class="bi bi-thermometer-half me-1"></i><span>Heatmap: On</span>
+            </button>
+        </div>
+    </div>
+</section>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="lms-card p-3 h-100">
+            <div class="small text-body-secondary">Mapped Books</div>
+            <div class="h4 font-serif fw-bold mb-0 lms-mono">{{ total_mapped_books }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="lms-card p-3 h-100">
+            <div class="small text-body-secondary">Borrows ({{ days }}d)</div>
+            <div class="h4 font-serif fw-bold mb-0 lms-mono">{{ total_borrows_window }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="lms-card p-3 h-100">
+            <div class="small text-body-secondary">Busiest Shelf</div>
+            <div class="h5 font-serif fw-bold mb-0">
+                {% if busiest_cell %}{{ busiest_cell.short_name }}{% else %}—{% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="lms-card p-3 h-100">
+            <div class="small text-body-secondary">Cold Shelves (90d)</div>
+            <div class="h4 font-serif fw-bold mb-0 lms-mono text-danger">{{ cold_cells|length }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-8">
+        <div class="lms-card p-4 h-100">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <h2 class="h5 font-serif fw-bold mb-0">
+                    {% trans "Library Floor Plan" %}
+                    <span class="small fw-normal text-body-secondary">({{ days }}-day borrow intensity)</span>
+                </h2>
+                <div class="d-flex flex-wrap align-items-center gap-2 small">
+                    <span class="text-body-secondary">Cool</span>
+                    <span class="lms-legend-swatch" style="background: #e6dfd1;"></span>
+                    <span class="lms-legend-swatch" style="background: #cfe2d5;"></span>
+                    <span class="lms-legend-swatch" style="background: #ead496;"></span>
+                    <span class="lms-legend-swatch" style="background: #1f4d3a;"></span>
+                    <span class="lms-legend-swatch" style="background: #c2562f;"></span>
+                    <span class="text-body-secondary">Hot</span>
+                </div>
+            </div>
+
+            <div class="lms-floorplan-wrap rounded-3 border p-2 bg-body-tertiary">
+                <svg
+                    id="libraryFloorPlanSvg"
+                    class="lms-floorplan-svg"
+                    viewBox="0 0 {{ svg_width }} {{ svg_height }}"
+                    role="img"
+                    aria-label="Visual library floor plan with aisles and shelves"
+                >
+                    {% for band in aisle_bands %}
+                        <g class="lms-aisle-group">
+                            <rect
+                                class="lms-aisle-band"
+                                x="{{ band.x }}"
+                                y="{{ band.y }}"
+                                width="{{ band.width }}"
+                                height="{{ band.height }}"
+                            />
+                            <text
+                                class="lms-aisle-title"
+                                x="{{ band.center_x }}"
+                                y="34"
+                                text-anchor="middle"
+                            >
+                                {{ band.label }}
+                            </text>
+
+                            {% for cell in band.cells %}
+                                <g
+                                    class="lms-shelf-block heat-{{ cell.heat_level }}"
+                                    tabindex="0"
+                                    role="button"
+                                    aria-label="{{ cell.label }}: {{ cell.borrows }} borrows, {{ cell.book_count }} books"
+                                    data-shelf="{{ cell.label }}"
+                                    data-borrows="{{ cell.borrows }}"
+                                    data-borrows90="{{ cell.borrows_90d }}"
+                                    data-books="{{ cell.book_count }}"
+                                    data-top-book="{{ cell.top_book_title|escape }}"
+                                    data-top-author="{{ cell.top_book_author|escape }}"
+                                >
+                                    <title>{{ cell.label }} | {{ cell.borrows }} borrows ({{ days }}d) | Top: {{ cell.top_book_title|default:"Empty shelf" }}</title>
+                                    <rect
+                                        class="lms-shelf-rect"
+                                        x="{{ cell.x }}"
+                                        y="{{ cell.y }}"
+                                        width="{{ cell.width }}"
+                                        height="{{ cell.height }}"
+                                    />
+                                    <text
+                                        class="lms-shelf-label"
+                                        x="{{ cell.x|add:46 }}"
+                                        y="{{ cell.y|add:22 }}"
+                                        text-anchor="middle"
+                                    >
+                                        Shelf {{ cell.shelf }}
+                                    </text>
+                                    <text
+                                        class="lms-shelf-sub"
+                                        x="{{ cell.x|add:46 }}"
+                                        y="{{ cell.y|add:40 }}"
+                                        text-anchor="middle"
+                                    >
+                                        {{ cell.borrows }}b &middot; {{ cell.book_count }} vol
+                                    </text>
+                                </g>
+                            {% endfor %}
+                        </g>
+                    {% endfor %}
+
+                    <g transform="translate(20, {{ entrance_y }})">
+                        <rect
+                            class="lms-entrance-bar"
+                            x="0"
+                            y="0"
+                            width="{{ entrance_w }}"
+                            height="26"
+                            rx="6"
+                        />
+                        <text
+                            class="lms-entrance-text"
+                            x="12"
+                            y="17"
+                        >
+                            ENTRANCE &amp; CIRCULATION DESK
+                        </text>
+                    </g>
+                </svg>
+            </div>
+            <p class="small text-body-secondary mt-2 mb-0">
+                Hover or tap any shelf block to inspect borrow volume, top book, and holdings.
+            </p>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="lms-card p-4 mb-4">
+            <div class="lms-eyebrow mb-1">{% trans "Merchandising Insights" %}</div>
+            <h2 class="h5 font-serif fw-bold mb-3">
+                <i class="bi bi-lightbulb text-warning me-2"></i>{% trans "Suggestions" %}
+            </h2>
+            {% if suggestions %}
+                <div class="d-grid gap-3">
+                    {% for item in suggestions %}
+                        <div class="p-3 rounded-3 border {% if item.kind == 'hot' %}bg-warning-subtle border-warning-subtle{% else %}bg-body-tertiary{% endif %}">
+                            <div class="d-flex align-items-start gap-2">
+                                <i class="bi {{ item.icon }} {% if item.kind == 'hot' %}text-danger{% else %}text-primary{% endif %} mt-1 flex-shrink-0"></i>
+                                <div class="small">
+                                    <div class="fw-semibold mb-1">{{ item.text }}</div>
+                                    {% if item.top_book_title and item.top_book_pk %}
+                                        <div>
+                                            Top book:
+                                            <a href="{% url 'catalog:book_detail' item.top_book_pk %}" class="text-decoration-none fw-medium">
+                                                {{ item.top_book_title }}
+                                            </a>
+                                        </div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="small text-body-secondary mb-0">{% trans "No shelf placement anomalies detected yet." %}</p>
+            {% endif %}
+        </div>
+
+        <div class="lms-card p-4" id="shelfInspectorCard">
+            <div class="lms-eyebrow mb-1">{% trans "Selected Shelf" %}</div>
+            <h2 class="h5 font-serif fw-bold mb-2" id="inspectorTitle">
+                {% if busiest_cell %}{{ busiest_cell.label }}{% else %}Click a shelf block{% endif %}
+            </h2>
+            <p class="small text-body-secondary lms-mono mb-2" id="inspectorMeta">
+                {% if busiest_cell %}
+                    {{ busiest_cell.borrows }} borrows ({{ days }}d) &middot; {{ busiest_cell.book_count }} titles
+                {% else %}
+                    Select a shelf on the SVG map to inspect.
+                {% endif %}
+            </p>
+            <div class="small" id="inspectorTopBook">
+                {% if busiest_cell and busiest_cell.top_book_title %}
+                    Top book: <strong>{{ busiest_cell.top_book_title }}</strong> ({{ busiest_cell.top_book_author }})
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="shelfMapTooltip" class="lms-card p-3 lms-map-tooltip d-none">
+    <div class="fw-bold font-serif small" id="tooltipShelf"></div>
+    <div class="lms-mono small text-primary mt-1" id="tooltipBorrows"></div>
+    <div class="small text-body-secondary mt-1" id="tooltipTopBook"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const svg = document.getElementById('libraryFloorPlanSvg');
+    const toggleBtn = document.getElementById('toggleHeatmapModeBtn');
+    const tooltip = document.getElementById('shelfMapTooltip');
+    const tipShelf = document.getElementById('tooltipShelf');
+    const tipBorrows = document.getElementById('tooltipBorrows');
+    const tipTop = document.getElementById('tooltipTopBook');
+    const inspectorTitle = document.getElementById('inspectorTitle');
+    const inspectorMeta = document.getElementById('inspectorMeta');
+    const inspectorTop = document.getElementById('inspectorTopBook');
+    const blocks = Array.from(document.querySelectorAll('.lms-shelf-block'));
+
+    if (toggleBtn && svg) {
+        toggleBtn.addEventListener('click', function () {
+            const isLayout = svg.classList.toggle('is-layout-mode');
+            const heatmapOn = !isLayout;
+            toggleBtn.setAttribute('aria-pressed', heatmapOn ? 'true' : 'false');
+            toggleBtn.querySelector('span').textContent = heatmapOn ? 'Heatmap: On' : 'Heatmap: Off';
+        });
+    }
+
+    function showTooltip(block, x, y) {
+        if (!tooltip) return;
+        const shelf = block.dataset.shelf || '';
+        const borrows = block.dataset.borrows || '0';
+        const books = block.dataset.books || '0';
+        const topTitle = block.dataset.topBook || '';
+        const topAuthor = block.dataset.topAuthor || '';
+
+        tipShelf.textContent = shelf;
+        tipBorrows.textContent = `${borrows} borrow(s) in last {{ days }}d · ${books} book(s)`;
+        tipTop.textContent = topTitle
+            ? `Top book: ${topTitle}${topAuthor ? ' — ' + topAuthor : ''}`
+            : 'No books currently assigned to this shelf.';
+
+        tooltip.classList.remove('d-none');
+        const left = Math.min(window.innerWidth - 285, Math.max(12, x + 14));
+        const top = Math.min(window.innerHeight - 130, Math.max(12, y + 14));
+        tooltip.style.left = `${left}px`;
+        tooltip.style.top = `${top}px`;
+    }
+
+    function selectBlock(block) {
+        blocks.forEach((b) => b.classList.remove('is-selected'));
+        block.classList.add('is-selected');
+        if (inspectorTitle) inspectorTitle.textContent = block.dataset.shelf || '';
+        if (inspectorMeta) {
+            inspectorMeta.textContent = `${block.dataset.borrows || 0} borrows ({{ days }}d) · ${block.dataset.borrows90 || 0} borrows (90d) · ${block.dataset.books || 0} titles`;
+        }
+        if (inspectorTop) {
+            const title = block.dataset.topBook || '';
+            const author = block.dataset.topAuthor || '';
+            inspectorTop.textContent = title
+                ? `Top book: ${title}${author ? ' (' + author + ')' : ''}`
+                : 'No books on this shelf yet.';
+        }
+    }
+
+    blocks.forEach(function (block) {
+        block.addEventListener('mouseenter', function (e) {
+            showTooltip(block, e.clientX, e.clientY);
+        });
+        block.addEventListener('mousemove', function (e) {
+            showTooltip(block, e.clientX, e.clientY);
+        });
+        block.addEventListener('mouseleave', function () {
+            if (tooltip) tooltip.classList.add('d-none');
+        });
+        block.addEventListener('focus', function () {
+            const rect = block.getBoundingClientRect();
+            showTooltip(block, rect.left + 20, rect.top + 10);
+        });
+        block.addEventListener('blur', function () {
+            if (tooltip) tooltip.classList.add('d-none');
+        });
+        block.addEventListener('click', function () {
+            selectBlock(block);
+        });
+        block.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                selectBlock(block);
+            }
+        });
+    });
+})();
+</script>
+{% endblock %}

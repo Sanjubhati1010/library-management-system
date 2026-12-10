@@ -11,10 +11,19 @@ from django.urls import reverse
 from django.utils import timezone
 
 from analytics.models import AuditLog
-from catalog.models import Book
+from catalog.models import Book, Category
 
 from . import room_services, services
-from .models import Issue, Notification, Reservation, Room, RoomBooking, Wishlist
+from .models import (
+    BlindDatePick,
+    Issue,
+    Notification,
+    Reservation,
+    Room,
+    RoomBooking,
+    TimeCapsule,
+    Wishlist,
+)
 from .room_services import RoomBookingError
 from .services import CirculationError, calculate_fine
 
@@ -675,4 +684,183 @@ class ReservationNotificationWishlistFlowTests(TestCase):
         self.assertEqual(ok_cancel.status_code, 200)
         booking.refresh_from_db()
         self.assertEqual(booking.status, RoomBooking.Status.CANCELLED)
+
+    def test_blind_date_draw_privacy_confirm_issue_reveal_return_and_rating(self):
+        cozy_cat = Category.objects.create(name='Cozy Mystery')
+        already_read = self.book
+        already_read.category = cozy_cat
+        already_read.save(update_fields=['category'])
+
+        # Member1 already borrowed `already_read` previously -> must never be picked
+        prior_issue = services.issue_book(already_read.pk, self.member1.pk)
+        services.return_book(prior_issue.pk)
+
+        mystery_book = Book.objects.create(
+            title='The Thursday Tea Secret',
+            author='Agatha Mockingbird',
+            isbn='9780143129999',
+            category=cozy_cat,
+            pages=285,
+            description='A warm village tale of friendship, fireside clues, and gentle autumn puzzles.',
+            total_copies=2,
+            available_copies=2,
+        )
+
+        # Member draws a Blind Date pick in Cozy Mystery / cozy mood
+        self.client.force_login(self.member1)
+        draw_resp = self.client.post(
+            reverse('circulation:blind_date'),
+            {'genre': str(cozy_cat.pk), 'mood': BlindDatePick.Mood.COZY},
+            follow=True,
+        )
+        self.assertEqual(draw_resp.status_code, 200)
+
+        pick = BlindDatePick.objects.get(member=self.member1)
+        self.assertEqual(pick.book_id, mystery_book.pk)
+        self.assertEqual(pick.status, BlindDatePick.Status.SUGGESTED)
+        self.assertFalse(pick.is_revealed)
+        self.assertEqual(len(pick.hint_list), 3)
+
+        # Wrapped state hides title & author completely and shows brown paper wrapper + hints + page range
+        self.assertContains(draw_resp, 'lms-brown-paper')
+        self.assertContains(draw_resp, '200-300 pages')
+        for hint in pick.hint_list:
+            self.assertContains(draw_resp, hint)
+        self.assertNotContains(draw_resp, mystery_book.title)
+        self.assertNotContains(draw_resp, mystery_book.author)
+
+        # Member confirms -> moves to PENDING_PICKUP
+        confirm_resp = self.client.post(
+            reverse('circulation:blind_date_confirm', args=[pick.pk]),
+            follow=True,
+        )
+        self.assertEqual(confirm_resp.status_code, 200)
+        pick.refresh_from_db()
+        self.assertEqual(pick.status, BlindDatePick.Status.PENDING_PICKUP)
+        self.assertNotContains(confirm_resp, mystery_book.title)
+
+        # Librarian sees the Blind Date request on Issue Book page and issues it
+        librarian = User.objects.create_user(
+            username='bd_librarian',
+            password='Password123!',
+            role=User.Role.LIBRARIAN,
+        )
+        self.client.force_login(librarian)
+        issue_desk = self.client.get(reverse('circulation:issue_book'))
+        self.assertContains(issue_desk, 'Blind Date')
+        self.assertContains(issue_desk, self.member1.username)
+
+        issue_resp = self.client.post(
+            reverse('circulation:issue_book'),
+            {'member': self.member1.pk, 'book': mystery_book.pk},
+            follow=True,
+        )
+        self.assertEqual(issue_resp.status_code, 200)
+        pick.refresh_from_db()
+        self.assertEqual(pick.status, BlindDatePick.Status.ISSUED)
+        self.assertIsNotNone(pick.issue_id)
+        self.assertFalse(pick.is_revealed)
+
+        # Member now sees Reveal button, STILL wrapped until clicked
+        self.client.force_login(self.member1)
+        pre_reveal = self.client.get(reverse('circulation:blind_date'))
+        self.assertContains(pre_reveal, 'id="revealBlindDateBtn"')
+        self.assertNotContains(pre_reveal, mystery_book.title)
+
+        # Member clicks Reveal -> unwrap animation + title/author shown
+        reveal_resp = self.client.post(
+            reverse('circulation:blind_date_reveal', args=[pick.pk]),
+            follow=True,
+        )
+        self.assertEqual(reveal_resp.status_code, 200)
+        pick.refresh_from_db()
+        self.assertTrue(pick.is_revealed)
+        self.assertContains(reveal_resp, 'lms-unwrap-reveal')
+        self.assertContains(reveal_resp, mystery_book.title)
+        self.assertContains(reveal_resp, mystery_book.author)
+
+        # Return the book -> Blind Date asks "Did the surprise work?" and stores 1-5 rating
+        services.return_book(pick.issue_id)
+        pick.refresh_from_db()
+        self.assertEqual(pick.status, BlindDatePick.Status.RETURNED)
+
+        after_return = self.client.get(reverse('circulation:blind_date'))
+        self.assertContains(after_return, 'Did the surprise work?')
+
+        rate_resp = self.client.post(
+            reverse('circulation:blind_date_rate', args=[pick.pk]),
+            {'surprise_rating': '5'},
+            follow=True,
+        )
+        self.assertEqual(rate_resp.status_code, 200)
+        pick.refresh_from_db()
+        self.assertEqual(pick.surprise_rating, 5)
+        self.assertContains(rate_resp, '5/5')
+
+    def test_time_capsule_return_capture_sealed_opened_states_and_deliver_command(self):
+        librarian = User.objects.create_user(
+            username='cap_librarian',
+            password='Password123!',
+            role=User.Role.LIBRARIAN,
+        )
+        self.member1.email = 'future@example.com'
+        self.member1.save(update_fields=['email'])
+
+        active_issue = services.issue_book(self.book.pk, self.member1.pk)
+
+        # Librarian returns book with optional Time Capsule message
+        self.client.force_login(librarian)
+        secret_note = 'Remember the quiet wonder of this closing chapter.'
+        ret_resp = self.client.post(
+            reverse('circulation:return_book'),
+            {
+                'issue_id': active_issue.pk,
+                'time_capsule_message': secret_note,
+            },
+            follow=True,
+        )
+        self.assertEqual(ret_resp.status_code, 200)
+        capsule = TimeCapsule.objects.get(member=self.member1, book=self.book)
+        self.assertFalse(capsule.delivered)
+        self.assertGreater(capsule.deliver_on, timezone.localdate() + timedelta(days=170))
+
+        # My Capsules page shows Sealed state and keeps message hidden until delivered
+        self.client.force_login(self.member1)
+        sealed_page = self.client.get(reverse('circulation:my_capsules'))
+        self.assertEqual(sealed_page.status_code, 200)
+        self.assertContains(sealed_page, 'Sealed Capsules')
+        self.assertContains(sealed_page, self.book.title)
+        self.assertNotContains(sealed_page, secret_note)
+
+        # Running deliver_capsules early leaves future capsule sealed
+        mail.outbox.clear()
+        Notification.objects.all().delete()
+        call_command('deliver_capsules', stdout=StringIO())
+        capsule.refresh_from_db()
+        self.assertFalse(capsule.delivered)
+        self.assertEqual(Notification.objects.count(), 0)
+        self.assertEqual(len(mail.outbox), 0)
+
+        # Simulate 6 months elapsed (deliver_on = today) -> command delivers notification & email
+        TimeCapsule.objects.filter(pk=capsule.pk).update(deliver_on=timezone.localdate())
+        call_command('deliver_capsules', stdout=StringIO())
+        capsule.refresh_from_db()
+        self.assertTrue(capsule.delivered)
+        self.assertIsNotNone(capsule.delivered_at)
+
+        note = Notification.objects.get(member=self.member1)
+        self.assertIn(f'You wrote this after finishing "{self.book.title}"', note.message)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['future@example.com'])
+        self.assertIn(secret_note, mail.outbox[0].body)
+
+        # My Capsules page now displays it under Opened Capsules with full message
+        opened_page = self.client.get(reverse('circulation:my_capsules'))
+        self.assertContains(opened_page, 'Opened Capsules')
+        self.assertContains(opened_page, secret_note)
+
+        # Re-running deliver_capsules does not duplicate delivery
+        call_command('deliver_capsules', stdout=StringIO())
+        self.assertEqual(Notification.objects.count(), 1)
+        self.assertEqual(len(mail.outbox), 1)
 

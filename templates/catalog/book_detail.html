@@ -110,82 +110,427 @@
             </div>
         </div>
 
-        <!-- Right column: Metadata, Shelf Location Card, Description -->
+        <!-- Right column: Overview / Book Passport Tabs -->
         <div class="col-md-8 col-lg-9 d-flex flex-column">
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-                {% if book.category %}
-                    <a href="{% url 'catalog:book_list' %}?category={{ book.category.pk }}" class="lms-pill lms-pill-neutral text-decoration-none">
-                        {{ book.category.name }}
-                    </a>
-                {% endif %}
-                <span class="lms-stamp {% if book.is_available %}lms-stamp-available{% else %}lms-stamp-issued{% endif %}">
-                    {% if book.is_available %}AVAILABLE{% else %}ALL ISSUED{% endif %}
-                </span>
-                {% if review_count %}
-                    <span class="badge rounded-pill text-bg-warning">
-                        <i class="bi bi-star-fill me-1"></i>{{ avg_rating|floatformat:1 }} / 5 ({{ review_count }} review{{ review_count|pluralize }})
-                    </span>
-                {% endif %}
-            </div>
+            <ul class="nav nav-tabs mb-4" id="bookDetailTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button
+                        class="nav-link fw-semibold {% if active_tab != 'passport' %}active{% endif %}"
+                        id="overview-tab"
+                        data-bs-toggle="tab"
+                        data-bs-target="#overview-pane"
+                        type="button"
+                        role="tab"
+                        aria-controls="overview-pane"
+                        aria-selected="{% if active_tab != 'passport' %}true{% else %}false{% endif %}"
+                    >
+                        <i class="bi bi-book me-1"></i>Overview
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button
+                        class="nav-link fw-semibold {% if active_tab == 'passport' %}active{% endif %}"
+                        id="passport-tab"
+                        data-bs-toggle="tab"
+                        data-bs-target="#passport-pane"
+                        type="button"
+                        role="tab"
+                        aria-controls="passport-pane"
+                        aria-selected="{% if active_tab == 'passport' %}true{% else %}false{% endif %}"
+                    >
+                        <i class="bi bi-passport me-1"></i>Passport
+                        <span class="lms-pill lms-pill-neutral lms-mono ms-1" style="font-size: 0.7rem;">{{ passport.total_borrowed }}</span>
+                    </button>
+                </li>
+            </ul>
 
-            <h1 class="display-6 font-serif fw-bold mb-1">{{ book.title }}</h1>
-            <p class="fs-5 text-body-secondary mb-4">by {{ book.author }}</p>
+            <div class="tab-content" id="bookDetailTabContent">
+                <div
+                    class="tab-pane fade {% if active_tab != 'passport' %}show active{% endif %}"
+                    id="overview-pane"
+                    role="tabpanel"
+                    aria-labelledby="overview-tab"
+                >
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                        {% if book.category %}
+                            <a href="{% url 'catalog:book_list' %}?category={{ book.category.pk }}" class="lms-pill lms-pill-neutral text-decoration-none">
+                                {{ book.category.name }}
+                            </a>
+                        {% endif %}
+                        <span class="lms-stamp {% if book.is_available %}lms-stamp-available{% else %}lms-stamp-issued{% endif %}">
+                            {% if book.is_available %}AVAILABLE{% else %}ALL ISSUED{% endif %}
+                        </span>
+                        {% if review_count %}
+                            <span class="badge rounded-pill text-bg-warning">
+                                <i class="bi bi-star-fill me-1"></i>{{ avg_rating|floatformat:1 }} / 5 ({{ review_count }} review{{ review_count|pluralize }})
+                            </span>
+                        {% endif %}
+                    </div>
 
-            <div class="lms-find-card d-flex align-items-center gap-3 mb-4">
-                <div class="lms-icon-pill bg-warning-subtle text-warning flex-shrink-0">
-                    <i class="bi bi-geo-alt-fill"></i>
-                </div>
-                <div>
-                    <div class="lms-eyebrow">Shelf Location</div>
-                    <div class="fw-semibold lms-mono">
-                        Find it: {{ book.shelf_location|default:"Ask at circulation desk" }}
-                    </div>
-                </div>
-            </div>
+                    <h1 class="display-6 font-serif fw-bold mb-1">{{ book.title }}</h1>
+                    <p class="fs-5 text-body-secondary mb-4">by {{ book.author }}</p>
 
-            <div class="row g-3 mb-4">
-                <div class="col-sm-6 col-lg-3">
-                    <div class="p-3 rounded-3 border bg-body-tertiary h-100">
-                        <div class="small text-body-secondary">ISBN</div>
-                        <div class="fw-semibold lms-mono">{{ book.isbn }}</div>
-                    </div>
-                </div>
-                <div class="col-sm-6 col-lg-3">
-                    <div class="p-3 rounded-3 border bg-body-tertiary h-100">
-                        <div class="small text-body-secondary">Publisher</div>
-                        <div class="fw-semibold">{{ book.publisher|default:"—" }}</div>
-                    </div>
-                </div>
-                <div class="col-sm-6 col-lg-2">
-                    <div class="p-3 rounded-3 border bg-body-tertiary h-100">
-                        <div class="small text-body-secondary">Year</div>
-                        <div class="fw-semibold lms-mono">{{ book.publication_year|default:"—" }}</div>
-                    </div>
-                </div>
-                <div class="col-sm-6 col-lg-2">
-                    <div class="p-3 rounded-3 border bg-body-tertiary h-100">
-                        <div class="small text-body-secondary">Pages</div>
-                        <div class="fw-semibold lms-mono">{{ book.pages|default:"—" }}{% if book.pages %} pp{% endif %}</div>
-                    </div>
-                </div>
-                <div class="col-sm-6 col-lg-2">
-                    <div class="p-3 rounded-3 border bg-body-tertiary h-100">
-                        <div class="small text-body-secondary">Language</div>
-                        <div class="fw-semibold">{{ book.language|default:"—" }}</div>
-                    </div>
-                </div>
-            </div>
+                    <div class="lms-find-card mb-4">
+                        <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="lms-icon-pill bg-warning-subtle text-warning flex-shrink-0">
+                                    <i class="bi bi-geo-alt-fill"></i>
+                                </div>
+                                <div>
+                                    <div class="lms-eyebrow">Shelf Location</div>
+                                    <div class="fw-semibold lms-mono">
+                                        Find it: {{ book.shelf_location|default:"Ask at circulation desk" }}
+                                    </div>
+                                    {% if mini_map %}
+                                        <div class="small text-body-secondary mt-1">
+                                            <span class="lms-pill lms-pill-success lms-mono">
+                                                You are here &rarr; Book ({{ mini_map.label }})
+                                            </span>
+                                        </div>
+                                    {% endif %}
+                                </div>
+                            </div>
 
-            <div class="lms-section-divider">
-                <i class="bi bi-book small"></i>
-            </div>
+                            {% if mini_map %}
+                                <div class="flex-shrink-0" style="max-width: 310px; width: 100%;">
+                                    <svg
+                                        id="bookMiniShelfMapSvg"
+                                        class="w-100 h-auto rounded-3 border bg-body-tertiary p-1"
+                                        viewBox="0 0 {{ mini_map.svg_width }} {{ mini_map.svg_height }}"
+                                        role="img"
+                                        aria-label="Mini floor plan highlighting {{ mini_map.label }}"
+                                    >
+                                        {% for band in mini_map.aisle_bands %}
+                                            <rect
+                                                x="{{ band.x }}"
+                                                y="{{ band.y }}"
+                                                width="{{ band.width }}"
+                                                height="{{ band.height }}"
+                                                rx="4"
+                                                fill="{% if band.is_target_aisle %}rgba(31, 77, 58, 0.14){% else %}rgba(128, 128, 128, 0.10){% endif %}"
+                                                stroke="{% if band.is_target_aisle %}#1f4d3a{% else %}rgba(128, 128, 128, 0.25){% endif %}"
+                                                stroke-width="1"
+                                            />
+                                            <text
+                                                x="{{ band.center_x }}"
+                                                y="18"
+                                                text-anchor="middle"
+                                                font-size="8"
+                                                font-family="JetBrains Mono, monospace"
+                                                font-weight="{% if band.is_target_aisle %}700{% else %}500{% endif %}"
+                                                fill="currentColor"
+                                            >
+                                                A{{ band.aisle }}
+                                            </text>
+                                            {% for cell in band.cells %}
+                                                <rect
+                                                    x="{{ cell.x }}"
+                                                    y="{{ cell.y }}"
+                                                    width="{{ cell.width }}"
+                                                    height="{{ cell.height }}"
+                                                    rx="3"
+                                                    fill="{% if cell.is_target %}#1f4d3a{% else %}rgba(184, 134, 11, 0.14){% endif %}"
+                                                    stroke="{% if cell.is_target %}#b8860b{% else %}rgba(128, 128, 128, 0.28){% endif %}"
+                                                    stroke-width="{% if cell.is_target %}2{% else %}0.75{% endif %}"
+                                                />
+                                                <text
+                                                    x="{{ cell.center_x }}"
+                                                    y="{{ cell.center_y|add:3 }}"
+                                                    text-anchor="middle"
+                                                    font-size="7.5"
+                                                    font-family="JetBrains Mono, monospace"
+                                                    font-weight="{% if cell.is_target %}700{% else %}500{% endif %}"
+                                                    fill="{% if cell.is_target %}#f7f1e5{% else %}currentColor{% endif %}"
+                                                >
+                                                    {{ cell.shelf }}
+                                                </text>
+                                            {% endfor %}
+                                        {% endfor %}
+                                        {% if mini_map.target_coords %}
+                                            <line
+                                                x1="{{ mini_map.entrance_x|add:14 }}"
+                                                y1="{{ mini_map.entrance_y }}"
+                                                x2="{{ mini_map.target_coords.center_x }}"
+                                                y2="{{ mini_map.target_coords.y|add:mini_map.target_coords.height }}"
+                                                stroke="#b8860b"
+                                                stroke-width="1.5"
+                                                stroke-dasharray="3 2"
+                                            />
+                                            <circle
+                                                cx="{{ mini_map.entrance_x|add:14 }}"
+                                                cy="{{ mini_map.entrance_y|add:6 }}"
+                                                r="3.5"
+                                                fill="#c2562f"
+                                            />
+                                        {% endif %}
+                                        <text
+                                            x="{{ mini_map.entrance_x|add:22 }}"
+                                            y="{{ mini_map.entrance_y|add:9 }}"
+                                            font-size="7.5"
+                                            font-family="JetBrains Mono, monospace"
+                                            font-weight="700"
+                                            fill="currentColor"
+                                        >
+                                            YOU ARE HERE &rarr; {{ mini_map.target_aisle }}-{{ mini_map.target_shelf }}
+                                        </text>
+                                    </svg>
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
 
-            <div>
-                <h2 class="h6 fw-semibold text-uppercase text-body-secondary mb-2">Synopsis</h2>
-                <p class="mb-0 lh-lg">{{ book.description|default:"No description provided for this book."|linebreaksbr }}</p>
+                    <div class="row g-3 mb-4">
+                        <div class="col-sm-6 col-lg-3">
+                            <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                                <div class="small text-body-secondary">ISBN</div>
+                                <div class="fw-semibold lms-mono">{{ book.isbn }}</div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-lg-3">
+                            <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                                <div class="small text-body-secondary">Publisher</div>
+                                <div class="fw-semibold">{{ book.publisher|default:"—" }}</div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-lg-2">
+                            <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                                <div class="small text-body-secondary">Year</div>
+                                <div class="fw-semibold lms-mono">{{ book.publication_year|default:"—" }}</div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-lg-2">
+                            <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                                <div class="small text-body-secondary">Pages</div>
+                                <div class="fw-semibold lms-mono">{{ book.pages|default:"—" }}{% if book.pages %} pp{% endif %}</div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-lg-2">
+                            <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                                <div class="small text-body-secondary">Language</div>
+                                <div class="fw-semibold">{{ book.language|default:"—" }}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="lms-section-divider">
+                        <i class="bi bi-book small"></i>
+                    </div>
+
+                    <div>
+                        <h2 class="h6 fw-semibold text-uppercase text-body-secondary mb-2">Synopsis</h2>
+                        <p class="mb-0 lh-lg">{{ book.description|default:"No description provided for this book."|linebreaksbr }}</p>
+                    </div>
+                </div>
+
+                <div
+                    class="tab-pane fade {% if active_tab == 'passport' %}show active{% endif %}"
+                    id="passport-pane"
+                    role="tabpanel"
+                    aria-labelledby="passport-tab"
+                >
+                    <div class="p-4 rounded-3 border bg-body-tertiary mb-4">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <div>
+                                <div class="lms-eyebrow">Volume Passport</div>
+                                <h2 class="h4 font-serif fw-bold mb-0">{{ book.title }}</h2>
+                            </div>
+                            <span class="lms-stamp lms-stamp-available lms-mono">
+                                SINCE {{ passport.added_date|date:"Y" }}
+                            </span>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2 mt-3">
+                            {% for line in passport.tagline_lines %}
+                                <span class="lms-pill {% if forloop.first %}lms-pill-success{% elif 'Never' in line %}lms-pill-warning{% else %}lms-pill-neutral{% endif %}">
+                                    <i class="bi bi-stars me-1"></i>{{ line }}
+                                </span>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-4">
+                        <div class="col-6 col-lg-4">
+                            <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                                <div class="small text-body-secondary">Added to Library</div>
+                                <div class="fw-bold lms-mono">{{ passport.added_date|date:"M d, Y" }}</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-lg-4">
+                            <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                                <div class="small text-body-secondary">Total Borrowed</div>
+                                <div class="fw-bold lms-mono">{{ passport.total_borrowed }} time{{ passport.total_borrowed|pluralize }}</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-lg-4">
+                            <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                                <div class="small text-body-secondary">Unique Readers</div>
+                                <div class="fw-bold lms-mono">{{ passport.unique_readers }} reader{{ passport.unique_readers|pluralize }}</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-lg-4">
+                            <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                                <div class="small text-body-secondary">Avg Days Kept</div>
+                                <div class="fw-bold lms-mono">
+                                    {% if passport.avg_days_kept is not None %}{{ passport.avg_days_kept }} days{% else %}—{% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-lg-4">
+                            <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                                <div class="small text-body-secondary">Times Returned Late</div>
+                                <div class="fw-bold lms-mono {% if passport.times_late > 0 %}text-danger{% endif %}">{{ passport.times_late }}</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-lg-4">
+                            <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                                <div class="small text-body-secondary">Average Rating</div>
+                                <div class="fw-bold lms-mono">
+                                    {% if passport.avg_rating %}
+                                        <i class="bi bi-star-fill text-warning me-1"></i>{{ passport.avg_rating|floatformat:1 }} / 5
+                                    {% else %}
+                                        Unrated
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h3 class="h6 font-serif fw-bold mb-0">
+                                <i class="bi bi-signpost-split me-2 text-primary"></i>Journey Timeline
+                            </h3>
+                            <span class="small text-body-secondary">
+                                {% if passport.can_see_full_names %}
+                                    Staff view: full reader names
+                                {% else %}
+                                    Privacy view: reader initials only
+                                {% endif %}
+                            </span>
+                        </div>
+
+                        {% if passport.journey_entries %}
+                            <div class="lms-timeline">
+                                {% for entry in passport.journey_entries %}
+                                    <div class="lms-timeline-item">
+                                        <span class="lms-timeline-dot dot-{{ entry.status_kind }}"></span>
+                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 w-100">
+                                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                                <span class="lms-stamp lms-stamp-available lms-mono" style="font-size: 0.68rem;">
+                                                    STAMP #{{ entry.stamp_number }}
+                                                </span>
+                                                <span class="fw-semibold lms-mono small">{{ entry.month_year }}</span>
+                                                <span class="text-body-secondary">&middot;</span>
+                                                <span class="fw-semibold">{{ entry.reader_label }}</span>
+                                            </div>
+                                            <div class="d-flex align-items-center gap-2">
+                                                <span class="lms-mono small text-body-secondary">
+                                                    {{ entry.days_kept }} day{{ entry.days_kept|pluralize }}{% if not entry.is_returned %} so far{% endif %}
+                                                </span>
+                                                {% if entry.status_kind == 'on_time' %}
+                                                    <span class="lms-pill lms-pill-success">{{ entry.status_label }}</span>
+                                                {% elif entry.status_kind == 'late' or entry.status_kind == 'overdue' %}
+                                                    <span class="lms-pill lms-pill-danger">{{ entry.status_label }}</span>
+                                                {% else %}
+                                                    <span class="lms-pill lms-pill-warning">{{ entry.status_label }}</span>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            <div class="p-4 text-center rounded-3 border bg-body-tertiary text-body-secondary small">
+                                No journey stamps yet — borrow this book to record its first stamp!
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
             </div>
         </div>
     </div>
+</div>
+
+<!-- Pass-It-On Notes from Earlier Readers (Anonymous) -->
+<div class="lms-card p-4 p-md-5 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+            <div class="lms-eyebrow mb-1">Pass-It-On Notes</div>
+            <h2 class="h4 font-serif fw-bold mb-0">
+                <i class="bi bi-envelope-paper-heart me-2 text-primary"></i>Notes from earlier readers
+            </h2>
+        </div>
+        <span class="lms-pill lms-pill-neutral">Anonymous &amp; quiet</span>
+    </div>
+
+    {% if latest_reader_notes %}
+        <div class="row g-3 mb-4">
+            {% for note in latest_reader_notes %}
+                <div class="col-md-4">
+                    <div class="p-3 rounded-3 border bg-body-tertiary h-100 d-flex flex-column justify-content-between">
+                        <p class="small fst-italic mb-2">"{{ note.text }}"</p>
+                        <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+                            <span class="text-body-secondary lms-mono" style="font-size: 0.72rem;">
+                                An earlier reader &middot; {{ note.created_at|date:"M d, Y" }}
+                            </span>
+                            {% if is_staff_viewer %}
+                                <form method="post" action="{% url 'catalog:toggle_book_note_hide' note.pk %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2" title="Hide note">
+                                        Hide
+                                    </button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p class="small text-body-secondary mb-3">No pass-it-on notes have been left inside this volume yet.</p>
+    {% endif %}
+
+    {% if has_returned_before %}
+        <form method="post" action="{% url 'catalog:add_book_note' book.pk %}" class="p-3 rounded-3 border bg-body-tertiary">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <label for="{{ note_form.text.id_for_label }}" class="form-label small fw-semibold mb-1">
+                Leave a note for the next reader (anonymous, max 200 chars)
+            </label>
+            <div class="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-sm-start">
+                <div class="flex-grow-1">{{ note_form.text }}</div>
+                <button type="submit" class="btn btn-lms-brass text-nowrap">
+                    <i class="bi bi-feather me-1"></i>Slip Note Inside
+                </button>
+            </div>
+        </form>
+    {% endif %}
+
+    {% if is_staff_viewer and moderation_notes %}
+        <details class="mt-3">
+            <summary class="small fw-semibold text-body-secondary" style="cursor: pointer;">
+                Staff Moderation: All notes on this book ({{ moderation_notes|length }})
+            </summary>
+            <div class="d-grid gap-2 mt-2">
+                {% for mnote in moderation_notes %}
+                    <div class="p-2 rounded-3 border d-flex justify-content-between align-items-center gap-2 small {% if mnote.is_hidden %}opacity-50{% endif %}">
+                        <div class="min-w-0">
+                            <span class="{% if mnote.is_hidden %}text-decoration-line-through{% endif %}">"{{ mnote.text }}"</span>
+                            <span class="text-body-secondary lms-mono ms-2">({{ mnote.author.username }}, {{ mnote.created_at|date:"M d, Y" }})</span>
+                            {% if mnote.is_hidden %}<span class="lms-pill lms-pill-danger ms-1">Hidden</span>{% endif %}
+                        </div>
+                        <form method="post" action="{% url 'catalog:toggle_book_note_hide' mnote.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" class="btn btn-sm {% if mnote.is_hidden %}btn-lms-brass{% else %}btn-outline-danger{% endif %} text-nowrap">
+                                {% if mnote.is_hidden %}Unhide{% else %}Hide{% endif %}
+                            </button>
+                        </form>
+                    </div>
+                {% endfor %}
+            </div>
+        </details>
+    {% endif %}
 </div>
 
 <!-- Reviews & Ratings Section -->

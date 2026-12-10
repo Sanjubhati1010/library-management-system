@@ -233,3 +233,28 @@ class BookDonation(models.Model):
 
     def __str__(self) -> str:
         return f'{self.title} donated by {self.member.username} ({self.get_status_display()})'
+
+
+class BookNote(models.Model):
+    """Anonymous pass-it-on note left by a reader after returning a book."""
+
+    book = models.ForeignKey(
+        Book,
+        on_delete=models.CASCADE,
+        related_name='notes',
+    )
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='book_notes',
+    )
+    text = models.CharField(max_length=200)
+    created_at = models.DateTimeField(auto_now_add=True)
+    is_hidden = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+    def __str__(self) -> str:
+        state = 'Hidden' if self.is_hidden else 'Visible'
+        return f'Note on {self.book.title} ({state})'

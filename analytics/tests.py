@@ -9,10 +9,11 @@ from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
 
-from catalog.models import Book, Category
+from catalog.models import Book, BookReview, Category
 from circulation.models import Issue, Notification, Reservation
 
-from .models import AuditLog
+from .models import AuditLog, CommunityGoal
+from .services import _subtract_months, get_reading_twins, parse_shelf_location
 
 User = get_user_model()
 
@@ -423,3 +424,280 @@ class AnalyticsTests(TestCase):
         self.assertContains(admin_dash, 'Suggested Purchases')
         self.assertContains(admin_dash, '+200.0%')
         self.assertContains(admin_dash, 'Waitlisted Classic')
+
+    def test_reading_twin_opt_in_jaccard_top3_and_strict_privacy(self):
+        # Opt-in is False by default
+        self.assertFalse(self.member.reading_twin_opt_in)
+
+        cats = [Category.objects.create(name=f'TwinCat{i}') for i in range(4)]
+        books = [
+            Book.objects.create(
+                title=f'Twin Book {i}',
+                author=f'Author {i}',
+                isbn=f'97807770000{i:02d}',
+                category=cats[i % 4],
+            )
+            for i in range(12)
+        ]
+
+        today = timezone.localdate()
+        # Main member borrows 5 books: [0, 1, 2, 3, 4]
+        for b in books[:5]:
+            Issue.objects.create(book=b, member=self.member, due_date=today)
+
+        # Twin A (high overlap: 4 shared + 2 new loved = 7 books, opted in)
+        twin_a = User.objects.create_user(
+            username='secret_twin_a',
+            first_name='Alicia',
+            last_name='Secretname',
+            email='alicia@private.example.com',
+            password='Password123!',
+            role=User.Role.MEMBER,
+            reading_twin_opt_in=True,
+            reading_twin_nickname='StarGazer',
+        )
+        for b in [books[0], books[1], books[2], books[3], books[6], books[7]]:
+            Issue.objects.create(book=b, member=twin_a, due_date=today)
+        BookReview.objects.create(book=books[6], member=twin_a, rating=5, comment='Must read!')
+
+        # Non-opted-in member with identical books MUST NEVER be shown or exposed
+        non_opted = User.objects.create_user(
+            username='private_non_opt',
+            first_name='Hidden',
+            last_name='Reader',
+            email='hidden@private.example.com',
+            password='Password123!',
+            role=User.Role.MEMBER,
+            reading_twin_opt_in=False,
+            reading_twin_nickname='ShouldNeverShow',
+        )
+        for b in books[:7]:
+            Issue.objects.create(book=b, member=non_opted, due_date=today)
+
+        # Opted-in member with < 5 books must be excluded
+        few_books = User.objects.create_user(
+            username='few_books_twin',
+            password='Password123!',
+            role=User.Role.MEMBER,
+            reading_twin_opt_in=True,
+            reading_twin_nickname='TooFewBooks',
+        )
+        for b in books[:3]:
+            Issue.objects.create(book=b, member=few_books, due_date=today)
+
+        # 3 more opted-in twins with >= 5 books so top 3 cap is verified
+        extra_twins = []
+        for idx, nick in enumerate(('TeaReader', 'MapKeeper', 'DuskOwl'), start=1):
+            u = User.objects.create_user(
+                username=f'extra_twin_{idx}',
+                first_name=f'PrivateFirst{idx}',
+                last_name=f'PrivateLast{idx}',
+                email=f'private{idx}@example.com',
+                password='Password123!',
+                role=User.Role.MEMBER,
+                reading_twin_opt_in=True,
+                reading_twin_nickname=nick,
+            )
+            # Share decreasing subsets: idx 1 shares 3 books, idx 2 shares 2, idx 3 shares 1
+            shared = books[: (4 - idx)] + books[6:8] + [books[8 + idx]]
+            for b in shared[:5]:
+                Issue.objects.create(book=b, member=u, due_date=today)
+            extra_twins.append(u)
+
+        # Before opting in, service refuses to compute twins and page shows opt-in off
+        self.client.force_login(self.member)
+        before_resp = self.client.get(reverse('accounts:reading_twin'))
+        self.assertEqual(before_resp.status_code, 200)
+        self.assertContains(before_resp, 'currently off')
+        self.assertNotContains(before_resp, 'StarGazer')
+        self.assertNotContains(before_resp, 'ShouldNeverShow')
+
+        # Opting in without nickname fails validation
+        bad_opt = self.client.post(
+            reverse('accounts:reading_twin'),
+            {'reading_twin_opt_in': 'on', 'reading_twin_nickname': ''},
+        )
+        self.assertContains(bad_opt, 'choose an anonymous nickname')
+
+        # Opt in with nickname
+        ok_opt = self.client.post(
+            reverse('accounts:reading_twin'),
+            {'reading_twin_opt_in': 'on', 'reading_twin_nickname': 'MossyPage'},
+            follow=True,
+        )
+        self.assertEqual(ok_opt.status_code, 200)
+        self.member.refresh_from_db()
+        self.assertTrue(self.member.reading_twin_opt_in)
+
+        twins_data = get_reading_twins(self.member, limit=3)
+        self.assertTrue(twins_data['eligible'])
+        self.assertEqual(len(twins_data['twins']), 3)
+        self.assertEqual(twins_data['twins'][0]['nickname'], 'StarGazer')
+        nicknames = [t['nickname'] for t in twins_data['twins']]
+        self.assertNotIn('ShouldNeverShow', nicknames)
+        self.assertNotIn('TooFewBooks', nicknames)
+
+        # Unread books Twin A loved appear, and NO real name/email/username of any twin leaks
+        self.assertContains(ok_opt, 'StarGazer')
+        self.assertContains(ok_opt, 'Books your twin loved')
+        self.assertContains(ok_opt, 'Twin Book 6')
+        self.assertNotContains(ok_opt, 'ShouldNeverShow')
+        self.assertNotContains(ok_opt, 'Alicia Secretname')
+        self.assertNotContains(ok_opt, 'secret_twin_a')
+        self.assertNotContains(ok_opt, 'alicia@private.example.com')
+        self.assertNotContains(ok_opt, 'PrivateFirst1')
+        self.assertNotContains(ok_opt, 'private1@example.com')
+
+    def test_community_goal_admin_target_milestones_badge_and_six_month_stamps(self):
+        today = timezone.localdate()
+        cat = Category.objects.create(name='Community Cat')
+        book = Book.objects.create(
+            title='Shared Volume',
+            author='Editorial',
+            isbn='9780999888777',
+            category=cat,
+            total_copies=20,
+            available_copies=20,
+        )
+
+        # Member cannot update community goal
+        self.client.force_login(self.member)
+        self.assertEqual(
+            self.client.post(reverse('analytics:set_community_goal'), {'target_books': 10}).status_code,
+            403,
+        )
+
+        # Default target is 300 on dashboard before admin customizes
+        dash_default = self.client.get(reverse('accounts:member_dashboard'))
+        self.assertContains(dash_default, 'Together we read')
+        self.assertContains(dash_default, 'of')
+        self.assertContains(dash_default, '300')
+        self.assertEqual(len(dash_default.context['community_goal']['history_stamps']), 6)
+
+        # Admin sets current month's community target to 4
+        self.client.force_login(self.admin)
+        set_resp = self.client.post(
+            reverse('analytics:set_community_goal'),
+            {'target_books': 4},
+            follow=True,
+        )
+        self.assertEqual(set_resp.status_code, 200)
+        goal = CommunityGoal.objects.get(year=today.year, month=today.month)
+        self.assertEqual(goal.target_books, 4)
+
+        # 2 returned books -> 50% milestone celebration
+        for idx in range(2):
+            i = Issue.objects.create(book=book, member=self.member, due_date=today, return_date=today)
+            Issue.objects.filter(pk=i.pk).update(issue_date=today)
+        self.client.force_login(self.member)
+        dash_50 = self.client.get(reverse('accounts:member_dashboard'))
+        self.assertContains(dash_50, '50% Milestone')
+
+        # Seed a previous month reaching 100% as well for history stamp check
+        prev_m = _subtract_months(today, 1)
+        CommunityGoal.objects.create(year=prev_m.year, month=prev_m.month, target_books=1)
+        prev_issue = Issue.objects.create(book=book, member=self.member, due_date=prev_m, return_date=prev_m)
+        Issue.objects.filter(pk=prev_issue.pk).update(issue_date=prev_m)
+
+        # 2 more returns this month -> 4/4 (100%) -> unlocks "Community Reader" badge for active members
+        for idx in range(2):
+            Issue.objects.create(book=book, member=self.member, due_date=today, return_date=today)
+
+        dash_100 = self.client.get(reverse('accounts:member_dashboard'))
+        self.assertContains(dash_100, '100% Milestone Celebrated')
+        self.assertContains(dash_100, 'Community Reader')
+        self.assertContains(dash_100, f'{prev_m:%b %Y}')
+
+        # Active member's profile shows Community Reader badges too; existing 3 Earned badges untouched
+        profile_resp = self.client.get(reverse('accounts:my_profile'))
+        self.assertContains(profile_resp, f'Community Reader &middot; {today:%B %Y}')
+        self.assertContains(profile_resp, f'Community Reader &middot; {prev_m:%B %Y}')
+
+        # Inactive member does NOT receive the active-member Community Reader badge
+        inactive = User.objects.create_user(
+            username='inactive_com',
+            password='Password123!',
+            role=User.Role.MEMBER,
+            is_active_member=False,
+        )
+        self.client.force_login(inactive)
+        inactive_profile = self.client.get(reverse('accounts:my_profile'))
+        self.assertNotContains(inactive_profile, 'Community Reader Badges:')
+
+    def test_visual_shelf_map_svg_heatmap_suggestions_and_book_mini_map(self):
+        # 1. Location parser coverage
+        self.assertEqual(parse_shelf_location('Aisle 3 - Shelf D'), (3, 'D'))
+        self.assertEqual(parse_shelf_location('aisle 6 shelf b'), (6, 'B'))
+        self.assertIsNone(parse_shelf_location('Basement Archive'))
+
+        cat = Category.objects.create(name='ShelfMapCat')
+        hot_book = Book.objects.create(
+            title='Hot Arrival',
+            author='N. Popular',
+            isbn='9780555111001',
+            category=cat,
+            shelf_location='Aisle 3 - Shelf D',
+        )
+        warm_book = Book.objects.create(
+            title='Autumn Reader',
+            author='M. Seasonal',
+            isbn='9780555111002',
+            category=cat,
+            shelf_location='Aisle 2 - Shelf A',
+        )
+        cold_book = Book.objects.create(
+            title='Dusty Classic',
+            author='O. Quiet',
+            isbn='9780555111003',
+            category=cat,
+            shelf_location='Aisle 6 - Shelf B',
+        )
+
+        today = timezone.localdate()
+        # 3 recent borrows on Aisle 3 - Shelf D (within last 30 days)
+        for idx in range(3):
+            Issue.objects.create(
+                book=hot_book,
+                member=self.member,
+                due_date=today + timedelta(days=7),
+                return_date=today,
+            )
+
+        # 1 borrow 60 days ago on Aisle 2 - Shelf A (included in 90d, excluded in 30d)
+        old_issue = Issue.objects.create(
+            book=warm_book,
+            member=self.member,
+            due_date=today - timedelta(days=45),
+            return_date=today - timedelta(days=50),
+        )
+        Issue.objects.filter(pk=old_issue.pk).update(issue_date=today - timedelta(days=60))
+
+        # Members get 403 on staff shelf map; librarians and admins get 200
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.get(reverse('analytics:shelf_map')).status_code, 403)
+
+        # Book detail page renders mini shelf map highlighting "You are here -> Book"
+        detail_resp = self.client.get(reverse('catalog:book_detail', args=[hot_book.pk]))
+        self.assertEqual(detail_resp.status_code, 200)
+        self.assertContains(detail_resp, 'id="bookMiniShelfMapSvg"')
+        self.assertContains(detail_resp, 'YOU ARE HERE &rarr; 3-D')
+
+        # Staff views 30-day shelf map
+        self.client.force_login(self.librarian)
+        map_30 = self.client.get(reverse('analytics:shelf_map') + '?days=30')
+        self.assertEqual(map_30.status_code, 200)
+        self.assertContains(map_30, 'id="libraryFloorPlanSvg"')
+        self.assertContains(map_30, 'data-shelf="Aisle 3 - Shelf D"')
+        self.assertContains(map_30, 'data-top-book="Hot Arrival"')
+        self.assertContains(map_30, 'Aisle 3 Shelf D is the busiest')
+        self.assertContains(map_30, 'consider moving its top books near the entrance')
+        self.assertContains(map_30, "Aisle 6 Shelf B hasn&#x27;t had a borrow in 90 days")
+        # 60-day-old borrow not counted in 30d window
+        self.assertEqual(map_30.context['total_borrows_window'], 3)
+
+        # Switching to 90-day view picks up the 60-day-old borrow as well
+        self.client.force_login(self.admin)
+        map_90 = self.client.get(reverse('analytics:shelf_map') + '?days=90')
+        self.assertEqual(map_90.status_code, 200)
+        self.assertEqual(map_90.context['days'], 90)
+        self.assertEqual(map_90.context['total_borrows_window'], 4)

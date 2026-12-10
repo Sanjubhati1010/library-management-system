@@ -21,6 +21,46 @@
 
 {% include 'circulation/_nav_tabs.html' %}
 
+{% if pending_blind_dates %}
+    <div class="lms-card p-4 mb-4 border-warning">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <div class="lms-eyebrow text-warning">Mystery Pick Queue</div>
+                <h2 class="h5 font-serif fw-bold mb-0">
+                    <i class="bi bi-gift me-2 text-warning"></i>Blind Date Requests Ready for Pickup
+                </h2>
+            </div>
+            <span class="lms-pill lms-pill-warning lms-mono">{{ pending_blind_dates|length }} pending</span>
+        </div>
+        <div class="d-grid gap-2">
+            {% for bd in pending_blind_dates %}
+                <div class="p-3 rounded-3 border bg-body-tertiary d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                    <div>
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <span class="lms-stamp lms-stamp-available">Blind Date</span>
+                            <span class="fw-semibold">{{ bd.member.get_full_name|default:bd.member.username }}</span>
+                            <span class="lms-mono small text-body-secondary">({{ bd.member.member_code|default:bd.member.username }})</span>
+                        </div>
+                        <div class="small text-body-secondary">
+                            Pull from shelf &amp; wrap: <strong>{{ bd.book.title }}</strong> by {{ bd.book.author }}
+                            &middot; <span class="lms-mono">{{ bd.book.shelf_location|default:bd.book.isbn }}</span>
+                            &middot; Mood: <em>{{ bd.get_mood_display }}</em>
+                        </div>
+                    </div>
+                    <form method="post" class="flex-shrink-0">
+                        {% csrf_token %}
+                        <input type="hidden" name="member" value="{{ bd.member_id }}">
+                        <input type="hidden" name="book" value="{{ bd.book_id }}">
+                        <button type="submit" class="btn btn-lms-primary btn-sm px-3">
+                            <i class="bi bi-check2-circle me-1"></i>Issue Blind Date
+                        </button>
+                    </form>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+{% endif %}
+
 <form method="post" id="issueCheckoutForm" novalidate>
     {% csrf_token %}
     <input type="hidden" name="member" id="id_member" value="{{ selected_member_id }}">
@@ -123,6 +163,7 @@
                             data-cover="{{ b.cover_image_url }}"
                             data-available="{{ b.available_copies }}"
                             data-total="{{ b.total_copies }}"
+                            data-notes='{{ b.reader_notes_json|escape }}'
                         >
                             <span class="d-flex align-items-center gap-3 min-w-0">
                                 <span class="lms-book-thumb">
@@ -201,6 +242,13 @@
                     </div>
                 </div>
 
+                <div id="summaryNotesBox" class="p-3 rounded-3 border bg-body-tertiary mb-3 d-none">
+                    <div class="lms-eyebrow mb-1">
+                        <i class="bi bi-envelope-paper-heart me-1"></i>Notes from earlier readers
+                    </div>
+                    <div id="summaryNotesList" class="d-grid gap-2 small"></div>
+                </div>
+
                 <div id="summaryWarning" class="alert alert-danger py-2 px-3 small d-none mb-3"></div>
 
                 <button type="submit" id="confirmIssueBtn" class="btn btn-lms-primary w-100 py-2">
@@ -234,6 +282,8 @@
     const summaryBookFallback = document.getElementById('summaryBookFallback');
     const summaryBookTitle = document.getElementById('summaryBookTitle');
     const summaryBookMeta = document.getElementById('summaryBookMeta');
+    const summaryNotesBox = document.getElementById('summaryNotesBox');
+    const summaryNotesList = document.getElementById('summaryNotesList');
     const summaryWarning = document.getElementById('summaryWarning');
 
     function filterList(items, query, selectedId, emptyEl, countEl) {
@@ -314,11 +364,33 @@
                 summaryBookFallback.classList.remove('d-none');
             }
             if (avail <= 0) warnings.push('Selected book has 0 available copies.');
+
+            if (summaryNotesBox && summaryNotesList) {
+                let notes = [];
+                try {
+                    notes = JSON.parse(selectedBook.getAttribute('data-notes') || '[]');
+                } catch (_) {
+                    notes = [];
+                }
+                summaryNotesList.innerHTML = '';
+                if (notes.length > 0) {
+                    notes.forEach(function (n) {
+                        const row = document.createElement('div');
+                        row.className = 'p-2 rounded border bg-body fst-italic';
+                        row.textContent = `"${n.text}"`;
+                        summaryNotesList.appendChild(row);
+                    });
+                    summaryNotesBox.classList.remove('d-none');
+                } else {
+                    summaryNotesBox.classList.add('d-none');
+                }
+            }
         } else {
             summaryBookTitle.textContent = 'None selected';
             summaryBookMeta.textContent = 'Pick a book in Step 2';
             summaryBookCover.classList.add('d-none');
             summaryBookFallback.classList.remove('d-none');
+            if (summaryNotesBox) summaryNotesBox.classList.add('d-none');
         }
 
         if (warnings.length) {

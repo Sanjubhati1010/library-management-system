@@ -1,0 +1,303 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "Mystery Pick — Blind Date With a Book" %} - LibraryHub{% endblock %}
+
+{% block extra_css %}
+<style>
+    .lms-brown-paper {
+        position: relative;
+        aspect-ratio: 2 / 3;
+        width: 100%;
+        max-width: 210px;
+        border-radius: 10px;
+        background:
+            repeating-linear-gradient(
+                12deg,
+                rgba(90, 58, 28, 0.04) 0px,
+                rgba(90, 58, 28, 0.04) 2px,
+                transparent 2px,
+                transparent 6px
+            ),
+            linear-gradient(145deg, #c79c6e 0%, #b18354 55%, #9c6e42 100%);
+        color: #2b1b0e;
+        border: 1px solid #8a5e35;
+        box-shadow: -6px 8px 18px rgba(31, 27, 22, 0.22);
+        padding: 1.25rem 1rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        align-items: center;
+        text-align: center;
+        overflow: hidden;
+    }
+
+    .lms-brown-paper::before,
+    .lms-brown-paper::after {
+        content: '';
+        position: absolute;
+        background: rgba(247, 241, 229, 0.45);
+        pointer-events: none;
+    }
+
+    .lms-brown-paper::before {
+        top: 0;
+        bottom: 0;
+        left: 50%;
+        width: 2px;
+        transform: translateX(-50%);
+    }
+
+    .lms-brown-paper::after {
+        left: 0;
+        right: 0;
+        top: 50%;
+        height: 2px;
+        transform: translateY(-50%);
+    }
+
+    .lms-wax-seal {
+        position: relative;
+        z-index: 2;
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 30% 30%, #d96b43, #a83c1c);
+        color: #fdf8ee;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
+        border: 2px solid rgba(255, 245, 225, 0.35);
+    }
+
+    .lms-unwrap-reveal {
+        animation: lmsUnwrapReveal 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @keyframes lmsUnwrapReveal {
+        0% {
+            opacity: 0;
+            transform: scale(0.92) rotate(-2deg);
+        }
+        100% {
+            opacity: 1;
+            transform: scale(1) rotate(0deg);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .lms-unwrap-reveal {
+            animation: none;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="lms-card lms-card-accent-top p-4 p-md-5 mb-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <div class="lms-eyebrow mb-1">{% trans "Mystery Pick" %}</div>
+            <h1 class="h2 font-serif fw-bold mb-1">
+                <i class="bi bi-gift me-2 text-primary"></i>{% trans "Blind Date With a Book" %}
+            </h1>
+            <p class="text-body-secondary small mb-0">
+                {% trans "Pick a genre and mood. We wrap a book you haven't read in brown paper with just 3 hint words and a page count — judge it by its soul, not its cover!" %}
+            </p>
+        </div>
+        <a href="{% url 'circulation:my_capsules' %}" class="btn btn-lms-brass btn-sm px-3 flex-shrink-0">
+            <i class="bi bi-hourglass-split me-1"></i>{% trans "My Time Capsules" %}
+        </a>
+    </div>
+</section>
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="lms-card p-4">
+            <div class="lms-eyebrow mb-1">{% trans "Step 1: Set Your Vibe" %}</div>
+            <h2 class="h5 font-serif fw-bold mb-3">{% trans "Draw a Mystery Pick" %}</h2>
+            <form method="post" novalidate>
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label for="{{ form.genre.id_for_label }}" class="form-label small fw-medium">{% trans "Genre" %}</label>
+                    {{ form.genre }}
+                </div>
+                <div class="mb-4">
+                    <label for="{{ form.mood.id_for_label }}" class="form-label small fw-medium">{% trans "Reading Mood" %}</label>
+                    {{ form.mood }}
+                </div>
+                <button type="submit" class="btn btn-lms-primary w-100">
+                    <i class="bi bi-stars me-1"></i>{% trans "Wrap My Mystery Pick" %}
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        {% if needs_rating_picks %}
+            <div class="mb-4 d-grid gap-3">
+                {% for pick in needs_rating_picks %}
+                    <div class="lms-card p-4 border-warning">
+                        <div class="lms-eyebrow text-warning mb-1">{% trans "Returned Blind Date" %}</div>
+                        <h2 class="h5 font-serif fw-bold mb-1">{% trans "Did the surprise work?" %}</h2>
+                        <p class="small text-body-secondary mb-3">
+                            You finished <strong>{{ pick.book.title }}</strong> by {{ pick.book.author }} ({{ pick.get_mood_display }}). Rate how well the blind date matched your mood!
+                        </p>
+                        <form method="post" action="{% url 'circulation:blind_date_rate' pick.pk %}" class="d-flex flex-wrap align-items-center gap-2">
+                            {% csrf_token %}
+                            {% for star in "12345"|make_list %}
+                                <button type="submit" name="surprise_rating" value="{{ star }}" class="btn btn-lms-brass btn-sm lms-mono px-3">
+                                    {{ star }} <i class="bi bi-star-fill text-warning"></i>
+                                </button>
+                            {% endfor %}
+                        </form>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {% if current_picks %}
+            <div class="d-grid gap-4 mb-4">
+                {% for pick in current_picks %}
+                    <div class="lms-card p-4">
+                        <div class="row g-4 align-items-center">
+                            <div class="col-sm-5 d-flex justify-content-center">
+                                {% if pick.is_revealed %}
+                                    <div class="lms-unwrap-reveal w-100" style="max-width: 210px;">
+                                        <div class="lms-book-cover-frame rounded-3 overflow-hidden shadow">
+                                            <img
+                                                src="{{ pick.book.cover_image_url }}"
+                                                alt="{{ pick.book.title }}"
+                                                class="w-100 h-100 object-fit-cover"
+                                                onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');"
+                                            >
+                                            <div class="d-none w-100 h-100">
+                                                {% include 'catalog/_generated_cover.html' with book=pick.book %}
+                                            </div>
+                                        </div>
+                                    </div>
+                                {% else %}
+                                    <div class="lms-brown-paper" aria-label="Brown paper wrapped mystery book">
+                                        <div class="small text-uppercase fw-bold lms-mono" style="letter-spacing: 0.08em;">
+                                            Mystery Volume
+                                        </div>
+                                        <div class="lms-wax-seal">
+                                            <i class="bi bi-question-lg fs-4"></i>
+                                        </div>
+                                        <div class="small fw-semibold fst-italic">
+                                            Do not unwrap until checked out
+                                        </div>
+                                    </div>
+                                {% endif %}
+                            </div>
+
+                            <div class="col-sm-7">
+                                {% if pick.is_revealed %}
+                                    <div class="lms-unwrap-reveal">
+                                        <div class="d-flex flex-wrap gap-2 mb-2">
+                                            <span class="lms-stamp lms-stamp-available">UNWRAPPED</span>
+                                            <span class="lms-pill lms-pill-warning">{{ pick.get_mood_display }}</span>
+                                        </div>
+                                        <h2 class="h4 font-serif fw-bold mb-1">{{ pick.book.title }}</h2>
+                                        <p class="text-body-secondary mb-3">by {{ pick.book.author }}</p>
+                                        <a href="{% url 'catalog:book_detail' pick.book.pk %}" class="btn btn-lms-primary btn-sm px-3">
+                                            <i class="bi bi-book me-1"></i>View Book Details
+                                        </a>
+                                    </div>
+                                {% else %}
+                                    <div class="d-flex flex-wrap gap-2 mb-2">
+                                        <span class="lms-pill lms-pill-warning">{{ pick.get_mood_display }} Mood</span>
+                                        {% if pick.genre %}
+                                            <span class="lms-pill lms-pill-neutral">{{ pick.genre.name }}</span>
+                                        {% endif %}
+                                        {% if pick.status == 'pending_pickup' %}
+                                            <span class="lms-stamp lms-stamp-available">Sent to Desk</span>
+                                        {% elif pick.status == 'issued' %}
+                                            <span class="lms-pill lms-pill-success">Ready to Reveal</span>
+                                        {% endif %}
+                                    </div>
+
+                                    <h2 class="h4 font-serif fw-bold mb-2">{% trans "Your Wrapped Mystery Pick" %}</h2>
+                                    <p class="small text-body-secondary mb-3">
+                                        <strong>3 Hint Words:</strong>
+                                        {% for hint in pick.hint_list %}
+                                            <span class="lms-pill lms-pill-success ms-1">{{ hint }}</span>
+                                        {% endfor %}
+                                    </p>
+                                    <p class="small text-body-secondary mb-4">
+                                        <strong>Length:</strong>
+                                        <span class="lms-mono">{{ pick.page_range }}</span>
+                                    </p>
+
+                                    {% if pick.status == 'suggested' %}
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <form method="post" action="{% url 'circulation:blind_date_confirm' pick.pk %}">
+                                                {% csrf_token %}
+                                                <button type="submit" class="btn btn-lms-primary">
+                                                    <i class="bi bi-check2-circle me-1"></i>Confirm Blind Date
+                                                </button>
+                                            </form>
+                                            <form method="post" action="{% url 'circulation:blind_date_cancel' pick.pk %}">
+                                                {% csrf_token %}
+                                                <button type="submit" class="btn btn-lms-brass">
+                                                    Draw Another
+                                                </button>
+                                            </form>
+                                        </div>
+                                    {% elif pick.status == 'pending_pickup' %}
+                                        <div class="alert alert-info py-2 px-3 small mb-2">
+                                            <i class="bi bi-person-badge me-1"></i>
+                                            Awaiting librarian handover at the Issue Desk. Once issued, your Reveal button unlocks!
+                                        </div>
+                                        <form method="post" action="{% url 'circulation:blind_date_cancel' pick.pk %}">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">Cancel Request</button>
+                                        </form>
+                                    {% elif pick.status == 'issued' %}
+                                        <form method="post" action="{% url 'circulation:blind_date_reveal' pick.pk %}">
+                                            {% csrf_token %}
+                                            <button type="submit" id="revealBlindDateBtn" class="btn btn-lms-primary">
+                                                <i class="bi bi-box2-heart me-1"></i>Reveal Mystery Book
+                                            </button>
+                                        </form>
+                                    {% endif %}
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="lms-card p-5 text-center mb-4">
+                <i class="bi bi-gift fs-1 text-body-secondary d-block mb-2"></i>
+                <h2 class="h5 font-serif fw-bold">{% trans "No active Mystery Pick yet" %}</h2>
+                <p class="small text-body-secondary mb-0">
+                    Choose a genre and reading mood on the left to wrap an unread book from our shelves.
+                </p>
+            </div>
+        {% endif %}
+
+        {% if past_picks %}
+            <div class="lms-card p-4">
+                <h2 class="h6 font-serif fw-bold mb-3">{% trans "Past Blind Dates" %}</h2>
+                <div class="d-grid gap-2">
+                    {% for past in past_picks %}
+                        <div class="p-3 rounded-3 border bg-body-tertiary d-flex justify-content-between align-items-center gap-2">
+                            <div>
+                                <a href="{% url 'catalog:book_detail' past.book.pk %}" class="fw-semibold text-decoration-none">
+                                    {{ past.book.title }}
+                                </a>
+                                <div class="small text-body-secondary">by {{ past.book.author }} &middot; {{ past.get_mood_display }}</div>
+                            </div>
+                            <span class="lms-pill lms-pill-warning lms-mono text-nowrap">
+                                {{ past.surprise_rating }}/5 <i class="bi bi-star-fill text-warning"></i>
+                            </span>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -83,9 +83,27 @@
                             {% endif %}
                         </td>
                         <td class="text-end">
-                            <form method="post" class="d-inline-flex align-items-center justify-content-end gap-2">
+                            <form method="post" class="d-flex flex-wrap align-items-center justify-content-end gap-2">
                                 {% csrf_token %}
                                 <input type="hidden" name="issue_id" value="{{ issue.pk }}">
+                                <input
+                                    type="text"
+                                    name="reader_note"
+                                    maxlength="200"
+                                    class="form-control form-control-sm"
+                                    style="min-width: 170px; max-width: 210px;"
+                                    placeholder="Leave a note for the next reader"
+                                    aria-label="Leave a note for the next reader"
+                                >
+                                <input
+                                    type="text"
+                                    name="time_capsule_message"
+                                    maxlength="1000"
+                                    class="form-control form-control-sm"
+                                    style="min-width: 175px; max-width: 220px;"
+                                    placeholder="Time capsule (+6 mo, optional)"
+                                    aria-label="Time capsule message to future self"
+                                >
                                 <input
                                     type="date"
                                     name="return_date"

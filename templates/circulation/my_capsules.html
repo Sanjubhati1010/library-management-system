@@ -1,0 +1,133 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "My Time Capsules" %} - LibraryHub{% endblock %}
+
+{% block content %}
+<section class="lms-card lms-card-accent-top p-4 p-md-5 mb-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <div class="lms-eyebrow mb-1">{% trans "Notes to Your Future Self" %}</div>
+            <h1 class="h2 font-serif fw-bold mb-1">
+                <i class="bi bi-hourglass-split me-2 text-primary"></i>{% trans "My Time Capsules" %}
+            </h1>
+            <p class="text-body-secondary small mb-0">
+                {% trans "Seal what a book made you feel right as you return it. Your capsule stays locked for 6 months before returning as a surprise memory." %}
+            </p>
+        </div>
+        <a href="{% url 'circulation:blind_date' %}" class="btn btn-lms-brass btn-sm px-3 flex-shrink-0">
+            <i class="bi bi-gift me-1"></i>{% trans "Mystery Pick" %}
+        </a>
+    </div>
+</section>
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="lms-card p-4">
+            <div class="lms-eyebrow mb-1">{% trans "Opens In 6 Months" %}</div>
+            <h2 class="h5 font-serif fw-bold mb-3">{% trans "Seal a New Capsule" %}</h2>
+            {% if returned_books %}
+                <form method="post" novalidate>
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="id_capsule_book" class="form-label small fw-medium">{% trans "Finished Book" %}</label>
+                        <select id="id_capsule_book" name="book_id" class="form-select" required>
+                            {% for b in returned_books %}
+                                <option value="{{ b.pk }}">{{ b.title }} — {{ b.author }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="id_capsule_message" class="form-label small fw-medium">
+                            {% trans "Message to Your Future Self" %}
+                        </label>
+                        <textarea
+                            id="id_capsule_message"
+                            name="message"
+                            rows="4"
+                            maxlength="1000"
+                            class="form-control"
+                            placeholder="What stayed with you after turning the last page?"
+                            required
+                        ></textarea>
+                    </div>
+                    <p class="small text-body-secondary lms-mono mb-3">
+                        Unlocks on: {{ default_deliver_on|date:"M d, Y" }}
+                    </p>
+                    <button type="submit" class="btn btn-lms-primary w-100">
+                        <i class="bi bi-envelope-check me-1"></i>{% trans "Seal Time Capsule" %}
+                    </button>
+                </form>
+            {% else %}
+                <p class="small text-body-secondary mb-0">
+                    Finish and return a book (or leave one at the return desk) to seal your first Time Capsule!
+                </p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="lms-card p-4 mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 font-serif fw-bold mb-0">
+                    <i class="bi bi-envelope-open-heart text-success me-2"></i>{% trans "Opened Capsules" %}
+                </h2>
+                <span class="lms-pill lms-pill-success lms-mono">{{ opened_capsules|length }}</span>
+            </div>
+            {% if opened_capsules %}
+                <div class="d-grid gap-3">
+                    {% for cap in opened_capsules %}
+                        <div class="p-3 rounded-3 border bg-body-tertiary">
+                            <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                                <a href="{% url 'catalog:book_detail' cap.book.pk %}" class="fw-semibold font-serif text-decoration-none">
+                                    {{ cap.book.title }}
+                                </a>
+                                <span class="lms-stamp lms-stamp-available">Opened {{ cap.deliver_on|date:"M d, Y" }}</span>
+                            </div>
+                            <p class="mb-2 fst-italic">"{{ cap.message }}"</p>
+                            <div class="small text-body-secondary lms-mono">
+                                Written {{ cap.created_at|date:"M d, Y" }}
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="small text-body-secondary mb-0">{% trans "No unlocked capsules yet — check back when your 6-month timer arrives!" %}</p>
+            {% endif %}
+        </div>
+
+        <div class="lms-card p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 font-serif fw-bold mb-0">
+                    <i class="bi bi-lock text-warning me-2"></i>{% trans "Sealed Capsules" %}
+                </h2>
+                <span class="lms-pill lms-pill-warning lms-mono">{{ sealed_capsules|length }}</span>
+            </div>
+            {% if sealed_capsules %}
+                <div class="d-grid gap-3">
+                    {% for cap in sealed_capsules %}
+                        <div class="p-3 rounded-3 border bg-body-tertiary d-flex justify-content-between align-items-center gap-3">
+                            <div>
+                                <div class="fw-semibold font-serif">{{ cap.book.title }}</div>
+                                <div class="small text-body-secondary">
+                                    Sealed on {{ cap.created_at|date:"M d, Y" }} &middot; Message hidden until delivery date
+                                </div>
+                            </div>
+                            <div class="text-end flex-shrink-0">
+                                <span class="lms-pill lms-pill-warning lms-mono">
+                                    Opens {{ cap.deliver_on|date:"M d, Y" }}
+                                </span>
+                                <div class="small lms-mono text-body-secondary mt-1">
+                                    {{ cap.days_until_open }}d left
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="small text-body-secondary mb-0">{% trans "No sealed time capsules right now." %}</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

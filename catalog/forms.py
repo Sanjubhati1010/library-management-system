@@ -2,7 +2,7 @@ import re
 
 from django import forms
 
-from .models import Book, BookDonation, BookRequest, BookReview, Category
+from .models import Book, BookDonation, BookNote, BookRequest, BookReview, Category
 
 
 class CategoryForm(forms.ModelForm):
@@ -254,3 +254,21 @@ class BookDonationForm(forms.ModelForm):
                 'Enter a valid 10- or 13-digit ISBN or leave blank.'
             )
         return cleaned
+
+
+class BookNoteForm(forms.ModelForm):
+    """Form for leaving a brief anonymous Pass-It-On note (max 200 chars)."""
+
+    class Meta:
+        model = BookNote
+        fields = ('text',)
+        widgets = {
+            'text': forms.Textarea(
+                attrs={
+                    'class': 'form-control',
+                    'rows': 2,
+                    'maxlength': '200',
+                    'placeholder': 'Leave a quiet note for the next reader (e.g., "Chapter 7 is unforgettable!")...',
+                }
+            )
+        }
