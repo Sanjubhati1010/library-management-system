@@ -701,3 +701,28 @@ class AnalyticsTests(TestCase):
         self.assertEqual(map_90.status_code, 200)
         self.assertEqual(map_90.context['days'], 90)
         self.assertEqual(map_90.context['total_borrows_window'], 4)
+
+    def test_bento_dashboard_and_live_activity_feed_api(self):
+        AuditLog.objects.create(
+            user=self.admin,
+            action=AuditLog.Action.ISSUE,
+            target='Bento Architecture Book -> member1',
+            details='Checked out at front desk',
+        )
+
+        # Member blocked from staff activity feed API
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.get(reverse('analytics:api_activity_feed')).status_code, 403)
+
+        # Staff sees bento grid, live activity feed card, and JSON endpoint
+        self.client.force_login(self.admin)
+        dash = self.client.get(reverse('accounts:admin_dashboard'))
+        self.assertEqual(dash.status_code, 200)
+        self.assertContains(dash, 'lms-bento-grid')
+        self.assertContains(dash, 'id="liveActivityFeedList"')
+        self.assertContains(dash, 'Bento Architecture Book')
+
+        feed_resp = self.client.get(reverse('analytics:api_activity_feed'))
+        self.assertEqual(feed_resp.status_code, 200)
+        events = feed_resp.json()['events']
+        self.assertTrue(any('Bento Architecture Book' in ev['target'] for ev in events))

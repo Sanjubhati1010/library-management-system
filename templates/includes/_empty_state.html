@@ -1,0 +1,62 @@
+<div class="lms-empty-state {% if compact %}is-compact{% endif %} text-center">
+    <div class="lms-empty-illustration mx-auto mb-3" aria-hidden="true">
+        {% if variant == 'reservations' %}
+            <svg width="76" height="62" viewBox="0 0 76 62" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="8" y="10" width="60" height="44" rx="4" stroke="currentColor" stroke-opacity="0.35" stroke-width="2"/>
+                <line x1="8" y1="21" x2="68" y2="21" stroke="currentColor" stroke-opacity="0.25" stroke-width="1.5"/>
+                <path d="M46 10V36L52 31L58 36V10" fill="#FFB020" fill-opacity="0.25" stroke="#FFB020" stroke-width="1.8" stroke-linejoin="round"/>
+                <rect x="16" y="29" width="22" height="4" rx="1.5" fill="currentColor" fill-opacity="0.28"/>
+                <rect x="16" y="37" width="16" height="4" rx="1.5" fill="#2DD4BF" fill-opacity="0.45"/>
+            </svg>
+        {% elif variant == 'wishlist' %}
+            <svg width="76" height="62" viewBox="0 0 76 62" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="14" y="8" width="48" height="46" rx="4" stroke="currentColor" stroke-opacity="0.35" stroke-width="2"/>
+                <path d="M38 41C38 41 25 32.8 25 24.8C25 20.9 28 18 31.7 18C34.2 18 36.4 19.3 38 21.3C39.6 19.3 41.8 18 44.3 18C48 18 51 20.9 51 24.8C51 32.8 38 41 38 41Z" fill="#FF6B57" fill-opacity="0.22" stroke="#FF6B57" stroke-width="1.8" stroke-linejoin="round"/>
+                <line x1="22" y1="47" x2="54" y2="47" stroke="#FFB020" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+        {% elif variant == 'capsules' %}
+            <svg width="76" height="62" viewBox="0 0 76 62" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="12" y="14" width="52" height="34" rx="4" stroke="currentColor" stroke-opacity="0.35" stroke-width="2"/>
+                <path d="M13 16L38 33L63 16" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.8" stroke-linejoin="round"/>
+                <circle cx="38" cy="33" r="6" fill="#FFB020" fill-opacity="0.28" stroke="#FFB020" stroke-width="1.8"/>
+                <circle cx="57" cy="14" r="4" fill="#2DD4BF"/>
+            </svg>
+        {% elif variant == 'reviews' %}
+            <svg width="76" height="62" viewBox="0 0 76 62" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="10" y="10" width="56" height="40" rx="4" stroke="currentColor" stroke-opacity="0.35" stroke-width="2"/>
+                <path d="M27 24L29.1 28.3L33.8 29L30.4 32.3L31.2 37L27 34.8L22.8 37L23.6 32.3L20.2 29L24.9 28.3L27 24Z" fill="#FFB020" stroke="#FFB020" stroke-width="1.2"/>
+                <line x1="39" y1="26" x2="57" y2="26" stroke="currentColor" stroke-opacity="0.32" stroke-width="2" stroke-linecap="round"/>
+                <line x1="39" y1="33" x2="52" y2="33" stroke="currentColor" stroke-opacity="0.22" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+        {% elif variant == 'notes' %}
+            <svg width="76" height="62" viewBox="0 0 76 62" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M16 10H52L60 18V52H16V10Z" stroke="currentColor" stroke-opacity="0.35" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M52 10V18H60" stroke="#FFB020" stroke-width="1.8" stroke-linejoin="round"/>
+                <path d="M24 28C29 25 34 31 39 28C43 25.5 47 29.5 51 27" stroke="#2DD4BF" stroke-width="2" stroke-linecap="round"/>
+                <line x1="24" y1="37" x2="48" y2="37" stroke="currentColor" stroke-opacity="0.25" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+        {% elif variant == 'inbox' %}
+            <svg width="76" height="62" viewBox="0 0 76 62" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M14 34L20 14H56L62 34V48H14V34Z" stroke="currentColor" stroke-opacity="0.35" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M14 34H28C29.5 38 33 40 38 40C43 40 46.5 38 48 34H62" stroke="#FFB020" stroke-width="2"/>
+                <circle cx="38" cy="24" r="3" fill="#2DD4BF"/>
+            </svg>
+        {% else %}
+            <svg width="76" height="62" viewBox="0 0 76 62" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="12" y="13" width="12" height="34" rx="2" stroke="currentColor" stroke-opacity="0.38" stroke-width="2"/>
+                <rect x="27" y="9" width="13" height="38" rx="2" fill="#FFB020" fill-opacity="0.18" stroke="#FFB020" stroke-width="2"/>
+                <rect x="43" y="16" width="12" height="31" rx="2" stroke="#2DD4BF" stroke-width="2"/>
+                <line x1="8" y1="51" x2="68" y2="51" stroke="currentColor" stroke-opacity="0.45" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+        {% endif %}
+    </div>
+    <div class="font-serif fw-bold {% if compact %}h6{% else %}h5{% endif %} mb-1">{{ title|default:"Nothing catalogued here yet" }}</div>
+    {% if subtitle %}
+        <p class="small text-body-secondary mx-auto mb-{% if cta_url %}3{% else %}0{% endif %}" style="max-width: 38ch;">{{ subtitle }}</p>
+    {% endif %}
+    {% if cta_url and cta_label %}
+        <a href="{{ cta_url }}" class="btn btn-lms-brass btn-sm px-3">
+            {% if cta_icon %}<i class="bi {{ cta_icon }} me-1"></i>{% endif %}{{ cta_label }}
+        </a>
+    {% endif %}
+</div>

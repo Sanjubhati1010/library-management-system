@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import timedelta
 
@@ -24,6 +25,14 @@ from circulation.services import (
     notify_wishlist_available,
 )
 
+from .ai_services import (
+    DAILY_BOOK_QUESTION_LIMIT,
+    BookAIError,
+    ask_about_book,
+    get_or_generate_book_insight,
+    get_remaining_questions_today,
+    is_book_ai_enabled,
+)
 from .forms import (
     BookDonationForm,
     BookForm,
@@ -33,7 +42,7 @@ from .forms import (
     BookReviewForm,
     CategoryForm,
 )
-from .models import Book, BookDonation, BookNote, BookRequest, BookReview, Category
+from .models import Book, BookDonation, BookInsight, BookNote, BookRequest, BookReview, Category
 from .services import (
     create_book_note,
     get_book_passport,
@@ -247,7 +256,12 @@ def book_detail_view(request, pk):
         if is_staff_viewer
         else []
     )
-    active_tab = 'passport' if request.GET.get('tab') == 'passport' else 'overview'
+    ai_enabled = is_book_ai_enabled()
+    requested_tab = (request.GET.get('tab') or 'overview').strip().lower()
+    allowed_tabs = {'overview', 'passport', 'reviews', 'notes', 'ask'}
+    if requested_tab not in allowed_tabs or (requested_tab == 'ask' and not ai_enabled):
+        requested_tab = 'overview'
+    active_tab = requested_tab
 
     availability_percent = (
         round((book.available_copies / book.total_copies) * 100)
@@ -293,6 +307,10 @@ def book_detail_view(request, pk):
             'is_staff_viewer': is_staff_viewer,
             'active_tab': active_tab,
             'mini_map': get_book_mini_map_context(book),
+            'ai_enabled': ai_enabled,
+            'ai_insight': BookInsight.objects.filter(book=book).first() if ai_enabled else None,
+            'ai_remaining_questions': get_remaining_questions_today(request.user) if ai_enabled else 0,
+            'ai_daily_limit': DAILY_BOOK_QUESTION_LIMIT,
             'availability_percent': availability_percent,
             'readers_also_borrowed': readers_also_borrowed,
             'more_by_author': more_by_author,
@@ -339,6 +357,66 @@ def toggle_book_note_hide_view(request, pk):
     state_label = 'hidden' if note.is_hidden else 'restored'
     messages.info(request, f'Pass-it-on note has been {state_label}.')
     return safe_redirect(request, reverse('catalog:book_detail', args=[note.book_id]))
+
+
+@login_required
+@require_POST
+def generate_book_insight_view(request, pk):
+    """Generate and cache AI summary, target audience, and 3 discussion questions for a book."""
+    book = get_object_or_404(Book.objects.select_related('category'), pk=pk)
+    wants_json = (
+        request.headers.get('x-requested-with') == 'XMLHttpRequest'
+        or 'application/json' in request.headers.get('accept', '')
+    )
+
+    if not is_book_ai_enabled():
+        msg = 'Ask this book is unavailable because no AI key is configured.'
+        if wants_json:
+            return JsonResponse({'error': msg}, status=503)
+        messages.error(request, msg)
+        return redirect('catalog:book_detail', pk=book.pk)
+
+    try:
+        insight = get_or_generate_book_insight(book)
+    except BookAIError as exc:
+        if wants_json:
+            return JsonResponse({'error': str(exc)}, status=exc.status_code)
+        messages.error(request, str(exc))
+        return redirect('catalog:book_detail', pk=book.pk)
+
+    if wants_json:
+        return JsonResponse({
+            'short_summary': insight.short_summary,
+            'who_is_this_for': insight.who_is_this_for,
+            'questions': insight.discussion_questions,
+        })
+    messages.success(request, f'Generated AI reader guide for "{book.title}".')
+    return redirect('catalog:book_detail', pk=book.pk)
+
+
+@login_required
+@require_POST
+def ask_book_ai_view(request, pk):
+    """Answer a member question about a specific book using Claude metadata-only prompt."""
+    book = get_object_or_404(Book.objects.select_related('category'), pk=pk)
+
+    raw_question = ''
+    if (request.content_type or '').startswith('application/json'):
+        try:
+            body = json.loads(request.body.decode('utf-8') or '{}')
+            if isinstance(body, dict):
+                raw_question = str(body.get('question') or '')
+        except (ValueError, UnicodeDecodeError):
+            return JsonResponse({'error': 'Invalid JSON request payload.'}, status=400)
+    else:
+        raw_question = request.POST.get('question', '')
+
+    try:
+        result = ask_about_book(book, request.user, raw_question)
+    except BookAIError as exc:
+        return JsonResponse({'error': str(exc)}, status=exc.status_code)
+
+    return JsonResponse(result)
 
 
 @login_required

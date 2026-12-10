@@ -1,61 +1,431 @@
 {% extends 'base.html' %}
 {% load i18n %}
 
-{% block title %}{% trans "Member Home" %} - LibraryHub{% endblock %}
+{% block title %}{% trans "My Shelf" %} - LibraryHub{% endblock %}
 
 {% block content %}
 <section class="lms-card lms-card-accent-top p-4 p-md-5 mb-4">
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
         <div class="d-flex align-items-center gap-3">
             <span class="lms-avatar-circle fs-4 flex-shrink-0" style="width: 3.75rem; height: 3.75rem;">
                 {{ user.first_name|default:user.username|slice:":1"|upper }}{{ user.last_name|slice:":1"|upper }}
             </span>
             <div>
-                <div class="lms-eyebrow mb-1">{% trans "Member Reading Desk" %}</div>
+                <div class="lms-eyebrow mb-1">{% trans "Personal Archive &middot; My Shelf" %}</div>
                 <h1 class="h2 font-serif fw-bold mb-1">{% trans "Welcome" %}, {{ user.get_full_name|default:user.username }}</h1>
                 <p class="text-body-secondary small mb-0">
-                    {% trans "Track your borrowed volumes, upcoming due dates, reading goal, and shelf badges." %}
+                    {% trans "Your active reads, due-date slips, queued holds, mystery picks, reading twin, and sealed capsules." %}
                 </p>
             </div>
         </div>
-        {% if user.member_code %}
-            <div class="p-3 rounded-3 border bg-body-tertiary text-md-end flex-shrink-0">
-                <div class="lms-eyebrow">{% trans "Member Code" %}</div>
-                <div class="fs-5 fw-bold lms-mono mb-2">{{ user.member_code }}</div>
+        <div class="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+            {% if user.member_code %}
+                <span class="lms-stamp lms-stamp-available lms-mono">{{ user.member_code }}</span>
                 <a href="{% url 'accounts:member_card' user.pk %}" class="btn btn-lms-brass btn-sm px-3">
                     <i class="bi bi-qr-code me-1"></i>{% trans "QR Library Card" %}
                 </a>
-                <a href="{% url 'catalog:book_request_list' %}" class="btn btn-lms-primary btn-sm px-3">
-                    <i class="bi bi-journal-plus me-1"></i>{% trans "Request Book" %}
-                </a>
-            </div>
-        {% endif %}
+            {% endif %}
+            <a href="{% url 'catalog:book_request_list' %}" class="btn btn-lms-brass btn-sm px-3">
+                <i class="bi bi-journal-plus me-1"></i>{% trans "Request Book" %}
+            </a>
+            <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-primary btn-sm px-3">
+                <i class="bi bi-compass me-1"></i>{% trans "Browse Books" %}
+            </a>
+        </div>
     </div>
 </section>
 
+<!-- Compact Status Strip -->
 <div class="row g-3 mb-4">
-    <div class="col-md-4">
+    <div class="col-4">
         <div class="lms-card p-3 h-100">
             <div class="small text-body-secondary fw-medium mb-1">{% trans "Currently Borrowed" %}</div>
-            <div class="h3 font-serif fw-bold mb-0">{{ current_issues|length }} / 3</div>
+            <div class="h3 font-serif fw-bold mb-0 lms-mono" data-countup="{{ current_issues|length }}" data-suffix=" / 3">{{ current_issues|length }} / 3</div>
         </div>
     </div>
-    <div class="col-md-4">
+    <div class="col-4">
         <div class="lms-card p-3 h-100">
             <div class="small text-body-secondary fw-medium mb-1">{% trans "Books Read" %}</div>
-            <div class="h3 font-serif fw-bold mb-0">{{ books_read_count }}</div>
+            <div class="h3 font-serif fw-bold mb-0 lms-mono" data-countup="{{ books_read_count }}">{{ books_read_count }}</div>
         </div>
     </div>
-    <div class="col-md-4">
+    <div class="col-4">
         <div class="lms-card p-3 h-100 {% if total_unpaid_fines > 0 %}border-danger{% endif %}">
             <div class="small text-body-secondary fw-medium mb-1">{% trans "Total Outstanding Fines" %}</div>
-            <div class="h3 font-serif fw-bold mb-0 text-nowrap {% if total_unpaid_fines > 0 %}text-danger{% endif %}">
+            <div class="h3 font-serif fw-bold mb-0 text-nowrap lms-mono {% if total_unpaid_fines > 0 %}text-danger{% endif %}" data-countup="{{ total_unpaid_fines }}" data-prefix="Rs ">
                 Rs {{ total_unpaid_fines }}
             </div>
         </div>
     </div>
 </div>
 
+<!-- HORIZONTAL SHELVES -->
+<div id="my-shelf-shelves" class="d-grid gap-4 mb-4">
+
+    <!-- 1. Currently Reading Shelf (with Due Slips) -->
+    <section class="lms-shelf-band" aria-labelledby="shelfCurrentlyReadingHeading">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <div class="lms-eyebrow">Shelf 01 &middot; My Current Books</div>
+                <h2 id="shelfCurrentlyReadingHeading" class="h5 font-serif fw-bold mb-0">
+                    <i class="bi bi-book-half text-warning me-2"></i>{% trans "Currently Reading" %}
+                </h2>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="lms-pill lms-pill-neutral lms-mono">{{ current_issues|length }} / 3 slots</span>
+                <a href="{% url 'accounts:my_history' %}" class="btn btn-lms-brass btn-sm px-3">{% trans "Full History" %}</a>
+            </div>
+        </div>
+
+        {% if current_issues %}
+            <div class="lms-shelf-scroll">
+                {% for issue in current_issues %}
+                    <article class="lms-shelf-card {% if issue.is_overdue %}border-danger{% endif %}">
+                        <div class="d-flex gap-3 align-items-start">
+                            <a href="{% url 'catalog:book_detail' issue.book.pk %}" class="lms-shelf-thumb d-block lms-skeleton-img">
+                                <img
+                                    src="{{ issue.book.cover_image_url }}"
+                                    alt="{{ issue.book.title }}"
+                                    loading="lazy"
+                                    class="w-100 h-100 object-fit-cover"
+                                    onload="this.parentElement.classList.remove('lms-skeleton-img')"
+                                    onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none'); this.parentElement.classList.remove('lms-skeleton-img');"
+                                >
+                                <div class="d-none w-100 h-100">
+                                    {% include 'catalog/_generated_cover.html' with book=issue.book %}
+                                </div>
+                            </a>
+                            <div class="min-w-0 flex-grow-1">
+                                <h3 class="h6 font-serif fw-bold mb-1 text-truncate" title="{{ issue.book.title }}">
+                                    <a href="{% url 'catalog:book_detail' issue.book.pk %}" class="text-decoration-none text-body">
+                                        {{ issue.book.title }}
+                                    </a>
+                                </h3>
+                                <div class="small text-body-secondary text-truncate mb-2">{{ issue.book.author }}</div>
+                                {% if issue.book.category %}
+                                    <span class="lms-pill lms-pill-neutral" style="font-size: 0.68rem;">{{ issue.book.category.name }}</span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="lms-due-slip d-flex justify-content-between align-items-center gap-2 mt-auto">
+                            <div>
+                                <div class="text-body-secondary" style="font-size: 0.65rem;">ISSUED {{ issue.issue_date|date:"d M"|upper }}</div>
+                                <div class="fw-semibold" style="font-size: 0.78rem;">
+                                    {% if issue.is_overdue %}
+                                        <span class="text-danger">Fine: Rs {{ issue.current_fine_preview }}</span>
+                                    {% else %}
+                                        On Schedule
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <span class="lms-due-slip-stamp {% if issue.is_overdue %}text-danger border-danger{% endif %}">
+                                {% if issue.is_overdue %}
+                                    OVERDUE {{ issue.days_overdue }}D
+                                {% else %}
+                                    DUE {{ issue.due_date|date:"d M"|upper }}
+                                {% endif %}
+                            </span>
+                        </div>
+                    </article>
+                {% endfor %}
+            </div>
+            <div class="lms-shelf-ledge" aria-hidden="true"></div>
+        {% else %}
+            {% url 'catalog:book_list' as catalog_url %}
+            {% include 'includes/_empty_state.html' with variant='shelf' title='No books checked out right now' subtitle='Pick something from the catalog or draw a brown-paper Mystery Pick for your shelf.' cta_url=catalog_url cta_label='Browse Catalog' cta_icon='bi-compass' compact=True %}
+        {% endif %}
+    </section>
+
+    <!-- 2. Reserved Shelf -->
+    <section class="lms-shelf-band" aria-labelledby="shelfReservedHeading">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <div class="lms-eyebrow">Shelf 02 &middot; Hold Queue</div>
+                <h2 id="shelfReservedHeading" class="h5 font-serif fw-bold mb-0">
+                    <i class="bi bi-bookmark-check text-warning me-2"></i>{% trans "Reserved" %}
+                </h2>
+            </div>
+            <a href="{% url 'circulation:my_reservations' %}" class="btn btn-lms-brass btn-sm px-3">{% trans "Manage Holds" %}</a>
+        </div>
+
+        {% if member_reservations %}
+            <div class="lms-shelf-scroll">
+                {% for res in member_reservations %}
+                    <article class="lms-shelf-card">
+                        <div class="d-flex gap-3 align-items-start">
+                            <a href="{% url 'catalog:book_detail' res.book.pk %}" class="lms-shelf-thumb d-block lms-skeleton-img">
+                                <img
+                                    src="{{ res.book.cover_image_url }}"
+                                    alt="{{ res.book.title }}"
+                                    loading="lazy"
+                                    class="w-100 h-100 object-fit-cover"
+                                    onload="this.parentElement.classList.remove('lms-skeleton-img')"
+                                    onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none'); this.parentElement.classList.remove('lms-skeleton-img');"
+                                >
+                                <div class="d-none w-100 h-100">
+                                    {% include 'catalog/_generated_cover.html' with book=res.book %}
+                                </div>
+                            </a>
+                            <div class="min-w-0 flex-grow-1">
+                                <h3 class="h6 font-serif fw-bold mb-1 text-truncate">
+                                    <a href="{% url 'catalog:book_detail' res.book.pk %}" class="text-decoration-none text-body">
+                                        {{ res.book.title }}
+                                    </a>
+                                </h3>
+                                <div class="small text-body-secondary text-truncate mb-2">{{ res.book.author }}</div>
+                                {% if res.status == 'notified' %}
+                                    <span class="lms-stamp lms-stamp-available">READY FOR PICKUP</span>
+                                {% else %}
+                                    <span class="lms-stamp lms-stamp-reserved">QUEUE #{{ res.queue_position }}</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center gap-2 pt-2 border-top mt-auto small">
+                            <span class="lms-mono text-body-secondary" style="font-size: 0.72rem;">
+                                {% if res.expires_at %}
+                                    Expires {{ res.expires_at|date:"M d, H:i" }}
+                                {% else %}
+                                    Hold placed {{ res.reserved_on|date:"M d" }}
+                                {% endif %}
+                            </span>
+                            <form method="post" action="{% url 'circulation:cancel_reservation' res.pk %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2">Cancel</button>
+                            </form>
+                        </div>
+                    </article>
+                {% endfor %}
+            </div>
+            <div class="lms-shelf-ledge" aria-hidden="true"></div>
+        {% else %}
+            {% url 'circulation:my_reservations' as res_url %}
+            {% include 'includes/_empty_state.html' with variant='reservations' title='No active reservations' subtitle='When all copies of a book are out, reserve it from its catalog page to join the queue.' cta_url=res_url cta_label='View Reservation History' cta_icon='bi-bookmark' compact=True %}
+        {% endif %}
+    </section>
+
+    <!-- 3. Wishlist Shelf -->
+    <section class="lms-shelf-band" aria-labelledby="shelfWishlistHeading">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <div class="lms-eyebrow">Shelf 03 &middot; Saved To Read</div>
+                <h2 id="shelfWishlistHeading" class="h5 font-serif fw-bold mb-0">
+                    <i class="bi bi-heart text-danger me-2"></i>{% trans "Wishlist" %}
+                </h2>
+            </div>
+            <a href="{% url 'circulation:wishlist' %}" class="btn btn-lms-brass btn-sm px-3">{% trans "Open Wishlist" %}</a>
+        </div>
+
+        {% if member_wishlist %}
+            <div class="lms-shelf-scroll">
+                {% for item in member_wishlist %}
+                    <article class="lms-shelf-card lms-shelf-card-compact">
+                        <div class="d-flex gap-2 align-items-start">
+                            <a href="{% url 'catalog:book_detail' item.book.pk %}" class="lms-shelf-thumb d-block lms-skeleton-img">
+                                <img
+                                    src="{{ item.book.cover_image_url }}"
+                                    alt="{{ item.book.title }}"
+                                    loading="lazy"
+                                    class="w-100 h-100 object-fit-cover"
+                                    onload="this.parentElement.classList.remove('lms-skeleton-img')"
+                                    onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none'); this.parentElement.classList.remove('lms-skeleton-img');"
+                                >
+                                <div class="d-none w-100 h-100">
+                                    {% include 'catalog/_generated_cover.html' with book=item.book %}
+                                </div>
+                            </a>
+                            <div class="min-w-0 flex-grow-1">
+                                <h3 class="h6 font-serif fw-bold mb-1 text-truncate" title="{{ item.book.title }}">
+                                    <a href="{% url 'catalog:book_detail' item.book.pk %}" class="text-decoration-none text-body">
+                                        {{ item.book.title }}
+                                    </a>
+                                </h3>
+                                <div class="small text-body-secondary text-truncate mb-2">{{ item.book.author }}</div>
+                                <span class="lms-stamp {% if item.book.is_available %}lms-stamp-available{% else %}lms-stamp-issued{% endif %}" style="font-size: 0.62rem;">
+                                    {% if item.book.is_available %}AVAILABLE{% else %}ALL ISSUED{% endif %}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-auto">
+                            <a href="{% url 'catalog:book_detail' item.book.pk %}" class="small text-decoration-none fw-medium">Open record</a>
+                            <form method="post" action="{% url 'circulation:toggle_wishlist' item.book.pk %}">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" aria-label="Remove {{ item.book.title }} from wishlist">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </article>
+                {% endfor %}
+            </div>
+            <div class="lms-shelf-ledge" aria-hidden="true"></div>
+        {% else %}
+            {% url 'catalog:book_list' as discover_url %}
+            {% include 'includes/_empty_state.html' with variant='wishlist' title='Your wishlist is empty' subtitle='Save books you want to read next and receive an alert whenever a copy returns.' cta_url=discover_url cta_label='Discover Books' cta_icon='bi-heart' compact=True %}
+        {% endif %}
+    </section>
+
+    <!-- 4. Mystery Pick Shelf -->
+    <section class="lms-shelf-band" aria-labelledby="shelfMysteryHeading">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <div class="lms-eyebrow">Shelf 04 &middot; Blind Date With a Book</div>
+                <h2 id="shelfMysteryHeading" class="h5 font-serif fw-bold mb-0">
+                    <i class="bi bi-stars text-warning me-2"></i>{% trans "Mystery Pick" %}
+                </h2>
+            </div>
+            <a href="{% url 'circulation:blind_date' %}" class="btn btn-lms-primary btn-sm px-3">
+                <i class="bi bi-gift me-1"></i>{% trans "Draw New Mystery Pick" %}
+            </a>
+        </div>
+
+        {% if member_blind_dates %}
+            <div class="lms-shelf-scroll">
+                {% for pick in member_blind_dates %}
+                    <article class="lms-shelf-card">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="lms-pill lms-pill-warning text-uppercase lms-mono" style="font-size: 0.68rem;">
+                                {{ pick.get_mood_display }}
+                            </span>
+                            <span class="lms-stamp {% if pick.is_revealed %}lms-stamp-available{% else %}lms-stamp-reserved{% endif %}" style="font-size: 0.62rem;">
+                                {{ pick.get_status_display|upper }}
+                            </span>
+                        </div>
+                        {% if pick.is_revealed %}
+                            <div class="fw-bold font-serif">{{ pick.book.title }}</div>
+                            <div class="small text-body-secondary">{{ pick.book.author }}</div>
+                        {% else %}
+                            <div class="p-2 rounded border bg-body-tertiary">
+                                <div class="lms-eyebrow mb-1" style="font-size: 0.62rem;">Wrapped Parcel Clues</div>
+                                <div class="fw-semibold small">{{ pick.hint_words }}</div>
+                                <div class="lms-mono text-body-secondary mt-1" style="font-size: 0.72rem;">{{ pick.page_range }}</div>
+                            </div>
+                        {% endif %}
+                        <a href="{% url 'circulation:blind_date' %}" class="btn btn-lms-brass btn-sm mt-auto">
+                            {% if pick.is_revealed %}View Mystery Record{% else %}Manage / Unwrap Pick{% endif %}
+                        </a>
+                    </article>
+                {% endfor %}
+            </div>
+            <div class="lms-shelf-ledge" aria-hidden="true"></div>
+        {% else %}
+            {% url 'circulation:blind_date' as blind_date_url %}
+            {% include 'includes/_empty_state.html' with variant='shelf' title='Ready for a surprise read?' subtitle='Choose a genre and mood—we wrap an unread volume in brown paper with 3 clue words.' cta_url=blind_date_url cta_label='Pick a Mystery Book' cta_icon='bi-gift' compact=True %}
+        {% endif %}
+    </section>
+
+    <!-- 5. Reading Twin Shelf -->
+    <section class="lms-shelf-band" aria-labelledby="shelfTwinHeading">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <div class="lms-eyebrow">Shelf 05 &middot; Opt-In Taste Overlap</div>
+                <h2 id="shelfTwinHeading" class="h5 font-serif fw-bold mb-0">
+                    <i class="bi bi-people-fill text-warning me-2"></i>{% trans "Reading Twin" %}
+                </h2>
+            </div>
+            <a href="{% url 'accounts:reading_twin' %}" class="btn btn-lms-brass btn-sm px-3">
+                <i class="bi bi-sliders me-1"></i>{% trans "Settings & Matches" %}
+            </a>
+        </div>
+
+        {% if reading_twins.twins %}
+            <div class="lms-shelf-scroll">
+                {% for tw in reading_twins.twins %}
+                    <article class="lms-shelf-card">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="fw-bold font-serif">{{ tw.nickname }}</span>
+                            <span class="lms-stamp lms-stamp-available lms-mono">{{ tw.match_pct }}% MATCH</span>
+                        </div>
+                        <p class="small text-body-secondary mb-1">
+                            Shares book &amp; category overlap with your borrowing archive.
+                        </p>
+                        {% if tw.recommendations %}
+                            <div class="small fw-semibold lms-mono text-body-secondary mb-1">Unread by you:</div>
+                            <ul class="list-unstyled small mb-0 d-grid gap-1">
+                                {% for rec in tw.recommendations|slice:":2" %}
+                                    <li class="text-truncate">
+                                        <a href="{% url 'catalog:book_detail' rec.pk %}" class="text-decoration-none">
+                                            <i class="bi bi-arrow-right-short"></i>{{ rec.title }}
+                                        </a>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        {% endif %}
+                    </article>
+                {% endfor %}
+            </div>
+            <div class="lms-shelf-ledge" aria-hidden="true"></div>
+        {% elif reading_twins.opted_in %}
+            <div class="p-3 rounded border bg-body-tertiary d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+                <div class="small text-body-secondary">
+                    Opted in as <strong class="lms-mono text-body">{{ user.reading_twin_nickname }}</strong>.
+                    {% if reading_twins.reason == 'min_books' %}
+                        Borrow 5 distinct books total to unlock twin matches ({{ reading_twins.member_book_count }}/5).
+                    {% else %}
+                        No other opted-in reader matches yet — check your Reading Twin page for updates!
+                    {% endif %}
+                </div>
+                <a href="{% url 'accounts:reading_twin' %}" class="btn btn-lms-brass btn-sm flex-shrink-0">Open Reading Twin</a>
+            </div>
+        {% else %}
+            {% url 'accounts:reading_twin' as twin_url %}
+            {% include 'includes/_empty_state.html' with variant='reviews' title='Reading Twin matching is off' subtitle='Opt in with a private nickname ("Show me my reading twin") to discover readers with overlapping tastes without revealing real names.' cta_url=twin_url cta_label='Enable Reading Twin' cta_icon='bi-people-fill' compact=True %}
+        {% endif %}
+    </section>
+
+    <!-- 6. Community Goal Shelf -->
+    <div aria-label="Community Goal Shelf">
+        {% include 'analytics/_community_goal_card.html' with show_admin_form=False %}
+    </div>
+
+    <!-- 7. Time Capsules Shelf -->
+    <section class="lms-shelf-band" aria-labelledby="shelfCapsulesHeading">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <div class="lms-eyebrow">Shelf 07 &middot; Messages To Your Future Self</div>
+                <h2 id="shelfCapsulesHeading" class="h5 font-serif fw-bold mb-0">
+                    <i class="bi bi-hourglass-split text-warning me-2"></i>{% trans "Capsules" %}
+                </h2>
+            </div>
+            <a href="{% url 'circulation:my_capsules' %}" class="btn btn-lms-brass btn-sm px-3">{% trans "My Capsules" %}</a>
+        </div>
+
+        {% if member_capsules %}
+            <div class="lms-shelf-scroll">
+                {% for cap in member_capsules %}
+                    <article class="lms-shelf-card">
+                        <div class="d-flex justify-content-between align-items-center gap-2">
+                            <span class="lms-mono small text-body-secondary">{{ cap.created_at|date:"M Y" }}</span>
+                            {% if cap.delivered %}
+                                <span class="lms-stamp lms-stamp-available">OPENED</span>
+                            {% else %}
+                                <span class="lms-stamp lms-stamp-reserved">SEALED</span>
+                            {% endif %}
+                        </div>
+                        <div class="fw-bold font-serif text-truncate" title="{{ cap.book.title }}">{{ cap.book.title }}</div>
+                        {% if cap.delivered %}
+                            <p class="small text-body-secondary mb-0 line-clamp-2">{{ cap.message|truncatewords:16 }}</p>
+                        {% else %}
+                            <p class="small lms-mono text-body-secondary mb-0">
+                                Sealed until {{ cap.deliver_on|date:"M d, Y" }}
+                            </p>
+                        {% endif %}
+                        <a href="{% url 'circulation:my_capsules' %}" class="small text-decoration-none mt-auto">Open capsules shelf &rarr;</a>
+                    </article>
+                {% endfor %}
+            </div>
+            <div class="lms-shelf-ledge" aria-hidden="true"></div>
+        {% else %}
+            {% url 'circulation:my_capsules' as capsules_url %}
+            {% include 'includes/_empty_state.html' with variant='capsules' title='No time capsules sealed yet' subtitle='When returning a borrowed book, slip a note to your future self—it unlocks 6 months later.' cta_url=capsules_url cta_label='Explore Time Capsules' cta_icon='bi-hourglass-split' compact=True %}
+        {% endif %}
+    </section>
+
+</div>
+
+<!-- Personal Reading Goal & Achievement Stamps -->
 <div class="row g-4 mb-4">
     <div class="col-lg-6">
         <div class="lms-card p-4 h-100">
@@ -69,7 +439,7 @@
                     </span>
                 {% endif %}
             </div>
-            <div class="d-flex align-items-center gap-4 mb-3">
+            <div class="d-flex align-items-center gap-4">
                 <div class="lms-goal-ring" style="--progress: {{ reading_goal.progress_percent }};">
                     <div class="lms-goal-ring-inner">
                         <span class="fw-bold lms-mono">{% if reading_goal.target_books %}{{ reading_goal.progress_percent }}%{% else %}0%{% endif %}</span>
@@ -140,197 +510,52 @@
     </div>
 </div>
 
-{% include 'analytics/_community_goal_card.html' with show_admin_form=False %}
-
+<!-- Reading History + Leaderboards -->
 <div class="lms-card p-4 mb-4">
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-        <div>
-            <div class="lms-eyebrow mb-1">{% trans "Opt-In Literary Match" %}</div>
-            <h2 class="h5 font-serif fw-bold mb-1">
-                <i class="bi bi-people-fill text-primary me-2"></i>{% trans "Reading Twin" %}
-            </h2>
-            {% if reading_twins.twins %}
-                <p class="small text-body-secondary mb-0">
-                    Matched with
-                    {% for tw in reading_twins.twins %}
-                        <span class="lms-pill lms-pill-success lms-mono">{{ tw.nickname }} ({{ tw.match_pct }}%)</span>
-                    {% endfor %}
-                </p>
-            {% elif reading_twins.opted_in %}
-                <p class="small text-body-secondary mb-0">
-                    Opted in as <strong class="lms-mono">{{ user.reading_twin_nickname }}</strong>.
-                    {% if reading_twins.reason == 'min_books' %}
-                        Borrow {{ 5|add:"0" }} books total to unlock matches ({{ reading_twins.member_book_count }}/5).
-                    {% else %}
-                        Check your Reading Twin page for newly matched readers!
-                    {% endif %}
-                </p>
-            {% else %}
-                <p class="small text-body-secondary mb-0">
-                    Opt in with a private nickname ("Show me my reading twin") to find readers with similar book tastes.
-                </p>
-            {% endif %}
-        </div>
-        <a href="{% url 'accounts:reading_twin' %}" class="btn btn-lms-primary btn-sm px-3 flex-shrink-0">
-            <i class="bi bi-sliders me-1"></i>{% trans "Reading Twin Settings & Matches" %}
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 font-serif fw-bold mb-0">
+            <i class="bi bi-clock-history text-success me-2"></i>{% trans "Reading History" %}
+        </h2>
+        <a href="{% url 'accounts:my_history' %}" class="btn btn-lms-brass btn-sm px-3">
+            {% trans "Full History" %}
         </a>
     </div>
-</div>
-
-<div class="row g-4 mb-4">
-    <div class="col-lg-6">
-        <div class="lms-card p-4 h-100">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h2 class="h5 font-serif fw-bold mb-0">
-                    <i class="bi bi-book text-primary me-2"></i>{% trans "My Current Books" %}
-                </h2>
-                <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-brass btn-sm px-3">
-                    {% trans "Browse Books" %}
-                </a>
-            </div>
-            {% if current_issues %}
-                <div class="lms-table-wrap">
-                    <table class="table table-striped table-hover align-middle lms-table">
-                        <thead>
-                            <tr>
-                                <th>Book</th>
-                                <th>Due Date</th>
-                                <th>Status</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for issue in current_issues %}
-                                <tr class="{% if issue.is_overdue %}table-danger{% endif %}">
-                                    <td>
-                                        <a href="{% url 'catalog:book_detail' issue.book.pk %}" class="fw-semibold text-decoration-none">
-                                            {{ issue.book.title }}
-                                        </a>
-                                    </td>
-                                    <td class="lms-mono small">{{ issue.due_date|date:"M d, Y" }}</td>
-                                    <td>
-                                        {% if issue.is_overdue %}
-                                            <span class="lms-pill lms-pill-danger">Overdue ({{ issue.days_overdue }}d)</span>
-                                        {% else %}
-                                            <span class="lms-pill lms-pill-success">On Time</span>
-                                        {% endif %}
-                                    </td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            {% else %}
-                <p class="text-body-secondary small mb-0">You have no active borrowed books right now.</p>
-            {% endif %}
+    {% if reading_history %}
+        <div class="lms-table-wrap">
+            <table class="table table-striped table-hover align-middle lms-table lms-table-compact">
+                <thead>
+                    <tr>
+                        <th>Book</th>
+                        <th>Returned</th>
+                        <th>Fine</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for issue in reading_history %}
+                        <tr>
+                            <td>
+                                <a href="{% url 'catalog:book_detail' issue.book.pk %}" class="fw-medium text-decoration-none">
+                                    {{ issue.book.title }}
+                                </a>
+                            </td>
+                            <td class="small lms-mono">{{ issue.return_date|date:"M d, Y" }}</td>
+                            <td class="small lms-mono text-nowrap">
+                                {% if issue.fine_amount > 0 %}
+                                    Rs {{ issue.fine_amount }}
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
-    </div>
-
-    <div class="col-lg-6">
-        <div class="lms-card p-4 h-100">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h2 class="h5 font-serif fw-bold mb-0">
-                    <i class="bi bi-clock-history text-success me-2"></i>{% trans "Reading History" %}
-                </h2>
-                <a href="{% url 'accounts:my_history' %}" class="btn btn-lms-brass btn-sm px-3">
-                    {% trans "Full History" %}
-                </a>
-            </div>
-            {% if reading_history %}
-                <div class="lms-table-wrap">
-                    <table class="table table-striped table-hover align-middle lms-table">
-                        <thead>
-                            <tr>
-                                <th>Book</th>
-                                <th>Returned</th>
-                                <th>Fine</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for issue in reading_history %}
-                                <tr>
-                                    <td>
-                                        <a href="{% url 'catalog:book_detail' issue.book.pk %}" class="fw-medium text-decoration-none">
-                                            {{ issue.book.title }}
-                                        </a>
-                                    </td>
-                                    <td class="small lms-mono">{{ issue.return_date|date:"M d, Y" }}</td>
-                                    <td class="small lms-mono text-nowrap">
-                                        {% if issue.fine_amount > 0 %}
-                                            Rs {{ issue.fine_amount }}
-                                        {% else %}
-                                            —
-                                        {% endif %}
-                                    </td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            {% else %}
-                <p class="text-body-secondary small mb-0">No completed reading history yet.</p>
-            {% endif %}
-        </div>
-    </div>
+    {% else %}
+        {% url 'catalog:book_list' as catalog_url %}
+        {% include 'includes/_empty_state.html' with variant='books' title='No completed reading history yet' subtitle='Once you return your first book, it will appear in your archive timeline.' cta_url=catalog_url cta_label='Explore Catalog' cta_icon='bi-book' compact=True %}
+    {% endif %}
 </div>
 
 {% include 'analytics/_leaderboards_widget.html' %}
-
-<div class="row g-4">
-    <div class="col-md-6 col-lg-3">
-        <div class="lms-card lms-card-hover p-4 h-100 d-flex flex-column">
-            <div class="lms-icon-pill bg-primary-subtle text-primary mb-3">
-                <i class="bi bi-search"></i>
-            </div>
-            <h2 class="h5 font-serif fw-semibold">Browse Books</h2>
-            <p class="text-body-secondary small flex-grow-1">
-                Search available titles by author, subject, or ISBN.
-            </p>
-            <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-brass btn-sm mt-2">
-                Explore Catalog
-            </a>
-        </div>
-    </div>
-    <div class="col-md-6 col-lg-3">
-        <div class="lms-card lms-card-hover p-4 h-100 d-flex flex-column">
-            <div class="lms-icon-pill bg-warning-subtle text-warning mb-3">
-                <i class="bi bi-bookmark-check"></i>
-            </div>
-            <h2 class="h5 font-serif fw-semibold">Reservations</h2>
-            <p class="text-body-secondary small flex-grow-1">
-                Monitor your queued reservations and pickup readiness.
-            </p>
-            <a href="{% url 'circulation:my_reservations' %}" class="btn btn-lms-brass btn-sm mt-2">
-                View Reservations
-            </a>
-        </div>
-    </div>
-    <div class="col-md-6 col-lg-3">
-        <div class="lms-card lms-card-hover p-4 h-100 d-flex flex-column">
-            <div class="lms-icon-pill bg-success-subtle text-success mb-3">
-                <i class="bi bi-person-vcard"></i>
-            </div>
-            <h2 class="h5 font-serif fw-semibold">My Profile</h2>
-            <p class="text-body-secondary small flex-grow-1">
-                Edit your phone number or update your password.
-            </p>
-            <a href="{% url 'accounts:my_profile' %}" class="btn btn-lms-brass btn-sm mt-2">
-                View Profile
-            </a>
-        </div>
-    </div>
-    <div class="col-md-6 col-lg-3">
-        <div class="lms-card lms-card-hover p-4 h-100 d-flex flex-column">
-            <div class="lms-icon-pill bg-warning-subtle text-warning mb-3">
-                <i class="bi bi-qr-code"></i>
-            </div>
-            <h2 class="h5 font-serif fw-semibold">Library Card</h2>
-            <p class="text-body-secondary small flex-grow-1">
-                Access and print your personal QR library membership card.
-            </p>
-            <a href="{% url 'accounts:member_card' user.pk %}" class="btn btn-lms-brass btn-sm mt-2">
-                Open QR Card
-            </a>
-        </div>
-    </div>
-</div>
 {% endblock %}

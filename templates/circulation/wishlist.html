@@ -49,13 +49,7 @@
         {% endfor %}
     </div>
 {% else %}
-    <div class="lms-card p-5 text-center">
-        <div class="lms-icon-pill bg-danger-subtle text-danger mx-auto mb-3">
-            <i class="bi bi-heart"></i>
-        </div>
-        <h2 class="h5 fw-semibold mb-1">Your wishlist is empty</h2>
-        <p class="text-body-secondary mb-3">Save books from the catalog to get notified when they become available.</p>
-        <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-primary rounded-pill px-4">Explore Books</a>
-    </div>
+    {% url 'catalog:book_list' as catalog_url %}
+    {% include 'includes/_empty_state.html' with variant='wishlist' title='Your wishlist is empty' subtitle='Save books from the catalog to get notified when they become available.' cta_url=catalog_url cta_label='Explore Books' cta_icon='bi-compass' %}
 {% endif %}
 {% endblock %}

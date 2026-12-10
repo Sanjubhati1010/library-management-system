@@ -133,7 +133,10 @@
                     </tr>
                 {% empty %}
                     <tr>
-                        <td colspan="8" class="text-center text-body-secondary py-5">No circulation records found.</td>
+                        <td colspan="8" class="p-4 border-0">
+                            {% url 'circulation:issue_history' as history_url %}
+                            {% include 'includes/_empty_state.html' with variant='books' title='No circulation records found' subtitle='Adjust the status filters or issue a book to start recording circulation history.' cta_url=history_url cta_label='Reset Filters' cta_icon='bi-arrow-counterclockwise' compact=True %}
+                        </td>
                     </tr>
                 {% endfor %}
             </tbody>

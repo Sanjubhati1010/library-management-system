@@ -110,19 +110,39 @@
             </div>
         </div>
 
-        <!-- Right column: Overview / Book Passport Tabs -->
+        <!-- Right column: Header + 5 Archive Tabs -->
         <div class="col-md-8 col-lg-9 d-flex flex-column">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                {% if book.category %}
+                    <a href="{% url 'catalog:book_list' %}?category={{ book.category.pk }}" class="lms-pill lms-pill-neutral text-decoration-none">
+                        {{ book.category.name }}
+                    </a>
+                {% endif %}
+                <span class="lms-stamp {% if book.is_available %}lms-stamp-available{% else %}lms-stamp-issued{% endif %}">
+                    {% if book.is_available %}AVAILABLE{% else %}ALL ISSUED{% endif %}
+                </span>
+                {% if review_count %}
+                    <span class="lms-pill lms-pill-warning lms-mono">
+                        <i class="bi bi-star-fill me-1"></i>{{ avg_rating|floatformat:1 }} / 5 ({{ review_count }})
+                    </span>
+                {% endif %}
+            </div>
+
+            <h1 class="display-6 font-serif fw-bold mb-1">{{ book.title }}</h1>
+            <p class="fs-5 text-body-secondary mb-3">by {{ book.author }}</p>
+
             <ul class="nav nav-tabs mb-4" id="bookDetailTabs" role="tablist">
                 <li class="nav-item" role="presentation">
                     <button
-                        class="nav-link fw-semibold {% if active_tab != 'passport' %}active{% endif %}"
+                        class="nav-link fw-semibold {% if active_tab == 'overview' %}active{% endif %}"
                         id="overview-tab"
                         data-bs-toggle="tab"
                         data-bs-target="#overview-pane"
+                        data-tab-key="overview"
                         type="button"
                         role="tab"
                         aria-controls="overview-pane"
-                        aria-selected="{% if active_tab != 'passport' %}true{% else %}false{% endif %}"
+                        aria-selected="{% if active_tab == 'overview' %}true{% else %}false{% endif %}"
                     >
                         <i class="bi bi-book me-1"></i>Overview
                     </button>
@@ -133,6 +153,7 @@
                         id="passport-tab"
                         data-bs-toggle="tab"
                         data-bs-target="#passport-pane"
+                        data-tab-key="passport"
                         type="button"
                         role="tab"
                         aria-controls="passport-pane"
@@ -142,34 +163,65 @@
                         <span class="lms-pill lms-pill-neutral lms-mono ms-1" style="font-size: 0.7rem;">{{ passport.total_borrowed }}</span>
                     </button>
                 </li>
+                <li class="nav-item" role="presentation">
+                    <button
+                        class="nav-link fw-semibold {% if active_tab == 'reviews' %}active{% endif %}"
+                        id="reviews-tab"
+                        data-bs-toggle="tab"
+                        data-bs-target="#reviews-pane"
+                        data-tab-key="reviews"
+                        type="button"
+                        role="tab"
+                        aria-controls="reviews-pane"
+                        aria-selected="{% if active_tab == 'reviews' %}true{% else %}false{% endif %}"
+                    >
+                        <i class="bi bi-star me-1"></i>Reviews
+                        <span class="lms-pill lms-pill-neutral lms-mono ms-1" style="font-size: 0.7rem;">{{ review_count }}</span>
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button
+                        class="nav-link fw-semibold {% if active_tab == 'notes' %}active{% endif %}"
+                        id="notes-tab"
+                        data-bs-toggle="tab"
+                        data-bs-target="#notes-pane"
+                        data-tab-key="notes"
+                        type="button"
+                        role="tab"
+                        aria-controls="notes-pane"
+                        aria-selected="{% if active_tab == 'notes' %}true{% else %}false{% endif %}"
+                    >
+                        <i class="bi bi-envelope-paper-heart me-1"></i>Notes
+                        <span class="lms-pill lms-pill-neutral lms-mono ms-1" style="font-size: 0.7rem;">{{ latest_reader_notes|length }}</span>
+                    </button>
+                </li>
+                {% if ai_enabled %}
+                    <li class="nav-item" role="presentation">
+                        <button
+                            class="nav-link fw-semibold {% if active_tab == 'ask' %}active{% endif %}"
+                            id="ask-tab"
+                            data-bs-toggle="tab"
+                            data-bs-target="#ask-pane"
+                            data-tab-key="ask"
+                            type="button"
+                            role="tab"
+                            aria-controls="ask-pane"
+                            aria-selected="{% if active_tab == 'ask' %}true{% else %}false{% endif %}"
+                        >
+                            <i class="bi bi-stars me-1"></i>Ask this book
+                        </button>
+                    </li>
+                {% endif %}
             </ul>
 
             <div class="tab-content" id="bookDetailTabContent">
+                <!-- TAB 1: Overview -->
                 <div
-                    class="tab-pane fade {% if active_tab != 'passport' %}show active{% endif %}"
+                    class="tab-pane fade {% if active_tab == 'overview' %}show active{% endif %}"
                     id="overview-pane"
                     role="tabpanel"
                     aria-labelledby="overview-tab"
                 >
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-                        {% if book.category %}
-                            <a href="{% url 'catalog:book_list' %}?category={{ book.category.pk }}" class="lms-pill lms-pill-neutral text-decoration-none">
-                                {{ book.category.name }}
-                            </a>
-                        {% endif %}
-                        <span class="lms-stamp {% if book.is_available %}lms-stamp-available{% else %}lms-stamp-issued{% endif %}">
-                            {% if book.is_available %}AVAILABLE{% else %}ALL ISSUED{% endif %}
-                        </span>
-                        {% if review_count %}
-                            <span class="badge rounded-pill text-bg-warning">
-                                <i class="bi bi-star-fill me-1"></i>{{ avg_rating|floatformat:1 }} / 5 ({{ review_count }} review{{ review_count|pluralize }})
-                            </span>
-                        {% endif %}
-                    </div>
-
-                    <h1 class="display-6 font-serif fw-bold mb-1">{{ book.title }}</h1>
-                    <p class="fs-5 text-body-secondary mb-4">by {{ book.author }}</p>
-
                     <div class="lms-find-card mb-4">
                         <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
                             <div class="d-flex align-items-center gap-3">
@@ -207,8 +259,8 @@
                                                 width="{{ band.width }}"
                                                 height="{{ band.height }}"
                                                 rx="4"
-                                                fill="{% if band.is_target_aisle %}rgba(31, 77, 58, 0.14){% else %}rgba(128, 128, 128, 0.10){% endif %}"
-                                                stroke="{% if band.is_target_aisle %}#1f4d3a{% else %}rgba(128, 128, 128, 0.25){% endif %}"
+                                                fill="{% if band.is_target_aisle %}rgba(45, 212, 191, 0.14){% else %}rgba(154, 150, 140, 0.10){% endif %}"
+                                                stroke="{% if band.is_target_aisle %}#2DD4BF{% else %}rgba(154, 150, 140, 0.28){% endif %}"
                                                 stroke-width="1"
                                             />
                                             <text
@@ -216,7 +268,7 @@
                                                 y="18"
                                                 text-anchor="middle"
                                                 font-size="8"
-                                                font-family="JetBrains Mono, monospace"
+                                                font-family="IBM Plex Mono, monospace"
                                                 font-weight="{% if band.is_target_aisle %}700{% else %}500{% endif %}"
                                                 fill="currentColor"
                                             >
@@ -229,8 +281,8 @@
                                                     width="{{ cell.width }}"
                                                     height="{{ cell.height }}"
                                                     rx="3"
-                                                    fill="{% if cell.is_target %}#1f4d3a{% else %}rgba(184, 134, 11, 0.14){% endif %}"
-                                                    stroke="{% if cell.is_target %}#b8860b{% else %}rgba(128, 128, 128, 0.28){% endif %}"
+                                                    fill="{% if cell.is_target %}#FFB020{% else %}rgba(255, 176, 32, 0.12){% endif %}"
+                                                    stroke="{% if cell.is_target %}#2DD4BF{% else %}rgba(154, 150, 140, 0.3){% endif %}"
                                                     stroke-width="{% if cell.is_target %}2{% else %}0.75{% endif %}"
                                                 />
                                                 <text
@@ -238,9 +290,9 @@
                                                     y="{{ cell.center_y|add:3 }}"
                                                     text-anchor="middle"
                                                     font-size="7.5"
-                                                    font-family="JetBrains Mono, monospace"
+                                                    font-family="IBM Plex Mono, monospace"
                                                     font-weight="{% if cell.is_target %}700{% else %}500{% endif %}"
-                                                    fill="{% if cell.is_target %}#f7f1e5{% else %}currentColor{% endif %}"
+                                                    fill="{% if cell.is_target %}#0F1115{% else %}currentColor{% endif %}"
                                                 >
                                                     {{ cell.shelf }}
                                                 </text>
@@ -252,7 +304,7 @@
                                                 y1="{{ mini_map.entrance_y }}"
                                                 x2="{{ mini_map.target_coords.center_x }}"
                                                 y2="{{ mini_map.target_coords.y|add:mini_map.target_coords.height }}"
-                                                stroke="#b8860b"
+                                                stroke="#FFB020"
                                                 stroke-width="1.5"
                                                 stroke-dasharray="3 2"
                                             />
@@ -260,14 +312,14 @@
                                                 cx="{{ mini_map.entrance_x|add:14 }}"
                                                 cy="{{ mini_map.entrance_y|add:6 }}"
                                                 r="3.5"
-                                                fill="#c2562f"
+                                                fill="#FF6B57"
                                             />
                                         {% endif %}
                                         <text
                                             x="{{ mini_map.entrance_x|add:22 }}"
                                             y="{{ mini_map.entrance_y|add:9 }}"
                                             font-size="7.5"
-                                            font-family="JetBrains Mono, monospace"
+                                            font-family="IBM Plex Mono, monospace"
                                             font-weight="700"
                                             fill="currentColor"
                                         >
@@ -322,6 +374,7 @@
                     </div>
                 </div>
 
+                <!-- TAB 2: Passport -->
                 <div
                     class="tab-pane fade {% if active_tab == 'passport' %}show active{% endif %}"
                     id="passport-pane"
@@ -439,216 +492,338 @@
                                 {% endfor %}
                             </div>
                         {% else %}
-                            <div class="p-4 text-center rounded-3 border bg-body-tertiary text-body-secondary small">
-                                No journey stamps yet — borrow this book to record its first stamp!
-                            </div>
+                            {% include 'includes/_empty_state.html' with variant='shelf' title='No journey stamps yet' subtitle='Borrow this book to record its very first archive stamp on the passport timeline.' compact=True %}
                         {% endif %}
                     </div>
                 </div>
-            </div>
-        </div>
-    </div>
-</div>
 
-<!-- Pass-It-On Notes from Earlier Readers (Anonymous) -->
-<div class="lms-card p-4 p-md-5 mb-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div>
-            <div class="lms-eyebrow mb-1">Pass-It-On Notes</div>
-            <h2 class="h4 font-serif fw-bold mb-0">
-                <i class="bi bi-envelope-paper-heart me-2 text-primary"></i>Notes from earlier readers
-            </h2>
-        </div>
-        <span class="lms-pill lms-pill-neutral">Anonymous &amp; quiet</span>
-    </div>
+                <!-- TAB 3: Reviews -->
+                <div
+                    class="tab-pane fade {% if active_tab == 'reviews' %}show active{% endif %}"
+                    id="reviews-pane"
+                    role="tabpanel"
+                    aria-labelledby="reviews-tab"
+                >
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+                        <div>
+                            <h2 class="h4 font-serif fw-bold mb-1">Reader Reviews &amp; Ratings</h2>
+                            <p class="text-body-secondary small mb-0">
+                                {% if review_count %}
+                                    <span class="text-warning me-1">
+                                        <i class="bi bi-star-fill"></i>
+                                        <strong>{{ avg_rating|floatformat:1 }} / 5</strong>
+                                    </span>
+                                    across {{ review_count }} review{{ review_count|pluralize }}.
+                                {% else %}
+                                    No reviews yet. Borrowers can share the first rating!
+                                {% endif %}
+                            </p>
+                        </div>
+                        {% if user.is_superuser or user.role == 'admin' or user.role == 'librarian' %}
+                            <a href="{% url 'catalog:review_list' %}" class="btn btn-lms-brass btn-sm px-3">
+                                <i class="bi bi-shield-check me-1"></i>All Reviews Moderation
+                            </a>
+                        {% endif %}
+                    </div>
 
-    {% if latest_reader_notes %}
-        <div class="row g-3 mb-4">
-            {% for note in latest_reader_notes %}
-                <div class="col-md-4">
-                    <div class="p-3 rounded-3 border bg-body-tertiary h-100 d-flex flex-column justify-content-between">
-                        <p class="small fst-italic mb-2">"{{ note.text }}"</p>
-                        <div class="d-flex justify-content-between align-items-center pt-2 border-top">
-                            <span class="text-body-secondary lms-mono" style="font-size: 0.72rem;">
-                                An earlier reader &middot; {{ note.created_at|date:"M d, Y" }}
-                            </span>
-                            {% if is_staff_viewer %}
-                                <form method="post" action="{% url 'catalog:toggle_book_note_hide' note.pk %}">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                                    <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2" title="Hide note">
-                                        Hide
-                                    </button>
-                                </form>
+                    {% if review_count %}
+                        <div class="p-3 p-md-4 rounded-3 border bg-body-tertiary mb-4">
+                            <div class="d-flex flex-column gap-2" style="max-width: 560px;">
+                                {% for row in rating_breakdown %}
+                                    <div class="d-flex align-items-center gap-3 small">
+                                        <span class="text-nowrap fw-semibold lms-mono" style="width: 72px;">
+                                            {{ row.stars }} star <i class="bi bi-star-fill text-warning"></i>
+                                        </span>
+                                        <div class="progress flex-grow-1 rounded-pill" style="height: 10px;">
+                                            <div class="progress-bar bg-warning rounded-pill" style="width: {{ row.percent }}%;"></div>
+                                        </div>
+                                        <span class="text-body-secondary text-end lms-mono text-nowrap" style="width: 82px;">{{ row.percent }}% ({{ row.count }})</span>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    {% endif %}
+
+                    <div class="row g-4">
+                        <div class="col-lg-5">
+                            <div class="p-4 rounded-3 border bg-body-tertiary h-100">
+                                <h3 class="h6 font-serif fw-bold mb-3">
+                                    {% if existing_review %}Update Your Review{% else %}Write a Review{% endif %}
+                                </h3>
+                                {% if has_borrowed_before %}
+                                    <form method="post" action="{% url 'catalog:book_review' book.pk %}">
+                                        {% csrf_token %}
+                                        <div class="mb-3">
+                                            <label for="{{ review_form.rating.id_for_label }}" class="form-label small fw-medium">Rating (1-5 Stars)</label>
+                                            {{ review_form.rating }}
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="{{ review_form.comment.id_for_label }}" class="form-label small fw-medium">Comment</label>
+                                            {{ review_form.comment }}
+                                        </div>
+                                        <button type="submit" class="btn btn-lms-primary px-4">
+                                            {% if existing_review %}Update Review{% else %}Submit Review{% endif %}
+                                        </button>
+                                    </form>
+                                {% else %}
+                                    <p class="text-body-secondary small mb-0">
+                                        <i class="bi bi-info-circle me-1"></i>
+                                        Only members who have borrowed this book can submit a rating or review.
+                                    </p>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="col-lg-7">
+                            {% if reviews %}
+                                <div class="d-grid gap-3">
+                                    {% for review in reviews %}
+                                        <div class="border rounded-3 p-3">
+                                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <span class="lms-avatar-circle">
+                                                        {{ review.member.first_name|default:review.member.username|slice:":1"|upper }}{{ review.member.last_name|slice:":1"|upper }}
+                                                    </span>
+                                                    <div>
+                                                        <div class="fw-semibold small">{{ review.member.get_full_name|default:review.member.username }}</div>
+                                                        <div class="text-body-secondary lms-mono" style="font-size: 0.72rem;">
+                                                            {{ review.updated_at|date:"M d, Y" }}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <span class="text-warning fw-semibold small lms-mono">
+                                                        <i class="bi bi-star-fill me-1"></i>{{ review.rating }}/5
+                                                    </span>
+                                                    {% if user.is_superuser or user.role == 'admin' or user.role == 'librarian' %}
+                                                        <form method="post" action="{% url 'catalog:review_delete' review.pk %}" class="d-inline">
+                                                            {% csrf_token %}
+                                                            <input type="hidden" name="next" value="{% url 'catalog:book_detail' book.pk %}?tab=reviews">
+                                                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill" title="Delete review" aria-label="Delete review by {{ review.member.username }}">
+                                                                <i class="bi bi-trash"></i>
+                                                            </button>
+                                                        </form>
+                                                    {% endif %}
+                                                </div>
+                                            </div>
+                                            {% if review.comment %}
+                                                <p class="small mb-0">{{ review.comment }}</p>
+                                            {% endif %}
+                                        </div>
+                                    {% endfor %}
+                                </div>
+                            {% else %}
+                                {% include 'includes/_empty_state.html' with variant='reviews' title='No member reviews posted yet' subtitle='Borrow this title to become the first reader to leave a rating and review.' compact=True %}
                             {% endif %}
                         </div>
                     </div>
                 </div>
-            {% endfor %}
-        </div>
-    {% else %}
-        <p class="small text-body-secondary mb-3">No pass-it-on notes have been left inside this volume yet.</p>
-    {% endif %}
 
-    {% if has_returned_before %}
-        <form method="post" action="{% url 'catalog:add_book_note' book.pk %}" class="p-3 rounded-3 border bg-body-tertiary">
-            {% csrf_token %}
-            <input type="hidden" name="next" value="{{ request.get_full_path }}">
-            <label for="{{ note_form.text.id_for_label }}" class="form-label small fw-semibold mb-1">
-                Leave a note for the next reader (anonymous, max 200 chars)
-            </label>
-            <div class="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-sm-start">
-                <div class="flex-grow-1">{{ note_form.text }}</div>
-                <button type="submit" class="btn btn-lms-brass text-nowrap">
-                    <i class="bi bi-feather me-1"></i>Slip Note Inside
-                </button>
-            </div>
-        </form>
-    {% endif %}
-
-    {% if is_staff_viewer and moderation_notes %}
-        <details class="mt-3">
-            <summary class="small fw-semibold text-body-secondary" style="cursor: pointer;">
-                Staff Moderation: All notes on this book ({{ moderation_notes|length }})
-            </summary>
-            <div class="d-grid gap-2 mt-2">
-                {% for mnote in moderation_notes %}
-                    <div class="p-2 rounded-3 border d-flex justify-content-between align-items-center gap-2 small {% if mnote.is_hidden %}opacity-50{% endif %}">
-                        <div class="min-w-0">
-                            <span class="{% if mnote.is_hidden %}text-decoration-line-through{% endif %}">"{{ mnote.text }}"</span>
-                            <span class="text-body-secondary lms-mono ms-2">({{ mnote.author.username }}, {{ mnote.created_at|date:"M d, Y" }})</span>
-                            {% if mnote.is_hidden %}<span class="lms-pill lms-pill-danger ms-1">Hidden</span>{% endif %}
+                <!-- TAB 4: Pass-It-On Notes -->
+                <div
+                    class="tab-pane fade {% if active_tab == 'notes' %}show active{% endif %}"
+                    id="notes-pane"
+                    role="tabpanel"
+                    aria-labelledby="notes-tab"
+                >
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <div>
+                            <div class="lms-eyebrow mb-1">Pass-It-On Notes</div>
+                            <h2 class="h4 font-serif fw-bold mb-0">
+                                <i class="bi bi-envelope-paper-heart me-2 text-primary"></i>Notes from earlier readers
+                            </h2>
                         </div>
-                        <form method="post" action="{% url 'catalog:toggle_book_note_hide' mnote.pk %}">
-                            {% csrf_token %}
-                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                            <button type="submit" class="btn btn-sm {% if mnote.is_hidden %}btn-lms-brass{% else %}btn-outline-danger{% endif %} text-nowrap">
-                                {% if mnote.is_hidden %}Unhide{% else %}Hide{% endif %}
-                            </button>
-                        </form>
+                        <span class="lms-pill lms-pill-neutral">Anonymous &amp; quiet</span>
                     </div>
-                {% endfor %}
-            </div>
-        </details>
-    {% endif %}
-</div>
 
-<!-- Reviews & Ratings Section -->
-<div class="lms-card p-4 p-md-5 mb-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-        <div>
-            <h2 class="h4 font-serif fw-bold mb-1">Reader Reviews &amp; Ratings</h2>
-            <p class="text-body-secondary small mb-0">
-                {% if review_count %}
-                    <span class="text-warning me-1">
-                        <i class="bi bi-star-fill"></i>
-                        <strong>{{ avg_rating|floatformat:1 }} / 5</strong>
-                    </span>
-                    across {{ review_count }} review{{ review_count|pluralize }}.
-                {% else %}
-                    No reviews yet. Borrowers can share the first rating!
-                {% endif %}
-            </p>
-        </div>
-        {% if user.is_superuser or user.role == 'admin' or user.role == 'librarian' %}
-            <a href="{% url 'catalog:review_list' %}" class="btn btn-lms-brass btn-sm px-3">
-                <i class="bi bi-shield-check me-1"></i>All Reviews Moderation
-            </a>
-        {% endif %}
-    </div>
-
-    {% if review_count %}
-        <div class="p-3 p-md-4 rounded-3 border bg-body-tertiary mb-4">
-            <div class="d-flex flex-column gap-2" style="max-width: 560px;">
-                {% for row in rating_breakdown %}
-                    <div class="d-flex align-items-center gap-3 small">
-                        <span class="text-nowrap fw-semibold lms-mono" style="width: 72px;">
-                            {{ row.stars }} star <i class="bi bi-star-fill text-warning"></i>
-                        </span>
-                        <div class="progress flex-grow-1 rounded-pill" style="height: 10px;">
-                            <div class="progress-bar bg-warning rounded-pill" style="width: {{ row.percent }}%;"></div>
-                        </div>
-                        <span class="text-body-secondary text-end lms-mono text-nowrap" style="width: 82px;">{{ row.percent }}% ({{ row.count }})</span>
-                    </div>
-                {% endfor %}
-            </div>
-        </div>
-    {% endif %}
-
-    <div class="row g-4">
-        <div class="col-lg-5">
-            <div class="p-4 rounded-3 border bg-body-tertiary h-100">
-                <h3 class="h6 font-serif fw-bold mb-3">
-                    {% if existing_review %}Update Your Review{% else %}Write a Review{% endif %}
-                </h3>
-                {% if has_borrowed_before %}
-                    <form method="post" action="{% url 'catalog:book_review' book.pk %}">
-                        {% csrf_token %}
-                        <div class="mb-3">
-                            <label for="{{ review_form.rating.id_for_label }}" class="form-label small fw-medium">Rating (1-5 Stars)</label>
-                            {{ review_form.rating }}
-                        </div>
-                        <div class="mb-3">
-                            <label for="{{ review_form.comment.id_for_label }}" class="form-label small fw-medium">Comment</label>
-                            {{ review_form.comment }}
-                        </div>
-                        <button type="submit" class="btn btn-lms-primary px-4">
-                            {% if existing_review %}Update Review{% else %}Submit Review{% endif %}
-                        </button>
-                    </form>
-                {% else %}
-                    <p class="text-body-secondary small mb-0">
-                        <i class="bi bi-info-circle me-1"></i>
-                        Only members who have borrowed this book can submit a rating or review.
-                    </p>
-                {% endif %}
-            </div>
-        </div>
-
-        <div class="col-lg-7">
-            {% if reviews %}
-                <div class="d-grid gap-3">
-                    {% for review in reviews %}
-                        <div class="border rounded-3 p-3">
-                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="lms-avatar-circle">
-                                        {{ review.member.first_name|default:review.member.username|slice:":1"|upper }}{{ review.member.last_name|slice:":1"|upper }}
-                                    </span>
-                                    <div>
-                                        <div class="fw-semibold small">{{ review.member.get_full_name|default:review.member.username }}</div>
-                                        <div class="text-body-secondary lms-mono" style="font-size: 0.72rem;">
-                                            {{ review.updated_at|date:"M d, Y" }}
+                    {% if latest_reader_notes %}
+                        <div class="row g-3 mb-4">
+                            {% for note in latest_reader_notes %}
+                                <div class="col-md-4">
+                                    <div class="p-3 rounded-3 border bg-body-tertiary h-100 d-flex flex-column justify-content-between">
+                                        <p class="lms-handwritten-note mb-2">"{{ note.text }}"</p>
+                                        <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+                                            <span class="text-body-secondary lms-mono" style="font-size: 0.72rem;">
+                                                An earlier reader &middot; {{ note.created_at|date:"M d, Y" }}
+                                            </span>
+                                            {% if is_staff_viewer %}
+                                                <form method="post" action="{% url 'catalog:toggle_book_note_hide' note.pk %}">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="next" value="{% url 'catalog:book_detail' book.pk %}?tab=notes">
+                                                    <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2" title="Hide note">
+                                                        Hide
+                                                    </button>
+                                                </form>
+                                            {% endif %}
                                         </div>
                                     </div>
                                 </div>
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="text-warning fw-semibold small lms-mono">
-                                        <i class="bi bi-star-fill me-1"></i>{{ review.rating }}/5
-                                    </span>
-                                    {% if user.is_superuser or user.role == 'admin' or user.role == 'librarian' %}
-                                        <form method="post" action="{% url 'catalog:review_delete' review.pk %}" class="d-inline">
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="mb-4">
+                            {% include 'includes/_empty_state.html' with variant='notes' title='No pass-it-on notes inside yet' subtitle='Readers who finish and return this book can slip an anonymous handwritten note for the next reader.' compact=True %}
+                        </div>
+                    {% endif %}
+
+                    {% if has_returned_before %}
+                        <form method="post" action="{% url 'catalog:add_book_note' book.pk %}" class="p-3 rounded-3 border bg-body-tertiary">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{% url 'catalog:book_detail' book.pk %}?tab=notes">
+                            <label for="{{ note_form.text.id_for_label }}" class="form-label small fw-semibold mb-1">
+                                Leave a note for the next reader (anonymous, max 200 chars)
+                            </label>
+                            <div class="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-sm-start">
+                                <div class="flex-grow-1">{{ note_form.text }}</div>
+                                <button type="submit" class="btn btn-lms-brass text-nowrap">
+                                    <i class="bi bi-feather me-1"></i>Slip Note Inside
+                                </button>
+                            </div>
+                        </form>
+                    {% endif %}
+
+                    {% if is_staff_viewer and moderation_notes %}
+                        <details class="mt-3">
+                            <summary class="small fw-semibold text-body-secondary" style="cursor: pointer;">
+                                Staff Moderation: All notes on this book ({{ moderation_notes|length }})
+                            </summary>
+                            <div class="d-grid gap-2 mt-2">
+                                {% for mnote in moderation_notes %}
+                                    <div class="p-2 rounded-3 border d-flex justify-content-between align-items-center gap-2 small {% if mnote.is_hidden %}opacity-50{% endif %}">
+                                        <div class="min-w-0">
+                                            <span class="{% if mnote.is_hidden %}text-decoration-line-through{% endif %}">"{{ mnote.text }}"</span>
+                                            <span class="text-body-secondary lms-mono ms-2">({{ mnote.author.username }}, {{ mnote.created_at|date:"M d, Y" }})</span>
+                                            {% if mnote.is_hidden %}<span class="lms-pill lms-pill-danger ms-1">Hidden</span>{% endif %}
+                                        </div>
+                                        <form method="post" action="{% url 'catalog:toggle_book_note_hide' mnote.pk %}">
                                             {% csrf_token %}
-                                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill" title="Delete review" aria-label="Delete review by {{ review.member.username }}">
-                                                <i class="bi bi-trash"></i>
+                                            <input type="hidden" name="next" value="{% url 'catalog:book_detail' book.pk %}?tab=notes">
+                                            <button type="submit" class="btn btn-sm {% if mnote.is_hidden %}btn-lms-brass{% else %}btn-outline-danger{% endif %} text-nowrap">
+                                                {% if mnote.is_hidden %}Unhide{% else %}Hide{% endif %}
                                             </button>
                                         </form>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </details>
+                    {% endif %}
+                </div>
+
+                {% if ai_enabled %}
+                <!-- TAB 5: Ask This Book (Claude AI) -->
+                <div
+                    class="tab-pane fade {% if active_tab == 'ask' %}show active{% endif %}"
+                    id="ask-pane"
+                    role="tabpanel"
+                    aria-labelledby="ask-tab"
+                >
+                    <div id="askThisBookCard">
+                        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                            <div>
+                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                    <span class="lms-eyebrow">Reading Companion</span>
+                                    <span class="lms-pill lms-pill-warning lms-mono" style="font-size: 0.7rem;">
+                                        <i class="bi bi-sparkles me-1"></i>AI-generated
+                                    </span>
+                                </div>
+                                <h2 class="h4 font-serif fw-bold mb-1">
+                                    <i class="bi bi-stars me-2 text-primary"></i>Ask this book
+                                </h2>
+                                <p class="small text-body-secondary mb-0">
+                                    AI-generated from catalog metadata only &mdash; responses may be inaccurate and never reproduce book text.
+                                </p>
+                            </div>
+                            <span id="askBookQuota" class="lms-pill lms-pill-neutral lms-mono text-nowrap">
+                                {{ ai_remaining_questions }} / {{ ai_daily_limit }} questions left today
+                            </span>
+                        </div>
+
+                        <div class="row g-4">
+                            <div class="col-lg-6">
+                                <div class="p-3 p-md-4 rounded-3 border bg-body-tertiary h-100" id="bookInsightContainer">
+                                    <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+                                        <h3 class="h6 font-serif fw-bold mb-0">Before You Read</h3>
+                                        {% if not ai_insight %}
+                                            <form method="post" action="{% url 'catalog:generate_book_insight' book.pk %}" id="generateInsightForm">
+                                                {% csrf_token %}
+                                                <button type="submit" id="generateInsightBtn" class="btn btn-lms-brass btn-sm px-3">
+                                                    <i class="bi bi-magic me-1"></i>Generate Guide
+                                                </button>
+                                            </form>
+                                        {% endif %}
+                                    </div>
+
+                                    <div id="insightErrorBox" class="alert alert-danger py-2 px-3 small d-none mb-3"></div>
+
+                                    <div id="insightContent" class="{% if not ai_insight %}d-none{% endif %}">
+                                        <div class="mb-3">
+                                            <div class="lms-eyebrow mb-1">Short Summary</div>
+                                            <p class="small mb-0" id="insightSummaryText">{{ ai_insight.short_summary }}</p>
+                                        </div>
+                                        <div class="mb-3">
+                                            <div class="lms-eyebrow mb-1">Who Is This For</div>
+                                            <p class="small mb-0" id="insightAudienceText">{{ ai_insight.who_is_this_for }}</p>
+                                        </div>
+                                        <div>
+                                            <div class="lms-eyebrow mb-1">3 Questions to Think About Before Reading</div>
+                                            <ol class="small mb-0 ps-3 d-grid gap-1" id="insightQuestionsList">
+                                                {% for q in ai_insight.discussion_questions %}
+                                                    <li>{{ q }}</li>
+                                                {% endfor %}
+                                            </ol>
+                                        </div>
+                                    </div>
+
+                                    {% if not ai_insight %}
+                                        <p class="small text-body-secondary mb-0" id="insightPlaceholder">
+                                            Click <strong>Generate Guide</strong> to create and cache an AI summary, audience note, and 3 pre-reading questions.
+                                        </p>
                                     {% endif %}
                                 </div>
                             </div>
-                            {% if review.comment %}
-                                <p class="small mb-0">{{ review.comment }}</p>
-                            {% endif %}
+
+                            <div class="col-lg-6">
+                                <div class="p-3 p-md-4 rounded-3 border bg-body-tertiary h-100 d-flex flex-column">
+                                    <h3 class="h6 font-serif fw-bold mb-2">Ask about this book</h3>
+                                    <div
+                                        id="askBookMessages"
+                                        class="flex-grow-1 d-grid gap-2 mb-3 overflow-auto p-2 rounded border bg-body"
+                                        style="min-height: 140px; max-height: 240px;"
+                                    >
+                                        <div class="small text-body-secondary fst-italic" id="askBookEmptyHint">
+                                            Ask a question about themes, difficulty, pacing, or whether this book fits your mood...
+                                        </div>
+                                    </div>
+                                    <div id="askBookError" class="alert alert-warning py-2 px-3 small d-none mb-2"></div>
+                                    <form method="post" action="{% url 'catalog:ask_book_ai' book.pk %}" id="askBookForm" class="d-flex gap-2">
+                                        {% csrf_token %}
+                                        <input
+                                            type="text"
+                                            name="question"
+                                            id="askBookInput"
+                                            maxlength="300"
+                                            required
+                                            class="form-control form-control-sm"
+                                            placeholder="Ask about this book..."
+                                            aria-label="Ask a question about {{ book.title }}"
+                                            {% if ai_remaining_questions <= 0 %}disabled{% endif %}
+                                        >
+                                        <button
+                                            type="submit"
+                                            id="askBookSubmitBtn"
+                                            class="btn btn-lms-primary btn-sm px-3 text-nowrap"
+                                            {% if ai_remaining_questions <= 0 %}disabled{% endif %}
+                                        >
+                                            Ask
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
                         </div>
-                    {% endfor %}
+                    </div>
                 </div>
-            {% else %}
-                <div class="text-center py-4 text-body-secondary">
-                    <i class="bi bi-chat-square-text fs-2 d-block mb-2"></i>
-                    <p class="mb-0 small">No member reviews posted yet.</p>
-                </div>
-            {% endif %}
+                {% endif %}
+            </div>
         </div>
     </div>
 </div>
@@ -742,5 +917,149 @@
         </div>
         <div class="lms-shelf-ledge" aria-hidden="true"></div>
     </section>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const tabButtons = document.querySelectorAll('#bookDetailTabs button[data-tab-key]');
+    tabButtons.forEach(function (btn) {
+        btn.addEventListener('shown.bs.tab', function () {
+            const key = btn.getAttribute('data-tab-key');
+            if (!key) return;
+            const url = new URL(window.location.href);
+            if (key === 'overview') {
+                url.searchParams.delete('tab');
+            } else {
+                url.searchParams.set('tab', key);
+            }
+            window.history.replaceState({}, '', url.toString());
+        });
+    });
+})();
+</script>
+{% if ai_enabled %}
+<script>
+(function () {
+    const genForm = document.getElementById('generateInsightForm');
+    const genBtn = document.getElementById('generateInsightBtn');
+    const insightError = document.getElementById('insightErrorBox');
+    const insightContent = document.getElementById('insightContent');
+    const insightPlaceholder = document.getElementById('insightPlaceholder');
+    const summaryEl = document.getElementById('insightSummaryText');
+    const audienceEl = document.getElementById('insightAudienceText');
+    const questionsEl = document.getElementById('insightQuestionsList');
+
+    if (genForm && genBtn) {
+        genForm.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            if (insightError) insightError.classList.add('d-none');
+            const origText = genBtn.innerHTML;
+            genBtn.disabled = true;
+            genBtn.textContent = 'Generating...';
+            const csrf = genForm.querySelector('[name="csrfmiddlewaretoken"]')?.value || '';
+            try {
+                const resp = await fetch(genForm.action, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRFToken': csrf,
+                    },
+                });
+                const data = await resp.json();
+                if (!resp.ok) {
+                    throw new Error(data.error || 'Could not generate guide right now.');
+                }
+                summaryEl.textContent = data.short_summary || '';
+                audienceEl.textContent = data.who_is_this_for || '';
+                questionsEl.innerHTML = '';
+                (data.questions || []).forEach(function (q) {
+                    const li = document.createElement('li');
+                    li.textContent = q;
+                    questionsEl.appendChild(li);
+                });
+                insightContent.classList.remove('d-none');
+                if (insightPlaceholder) insightPlaceholder.classList.add('d-none');
+                genForm.classList.add('d-none');
+            } catch (err) {
+                if (insightError) {
+                    insightError.textContent = err.message || 'Unable to reach AI right now.';
+                    insightError.classList.remove('d-none');
+                }
+                genBtn.disabled = false;
+                genBtn.innerHTML = origText;
+            }
+        });
+    }
+
+    const askForm = document.getElementById('askBookForm');
+    const askInput = document.getElementById('askBookInput');
+    const askSubmit = document.getElementById('askBookSubmitBtn');
+    const askMessages = document.getElementById('askBookMessages');
+    const askError = document.getElementById('askBookError');
+    const askQuota = document.getElementById('askBookQuota');
+    const emptyHint = document.getElementById('askBookEmptyHint');
+
+    if (askForm && askInput && askSubmit && askMessages) {
+        askForm.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const q = askInput.value.trim();
+            if (!q) return;
+            if (askError) askError.classList.add('d-none');
+            if (emptyHint) emptyHint.remove();
+
+            const userBubble = document.createElement('div');
+            userBubble.className = 'p-2 rounded bg-success-subtle small ms-4';
+            userBubble.textContent = q;
+            askMessages.appendChild(userBubble);
+
+            askInput.value = '';
+            askInput.disabled = true;
+            askSubmit.disabled = true;
+            const csrf = askForm.querySelector('[name="csrfmiddlewaretoken"]')?.value || '';
+
+            try {
+                const resp = await fetch(askForm.action, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRFToken': csrf,
+                    },
+                    body: JSON.stringify({ question: q }),
+                });
+                const data = await resp.json();
+                if (!resp.ok) {
+                    throw new Error(data.error || 'Could not answer your question right now.');
+                }
+                const botBubble = document.createElement('div');
+                botBubble.className = 'p-2 rounded bg-body-tertiary border small me-4';
+                botBubble.textContent = data.answer || '';
+                askMessages.appendChild(botBubble);
+                askMessages.scrollTop = askMessages.scrollHeight;
+
+                if (askQuota && typeof data.remaining_today === 'number') {
+                    askQuota.textContent = `${data.remaining_today} / ${data.limit} questions left today`;
+                    if (data.remaining_today <= 0) {
+                        askInput.disabled = true;
+                        askSubmit.disabled = true;
+                        return;
+                    }
+                }
+            } catch (err) {
+                if (askError) {
+                    askError.textContent = err.message || 'Unable to reach AI right now.';
+                    askError.classList.remove('d-none');
+                }
+            }
+            askInput.disabled = false;
+            askSubmit.disabled = false;
+            askInput.focus();
+        });
+    }
+})();
+</script>
 {% endif %}
 {% endblock %}

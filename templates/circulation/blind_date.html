@@ -72,7 +72,9 @@
     }
 
     .lms-unwrap-reveal {
-        animation: lmsUnwrapReveal 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+        position: relative;
+        animation: lmsUnwrapReveal 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        will-change: transform, opacity;
     }
 
     @keyframes lmsUnwrapReveal {
@@ -86,10 +88,86 @@
         }
     }
 
-    @media (prefers-reduced-motion: reduce) {
-        .lms-unwrap-reveal {
-            animation: none;
+    .lms-tear-overlay {
+        position: absolute;
+        inset: -2px;
+        pointer-events: none;
+        z-index: 4;
+        overflow: hidden;
+    }
+
+    .lms-tear-half {
+        position: absolute;
+        inset: 0;
+        background:
+            repeating-linear-gradient(
+                16deg,
+                rgba(90, 58, 28, 0.06) 0px,
+                rgba(90, 58, 28, 0.06) 2px,
+                transparent 2px,
+                transparent 6px
+            ),
+            linear-gradient(145deg, #c79c6e 0%, #b18354 55%, #9c6e42 100%);
+        border: 1px solid #8a5e35;
+        will-change: transform, opacity;
+    }
+
+    .lms-tear-left {
+        clip-path: polygon(0 0, 54% 0, 47% 18%, 55% 36%, 46% 54%, 54% 74%, 48% 100%, 0 100%);
+        animation: lmsTearLeft 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .lms-tear-right {
+        clip-path: polygon(54% 0, 100% 0, 100% 100%, 48% 100%, 54% 74%, 46% 54%, 55% 36%, 47% 18%);
+        animation: lmsTearRight 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes lmsTearLeft {
+        0% {
+            opacity: 1;
+            transform: translate3d(0, 0, 0) rotate(0deg);
         }
+        100% {
+            opacity: 0;
+            transform: translate3d(-46%, -8%, 0) rotate(-8deg);
+        }
+    }
+
+    @keyframes lmsTearRight {
+        0% {
+            opacity: 1;
+            transform: translate3d(0, 0, 0) rotate(0deg);
+        }
+        100% {
+            opacity: 0;
+            transform: translate3d(46%, 8%, 0) rotate(8deg);
+        }
+    }
+
+    .lms-brown-paper.is-tearing {
+        animation: lmsPaperPreTear 160ms ease-out forwards;
+    }
+
+    @keyframes lmsPaperPreTear {
+        0% { transform: scale(1) rotate(0deg); }
+        45% { transform: scale(1.03) rotate(-2deg); }
+        100% { transform: scale(0.95) rotate(1.5deg); opacity: 0.72; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .lms-unwrap-reveal,
+        .lms-tear-left,
+        .lms-tear-right,
+        .lms-brown-paper.is-tearing {
+            animation: none !important;
+        }
+        .lms-tear-overlay {
+            display: none !important;
+        }
+    }
+
+    html[data-a11y="on"] .lms-tear-overlay {
+        display: none !important;
     }
 </style>
 {% endblock %}
@@ -165,6 +243,10 @@
                             <div class="col-sm-5 d-flex justify-content-center">
                                 {% if pick.is_revealed %}
                                     <div class="lms-unwrap-reveal w-100" style="max-width: 210px;">
+                                        <div class="lms-tear-overlay" aria-hidden="true">
+                                            <div class="lms-tear-half lms-tear-left"></div>
+                                            <div class="lms-tear-half lms-tear-right"></div>
+                                        </div>
                                         <div class="lms-book-cover-frame rounded-3 overflow-hidden shadow">
                                             <img
                                                 src="{{ pick.book.cover_image_url }}"
@@ -300,4 +382,27 @@
         {% endif %}
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const revealBtn = document.getElementById('revealBlindDateBtn');
+    if (!revealBtn) return;
+    const form = revealBtn.closest('form');
+    if (!form) return;
+    form.addEventListener('submit', function (e) {
+        if (window.lmsIsMotionDisabled && window.lmsIsMotionDisabled()) return;
+        if (form.dataset.tearing === '1') return;
+        const parcel = form.closest('.lms-card')?.querySelector('.lms-brown-paper');
+        if (!parcel) return;
+        e.preventDefault();
+        form.dataset.tearing = '1';
+        parcel.classList.add('is-tearing');
+        setTimeout(function () {
+            form.submit();
+        }, 160);
+    });
+})();
+</script>
 {% endblock %}

@@ -130,6 +130,11 @@ def issue_book_view(request):
             except CirculationError as exc:
                 messages.error(request, str(exc))
             else:
+                request.session['lms_stamp_slip'] = {
+                    'label': 'ISSUED',
+                    'meta': f'{issue.book.title[:30]} · DUE {issue.due_date:%d %b}'.upper(),
+                    'variant': 'issued',
+                }
                 messages.success(
                     request,
                     f'Issued "{issue.book.title}" to {issue.member.get_full_name() or issue.member.username}. '
@@ -211,6 +216,11 @@ def return_book_view(request):
                             request,
                             f'Time capsule sealed until {capsule.deliver_on:%b %d, %Y}.',
                         )
+                    request.session['lms_stamp_slip'] = {
+                        'label': 'RETURNED',
+                        'meta': f'{issue.book.title[:30]} · FINE RS {issue.fine_amount}'.upper(),
+                        'variant': 'overdue' if issue.fine_amount > 0 else 'available',
+                    }
                     if issue.fine_amount > 0:
                         messages.warning(
                             request,
@@ -267,6 +277,11 @@ def mark_fine_paid_view(request, pk):
     except CirculationError as exc:
         messages.error(request, str(exc))
     else:
+        request.session['lms_stamp_slip'] = {
+            'label': 'PAID',
+            'meta': f'RS {issue.fine_amount} · {issue.book.title[:28]}'.upper(),
+            'variant': 'available',
+        }
         messages.success(
             request,
             f'Fine of Rs {issue.fine_amount} marked as paid for "{issue.book.title}".',
@@ -498,6 +513,11 @@ def reserve_book_view(request, book_id):
         messages.error(request, str(exc))
     else:
         pos = reservation.queue_position
+        request.session['lms_stamp_slip'] = {
+            'label': f'RESERVED #{pos}',
+            'meta': f'{reservation.book.title[:34]}'.upper(),
+            'variant': 'reserved',
+        }
         messages.success(
             request,
             f'Reserved "{reservation.book.title}". You are #{pos} in the queue.',

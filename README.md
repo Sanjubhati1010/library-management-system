@@ -1,70 +1,57 @@
-# LibraryHub — Library Management System
+# LibraryHub — The Living Archive Library Management System
 
-A full-featured Django Library Management System (**The Reading Room**) with role-based access control, optional TOTP two-factor authentication, Open Library ISBN auto-fill, natural-language smart & voice search, QR membership cards, transactional book circulation, study room booking, book donations with reward points, reservation queues, in-app & email notifications, demand prediction & analytics dashboards, CSV/Excel/PDF exports, multilingual English/Hindi UI, PWA offline support, accessibility mode, a library assistant chatbot, a documented DRF REST API, and Docker deployment.
+A full-featured Django Library Management System styled as **The Living Archive** — a dark-first, tactile card-catalog archive with a collapsible staff sidebar and bento dashboard, a horizontal **"My Shelf"** member home and mobile bottom tab bar, a keyboard-navigable `Ctrl+K` Command Palette, a 5-tab Book Detail workspace, GPU-friendly motion (<400ms), role-based access control, optional TOTP two-factor authentication, Open Library ISBN auto-fill, natural-language smart & voice search, QR membership cards, transactional circulation, Book Passport, Pass-It-On Notes, Blind Date With a Book, Time Capsules, Reading Twin, Community Reading Goal, SVG Shelf Map Heatmap, AI "Ask this book" companion, a floating Library Assistant Chatbot, DRF REST API + Swagger docs, English/Hindi i18n, PWA support, and Docker deployment.
 
 ---
 
 ## Features
 
-### Authentication, Roles & Two-Factor Security (`accounts`)
-- Custom `User` model (`AUTH_USER_MODEL = "accounts.User"`) with `admin`, `librarian`, and `member` roles.
-- Self-service member registration, login, POST logout, phone editing, password change, and role-based home redirection.
-- **Two-Factor Authentication (2FA)**: optional per-user TOTP setup with QR code (`pyotp` + `qrcode`), manual secret, 8 single-use hashed backup codes, and configurable admin enforcement (`REQUIRE_ADMIN_2FA`).
-- Role-enforced decorators and CBV mixins (`@staff_required`, `@admin_required`, `StaffRequiredMixin`, `AdminRequiredMixin`, `MemberRequiredMixin`).
-- Responsive Bootstrap 5 navbar tailored per role, **English / Hindi** language switcher (`i18n`), **Midnight Library** dark mode toggle (`data-bs-theme`), and **Accessibility Mode** (high contrast, larger text, Atkinson Hyperlegible / dyslexia-friendly font, reduced motion).
+### Interface, Navigation & Motion System ("The Living Archive")
+- **Dual Theme Palette**: **Archive Night** dark default (`#0F1115`, electric amber `#FFB020`, teal `#2DD4BF`, coral `#FF6B57`) and **Index Card** light theme (`#EFEAE0`, `#FBF8F1`, ink `#1B1A17`), using `Space Grotesk`, `Inter`, `IBM Plex Mono`, `Caveat` (for Pass-It-On Notes), and `Atkinson Hyperlegible` (Accessibility Mode).
+- **Staff Left Sidebar & Bento Dashboard**: Collapsible card-catalog drawer sidebar (`Insights`, `Circulation`, `Catalog`, `People`, `System`), sticky topbar with breadcrumbs and global search, asymmetric 12-column Bento dashboard grid, and a **Live Activity Feed** card (`/analytics/api/activity-feed/`).
+- **Member "My Shelf" Home & Mobile Bottom Tabs**: Horizontal scroll shelves (`Currently Reading` with stamped due-date slips, `Reserved`, `Wishlist`, `Mystery Pick`, `Reading Twin`, `Community Goal`, `Capsules`) plus a responsive mobile bottom tab bar (`Home`, `Discover`, `My Shelf`, `Alerts`, `Me`) with an Alerts drawer.
+- **Command Palette (`Ctrl+K`)**: Role-scoped quick navigation, book search, member lookup (staff only), and quick actions via `/accounts/command-search/` with full keyboard navigation.
+- **Tactile GPU Motion (<400ms)**: View Transitions API page turns (with CSS fallback), circulation **Stamp Slip** thumps (`ISSUED`, `RETURNED`, `RESERVED`, `PAID`), 3D book hover & hinged cover-open click animation, Blind Date kraft paper-tear unwrap, staggered shelf reveals, KPI count-ups, once-only Chart.js animations, index-card skeletons, and milestone confetti bursts — completely disabled under `prefers-reduced-motion` and the Accessibility Mode toggle.
 
-### Catalog, Discovery, Reviews, Requests & Donations (`catalog`)
-- Paginated book grid (12 per page) with curated **"Popular this month"** & **"New arrivals"** shelves, **Open Library** covers with designed CSS fallback covers, availability stamps, and sorting.
-- **Smart Search & Voice Search**: natural-language synonym/modifier matching (`"short sci-fi books about space"`) with explanation chips and browser Web Speech API microphone input.
-- Book detail view with shelf location, copy availability progress bar, borrower-only **1–5 star reviews & rating breakdown**, **"Readers also borrowed"** co-occurrence recommendations, and staff review moderation.
-- **Book Requests**: members request new titles (`BookRequest`) and receive notifications on staff approval/rejection.
-- **Book Donations & Top Donors**: members donate books (`Like New` 50 pts / `Good` 35 pts / `Fair` 20 pts); admin approval adds the book or increments existing catalog copies, updates `reward_points` on member profiles, and populates the **Top Donors** leaderboard.
-- **ISBN Auto-Fill**: "Fetch details" button queries Open Library API via Django backend JSON endpoint with graceful error handling.
+### Core Modules (`accounts`, `catalog`, `circulation`, `analytics`)
+- **Authentication, Roles & 2FA (`accounts`)**: Custom `User` model (`admin`, `librarian`, `member`), registration, role decorators/mixins, optional TOTP 2FA setup QR (`pyotp` + `qrcode`), 8 single-use backup codes, optional `REQUIRE_ADMIN_2FA`, English/Hindi `i18n`, Accessibility Mode, Reading History timeline, achievement badges (*Bookworm*, *Early Bird*, *Explorer*), yearly reading goal ring, and printable QR Library ID Card.
+- **Catalog, Reviews, Requests & Donations (`catalog`)**: 12-per-page book grid, Open Library covers with CSS typographic fallback covers, Open Library ISBN auto-fill, category CRUD, borrower-only 1–5 star reviews + staff moderation, member `BookRequest` workflow, and `BookDonation` rewards (*Top Donors* leaderboard).
+- **Circulation, Queues & Study Rooms (`circulation`)**: Atomic (`transaction.atomic()`) issue/return/renewal, tiered fines (`Rs 2/day` first 7 days, `Rs 5/day` after, capped at `Rs 200`), fine payment & admin waiving, **Lost / Damaged** workflow, live search + `html5-qrcode` camera scanner, FIFO reservation queues (`expire_reservations` command after 48h), wishlist alerts, due reminders (`send_due_reminders`), and conflict-free **Study Room** booking (max 2h/slot).
+- **Analytics, Demand Prediction & Exports (`analytics`)**: KPI sparklines, Needs Attention queue, Chart.js visualizations (monthly issues, top categories, most borrowed, 30-day **Rising Categories**), Suggested Purchases, 18-week issue heatmap, Inventory Health report, admin-only searchable `AuditLog`, weekly email summary (`send_weekly_summary`), and **CSV, Excel (`.xlsx`), and PDF** exports.
 
-### Member Management & QR Library Card (`accounts`)
-- Staff member directory with search (name, email, `member_code`), active/inactive filtering, and pagination.
-- Automatic sequential yearly `member_code` generation (`LIB-YYYY-0001`).
-- Member profile page with **Reading History Timeline** grouped by month, earned **achievement badges** (*Bookworm*, *Early Bird*, *Explorer*), **yearly reading goal** progress ring, and donation **reward points**.
-- Printable vintage **QR Library Card** (`qrcode` + `Pillow`) with `@media print` CSS.
-
-### Circulation, Reservations & Study Rooms (`circulation`)
-- Transactional (`transaction.atomic()`) issue, return, renewal, and **Lost / Damaged** workflows (`circulation/services.py`), with live member/book search and **camera QR/ISBN barcode scanner** (`html5-qrcode`).
-- Enforces max 3 active issues per member, active membership, stock availability, and no duplicate active holds.
-- Tiered overdue fine calculation (`Rs 2/day` for days 1–7, `Rs 5/day` after, capped at `Rs 200`), fine payment tracking, and admin-only fine waiving.
-- FIFO **Reservation Queue** on out-of-stock books with live queue position (`"You are #2 in the queue"`), pickup notifications on return, 48-hour expiry (`python manage.py expire_reservations`), **Wishlist** alerts, and due-date email/weekly reminders (`send_due_reminders`, `send_weekly_summary`).
-- **Study Room Booking**: admin-managed rooms and member weekly availability grid with atomic double-booking prevention and a 2-hour maximum per slot.
-
-### Analytics, Demand Prediction, Chatbot, REST API & PWA (`analytics`, `chatbot`, `api`)
-- Admin & Librarian dashboard with 5 stat cards + sparklines, **Needs Attention** alerts, **Chart.js** graphs (issues per month, top categories, most borrowed, **Rising Categories** 30-day growth comparison), **Suggested Purchases** list, **Leaderboards** (*Punctual Readers*, *Top Readers*, *Top Donors*), **Inventory Health**, and 18-week **issue heatmap**.
-- Searchable **AuditLog** (`admin` only) plus **CSV, Excel (`.xlsx`), and PDF** exports (`openpyxl` + `reportlab`).
-- Floating **Library Assistant Chatbot** (`chatbot`) with rule-based intent matching, `difflib` fuzzy book lookup, quick replies, and optional `ANTHROPIC_API_KEY` fallback.
-- Read-only **DRF REST API** with Token/Session auth and interactive Swagger docs at `/api/docs/`.
-- Installable **PWA** (`manifest.json`, service worker caching, and offline fallback page).
+### Smart & Unique Features (`U1–U4`, Chatbot & AI)
+- **Smart Search, Voice Search & Recommendations**: Synonym/modifier query parsing (`"short sci-fi books about space"`) with match-reason chips, Web Speech API voice input, and `"Readers also borrowed"` co-occurrence recommendations.
+- **Book Passport & Pass-It-On Notes**: 5-tab Book Detail workspace (`Overview`, `Passport`, `Reviews`, `Notes`, `Ask this book`) featuring volume lifetime travel logs (initials-only privacy for members, full names for staff) and anonymous handwritten reader notes with profanity check & staff moderation.
+- **Blind Date With a Book ("Mystery Pick") & Time Capsules**: Genre/mood mystery match in brown kraft paper with 3 clue words, paper-tear reveal after checkout, surprise rating, and 6-month sealed future-self Time Capsules (`deliver_capsules` command).
+- **Reading Twin (Opt-In) & Community Reading Goal**: Jaccard taste overlap shown strictly by user-chosen nickname, plus a library-wide monthly reading target with 25/50/75/100% milestone celebrations and `Community Reader` badges.
+- **Visual Shelf Map & Heatmap**: SVG library floor plan by `Aisle N - Shelf X` with 30/90-day borrow heatmap, hover details, optimization suggestions, and Book Detail `"You are here -> Book"` mini-map.
+- **Ask This Book (Claude AI Companion)**: Optional metadata-only `BookInsight` summary, target audience, 3 pre-reading discussion questions, daily per-member Q&A rate limiting (`BookQuestionLog`), and batch `generate_book_insights` command (auto-hidden when `ANTHROPIC_API_KEY` is unset).
+- **Floating Assistant Chatbot (`chatbot`)**: Rule-based availability/loan/fine/author intent matcher using `difflib` fuzzy matching with optional `ANTHROPIC_API_KEY` fallback.
+- **REST API & PWA (`api`, `pwa`)**: Read-only DRF endpoints with Token/Session auth + Swagger UI (`/api/docs/`) and OpenAPI schema (`/api/schema/`), installable `manifest.json`, service worker caching, and offline fallback (`/offline/`).
 
 ---
 
 ## Tech Stack
 
 - **Backend:** Python 3.12, Django (`6.x`), Django REST Framework, `drf-spectacular`, SQLite, Gunicorn, WhiteNoise
-- **Frontend:** Django Templates, Bootstrap 5 (CDN), Bootstrap Icons (CDN), Chart.js (CDN), `html5-qrcode` (CDN), Google Fonts (`Fraunces`, `DM Sans`, `JetBrains Mono`, `Atkinson Hyperlegible`), PWA Service Worker
-- **Security & Utilities:** `pyotp` (TOTP 2FA), `python-dotenv` (`.env` configuration), `qrcode` & `Pillow` (QR library card & 2FA QR codes), `openpyxl` (Excel `.xlsx` export), `reportlab` (PDF export), `requests` (Open Library API & optional Claude chatbot fallback)
+- **Frontend:** Django Templates, Bootstrap 5 (CDN), Bootstrap Icons (CDN), Chart.js (CDN), `html5-qrcode` (CDN), View Transitions API + CSS/Canvas motion (`static/js/motion.js`), Google Fonts (`Space Grotesk`, `Inter`, `IBM Plex Mono`, `Caveat`, `Atkinson Hyperlegible`), PWA Service Worker
+- **Security & Utilities:** `pyotp` (TOTP 2FA), `python-dotenv` (`.env` configuration), `qrcode` & `Pillow` (QR library card & 2FA QR), `openpyxl` (Excel `.xlsx`), `reportlab` (PDF), `requests` (Open Library & optional Anthropic Messages API)
 
 ---
 
 ## Screenshots
 
-**"The Reading Room" Design System** — warm cream **Paper** light theme (`#F7F1E5`, forest green `#1F4D3A`, brass `#B8860B`, terracotta `#C2562F`) and **Midnight Library** dark theme (`#14110E`) using `Fraunces`, `DM Sans`, and `JetBrains Mono`.
+**"The Living Archive" Design System** — **Archive Night** dark default (`#0F1115`, `#171A21`, `#FFB020`, `#2DD4BF`, `#FF6B57`) and **Index Card** light mode (`#EFEAE0`, `#FBF8F1`, `#1B1A17`).
 
 > Add captured PNGs to `docs/screenshots/` and link them here:
 >
 > | View | Description |
 > | --- | --- |
-> | **Sign In / Register** | Centered editorial auth card with custom open-book SVG mark, brass divider, and theme toggle. |
-> | **Admin & Librarian Dashboard** | Time-of-day greeting, 5 stat cards with SVG sparklines, **Needs Attention** queue, Chart.js graphs, and 18-week issue heatmap. |
-> | **Catalog & Shelves** | `"Find your next read"` search hero, scrollable category pill chips, `"Popular this month"` & `"New arrivals"` wooden-ledge shelves, and spine-shadow book cards with CSS generated covers. |
-> | **Book Detail & Reviews** | 3D-angled cover stage, `"Find it"` shelf card, availability progress bar, star rating breakdown, borrower-only reviews, and related author/category shelves. |
-> | **Two-Step Issue Desk** | Live member search (Step 1), live book search (Step 2), and sticky Checkout Summary card before confirming. |
-> | **Vintage QR Library Card** | Cream ruled archival ID card with monospace member code, QR badge, and print stylesheet. |
+> | **Sign In / Register** | Index-card auth panel with drawer catalog mark and `DUE 23 DEC` stamped slip specimen. |
+> | **Staff Sidebar & Bento Dashboard** | Collapsible drawer-label left sidebar, breadcrumb + search topbar, bento grid charts, Live Activity Feed, and 18-week heatmap. |
+> | **Member "My Shelf" Home & Bottom Bar** | Horizontal scroll shelves (*Currently Reading* with due slips, *Reserved*, *Wishlist*, *Mystery Pick*, *Reading Twin*, *Community Goal*, *Capsules*) plus mobile bottom tab bar. |
+> | **5-Tab Book Detail & Shelf Mini-Map** | *Overview* (with `"You are here"` SVG mini-map), *Passport*, *Reviews*, *Notes* (`Caveat`), and *Ask this book* AI tab. |
+> | **Command Palette (`Ctrl+K`) & Blind Date** | Keyboard-navigable archive switcher and kraft-paper Blind Date tear reveal. |
 
 ---
 
@@ -88,7 +75,7 @@ A full-featured Django Library Management System (**The Reading Room**) with rol
    ```
 
 4. **Configure environment variables**
-   Copy `.env.example` to `.env` and set a strong `SECRET_KEY` (as well as `DEBUG` and `ALLOWED_HOSTS`):
+   Copy `.env.example` to `.env` and fill in `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, and any optional keys (`ANTHROPIC_API_KEY`, SMTP settings):
    ```powershell
    Copy-Item .env.example .env
    ```
@@ -114,17 +101,19 @@ A full-featured Django Library Management System (**The Reading Room**) with rol
    ```
    Visit `http://127.0.0.1:8000/`.
 
-9. **Optional: expire overdue 48-hour reservation holds & run tests**
+9. **Optional management commands & full test suite**
    ```powershell
    python manage.py expire_reservations
+   python manage.py deliver_capsules
+   python manage.py send_due_reminders
+   python manage.py send_weekly_summary
+   python manage.py generate_book_insights
    python manage.py test -v 2
    ```
 
 ---
 
 ## REST API & OpenAPI Docs
-
-LibraryHub provides a read-only REST API powered by **Django REST Framework** and interactive Swagger documentation via **drf-spectacular**.
 
 - **Swagger UI:** `http://127.0.0.1:8000/api/docs/`
 - **OpenAPI Schema:** `http://127.0.0.1:8000/api/schema/`
@@ -160,7 +149,7 @@ curl http://127.0.0.1:8000/api/books/?q=clean `
 
 ## Docker Deployment (`docker compose up`)
 
-The repository includes a production-ready `Dockerfile` (Python 3.12 slim + Gunicorn + WhiteNoise static serving), `entrypoint.sh` (runs `migrate`, `collectstatic`, and optional `seed_data`), `docker-compose.yml`, and `.dockerignore`.
+The repository includes `Dockerfile` (Python 3.12 slim + Gunicorn + WhiteNoise static serving), `entrypoint.sh` (runs `migrate`, `collectstatic`, and optional `seed_data`), `docker-compose.yml`, and `.dockerignore`.
 
 1. **Ensure `.env` exists**
    ```powershell
@@ -177,17 +166,17 @@ The repository includes a production-ready `Dockerfile` (Python 3.12 slim + Guni
    ```powershell
    $env:RUN_SEED_DATA="true"; docker compose up --build
    ```
-   Visit `http://localhost:8000/` (and `http://localhost:8000/api/docs/`).
+   Visit `http://localhost:8000/` and `http://localhost:8000/api/docs/`.
 
 ---
 
 ## Default Login Credentials
 
-After initial setup and `python manage.py seed_data`:
+After initial setup and `python manage.py seed_data` (override via `SEED_LIBRARIAN_PASSWORD` / `SEED_MEMBER_PASSWORD` in `.env` if desired):
 
 | Role | Username | Password | Notes |
 | --- | --- | --- | --- |
-| **Admin** | `admin` | `admin123` | Created during initial setup (`role=admin`, superuser) |
+| **Admin** | `admin` *(or your superuser)* | *(set during `createsuperuser`)* | Full admin desk, Audit Logs & Django Admin |
 | **Librarian** | `librarian` | `librarian123` | Created by `seed_data` |
 | **Member** | `member01` (`member01`–`member20`) | `member123` | Created by `seed_data` (`member01` includes badges & reading goal) |
 
@@ -199,9 +188,10 @@ After initial setup and `python manage.py seed_data`:
 
 ```text
 .
-├── accounts/                  # Custom User model, 2FA TOTP/backup codes, ReadingGoal, auth, permissions & QR card
-│   ├── migrations/
+├── accounts/                  # Custom User model, 2FA, ReadingGoal, Reading Twin, auth, QR card & Command Palette API
+│   ├── migrations/            # 0001_initial .. 0004_user_reading_twin_*
 │   ├── admin.py
+│   ├── context_processors.py  # Breadcrumbs, active sidebar drawer group, one-time stamp slips
 │   ├── forms.py
 │   ├── middleware.py          # Optional REQUIRE_ADMIN_2FA enforcement
 │   ├── models.py
@@ -215,21 +205,23 @@ After initial setup and `python manage.py seed_data`:
 │   ├── tests.py
 │   ├── urls.py
 │   └── views.py
-├── analytics/                 # AuditLog, dashboard metrics, demand prediction, Chart.js JSON APIs, CSV/Excel/PDF reports
-│   ├── migrations/
-│   ├── admin.py
-│   ├── exports.py
+├── analytics/                 # AuditLog, CommunityGoal, Bento metrics, Live Activity Feed, Shelf Map SVG, exports
+│   ├── migrations/            # 0001_initial .. 0004_communitygoal
 │   ├── management/commands/
 │   │   └── send_weekly_summary.py
+│   ├── admin.py
+│   ├── exports.py
 │   ├── models.py
 │   ├── services.py
 │   ├── tests.py
 │   ├── urls.py
 │   └── views.py
-├── catalog/                   # Category, Book, BookReview, BookRequest, BookDonation, smart search & recommendations
+├── catalog/                   # Category, Book, Reviews, Requests, Donations, BookNote, BookInsight (Claude AI), smart search
 │   ├── management/commands/
+│   │   ├── generate_book_insights.py
 │   │   └── seed_data.py
-│   ├── migrations/
+│   ├── migrations/            # 0001_initial .. 0007_bookinsight_bookquestionlog
+│   ├── ai_services.py
 │   ├── admin.py
 │   ├── forms.py
 │   ├── models.py
@@ -242,33 +234,44 @@ After initial setup and `python manage.py seed_data`:
 │   ├── tests.py
 │   ├── urls.py
 │   └── views.py
-├── circulation/               # Issue, Reservation, Notification, Wishlist, Room/RoomBooking, commands
+├── circulation/               # Issue, Reservation, Notification, Wishlist, Study Rooms, Blind Date, Time Capsules
 │   ├── management/commands/
+│   │   ├── deliver_capsules.py
 │   │   ├── expire_reservations.py
 │   │   └── send_due_reminders.py
-│   ├── migrations/
+│   ├── migrations/            # 0001_initial .. 0005_blinddatepick_timecapsule
 │   ├── admin.py
 │   ├── context_processors.py
 │   ├── forms.py
 │   ├── models.py
-│   ├── room_services.py       # Study room weekly grid & conflict-free booking
+│   ├── room_services.py
 │   ├── services.py
 │   ├── tests.py
 │   ├── urls.py
 │   └── views.py
-├── config/                    # Project settings, root URLs, i18n, PWA manifest/sw routes, WSGI/ASGI
+├── config/                    # Project settings (.env loaded), root URLs, i18n, PWA manifest/sw routes, WSGI/ASGI
 │   ├── settings.py
 │   └── urls.py
 ├── locale/                    # English & Hindi translations (django.po / compiled django.mo)
-├── static/                    # Reading Room CSS theme, manifest.json, PWA icons
-├── templates/                 # Base layout, 403/404, PWA offline/sw, emails, chatbot & app templates
+├── static/
+│   ├── css/theme.css          # "The Living Archive" tokens, components & GPU motion rules
+│   ├── js/motion.js           # Staggered reveals, KPI count-up, cover open swing, page turns, confetti
+│   ├── icons/                 # PWA app icons
+│   └── manifest.json
+├── templates/
+│   ├── includes/              # _staff_sidebar, _member_nav, _header_controls, _command_palette, _empty_state
+│   ├── accounts/              # Auth, My Shelf member home, Bento admin/librarian desks, directory, QR card
+│   ├── analytics/             # Staff bento widgets, Chart.js scripts, Shelf Map, Reports, Audit Logs
+│   ├── catalog/               # Catalog grid, 5-tab Book Detail, generated covers, Requests, Donations
+│   ├── chatbot/               # Floating assistant widget
+│   ├── circulation/           # Issue/Return scanner, Blind Date, Time Capsules, Study Rooms, Holds, Wishlist
+│   ├── emails/                # Due reminder & weekly summary email templates
+│   └── pwa/                   # Service worker & offline fallback page
 ├── .dockerignore
-├── .env.example               # Template for local environment variables
-├── .gitignore                 # Excludes .venv, db.sqlite3, .env, media, caches
-├── Dockerfile                 # Python slim + Gunicorn + WhiteNoise
+├── .env.example               # Template placeholders for all settings variables (no real secrets)
+├── .gitignore                 # Excludes .venv, venv, __pycache__, *.pyc, db.sqlite3, media, .env, staticfiles, *.log
+├── Dockerfile                 # Python 3.12 slim + Gunicorn + WhiteNoise
 ├── docker-compose.yml
 ├── entrypoint.sh              # Runs migrate, collectstatic, optional seed_data
 ├── manage.py
-├── requirements.txt
-└── README.md
-```
+└── requirements.txt

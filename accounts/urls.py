@@ -43,6 +43,7 @@ urlpatterns = [
     path('profile/', views.my_profile_view, name='my_profile'),
     path('profile/edit/', views.profile_edit_view, name='profile_edit'),
     path('reading-twin/', views.reading_twin_view, name='reading_twin'),
+    path('command-search/', views.command_palette_search_view, name='command_search'),
     path(
         'profile/reading-goal/',
         views.set_reading_goal_view,

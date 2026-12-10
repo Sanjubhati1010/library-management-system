@@ -118,8 +118,9 @@
                     </tr>
                 {% empty %}
                     <tr>
-                        <td colspan="6" class="text-center text-body-secondary py-5">
-                            No members match your search criteria.
+                        <td colspan="6" class="p-4 border-0">
+                            {% url 'accounts:member_create' as member_create_url %}
+                            {% include 'includes/_empty_state.html' with variant='books' title='No members match your search criteria' subtitle='Try clearing the search query or create a new library member card.' cta_url=member_create_url cta_label='Add Member' cta_icon='bi-person-plus' compact=True %}
                         </td>
                     </tr>
                 {% endfor %}

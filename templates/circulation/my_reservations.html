@@ -69,10 +69,8 @@
             {% endfor %}
         </div>
     {% else %}
-        <div class="text-center py-4 text-body-secondary">
-            <i class="bi bi-bookmark fs-2 d-block mb-2"></i>
-            <p class="mb-0">You have no active reservations right now.</p>
-        </div>
+        {% url 'catalog:book_list' as catalog_url %}
+        {% include 'includes/_empty_state.html' with variant='reservations' title='No active reservations right now' subtitle='Reserve any unavailable book from the catalog to join its hold queue.' cta_url=catalog_url cta_label='Explore Catalog' cta_icon='bi-compass' compact=True %}
     {% endif %}
 </div>
 
@@ -110,7 +108,7 @@
             </table>
         </div>
     {% else %}
-        <p class="text-body-secondary small mb-0">No past reservations yet.</p>
+        {% include 'includes/_empty_state.html' with variant='inbox' title='No past reservations yet' subtitle='Fulfilled and cancelled holds will appear here for reference.' compact=True %}
     {% endif %}
 </div>
 {% endblock %}

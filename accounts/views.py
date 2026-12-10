@@ -15,12 +15,12 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Q, Value
 from django.db.models.functions import Concat
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 from django.views.generic import TemplateView
 
 from analytics.services import (
@@ -737,3 +737,180 @@ def member_qr_image_view(request, pk):
 
     code = _ensure_member_code(member)
     return HttpResponse(_build_qr_png_bytes(code), content_type='image/png')
+
+
+@login_required
+@require_GET
+def command_palette_search_view(request):
+    """Role-aware JSON search for the Ctrl+K command palette (books, members for staff, pages & actions)."""
+    q = (request.GET.get('q') or '').strip()
+    q_lower = q.lower()
+    user = request.user
+    is_admin = bool(user.is_superuser or user.role == User.Role.ADMIN)
+    is_staff = bool(is_admin or user.role == User.Role.LIBRARIAN)
+
+    if is_staff:
+        dashboard_url = reverse(
+            'accounts:admin_dashboard' if is_admin else 'accounts:librarian_dashboard'
+        )
+        actions = [
+            {
+                'label': 'Issue Book',
+                'hint': 'Checkout copy to member',
+                'icon': 'bi-journal-plus',
+                'url': reverse('circulation:issue_book'),
+                'group': 'Actions',
+            },
+            {
+                'label': 'Return Book',
+                'hint': 'Check in return & calculate fine',
+                'icon': 'bi-journal-check',
+                'url': reverse('circulation:return_book'),
+                'group': 'Actions',
+            },
+            {
+                'label': 'Add Book',
+                'hint': 'Register a new catalog volume',
+                'icon': 'bi-plus-square',
+                'url': reverse('catalog:book_create'),
+                'group': 'Actions',
+            },
+            {
+                'label': 'Add Member',
+                'hint': 'Create member & generate code',
+                'icon': 'bi-person-plus',
+                'url': reverse('accounts:member_create'),
+                'group': 'Actions',
+            },
+        ]
+        pages = [
+            {'label': 'Dashboard', 'hint': 'Insights & bento metrics', 'icon': 'bi-speedometer2', 'url': dashboard_url},
+            {'label': 'Catalog', 'hint': 'Browse & manage catalog books', 'icon': 'bi-book', 'url': reverse('catalog:book_list')},
+            {'label': 'Active Issues', 'hint': 'Currently checked-out books', 'icon': 'bi-hourglass-split', 'url': reverse('circulation:active_issues')},
+            {'label': 'Overdue Issues', 'hint': 'Send reminders & inspect late items', 'icon': 'bi-exclamation-triangle', 'url': reverse('circulation:overdue_issues')},
+            {'label': 'Full History', 'hint': 'Circulation ledger & fines', 'icon': 'bi-clock-history', 'url': reverse('circulation:issue_history')},
+            {'label': 'Members', 'hint': 'Directory, cards & profiles', 'icon': 'bi-people', 'url': reverse('accounts:manage_members')},
+            {'label': 'Categories', 'hint': 'Taxonomy & subjects', 'icon': 'bi-tags', 'url': reverse('catalog:category_list')},
+            {'label': 'Book Requests', 'hint': 'Member acquisition requests', 'icon': 'bi-inbox', 'url': reverse('catalog:book_request_manage')},
+            {'label': 'Book Donations', 'hint': 'Approve donated volumes', 'icon': 'bi-gift', 'url': reverse('catalog:donation_manage')},
+            {'label': 'Study Rooms', 'hint': 'Schedule & room bookings', 'icon': 'bi-door-open', 'url': reverse('circulation:room_schedule')},
+            {'label': 'Reports & Exports', 'hint': 'CSV, Excel & PDF exports', 'icon': 'bi-file-earmark-spreadsheet', 'url': reverse('analytics:reports')},
+            {'label': 'Lost & Damaged', 'hint': 'Incident report & replacement fines', 'icon': 'bi-exclamation-octagon', 'url': reverse('analytics:lost_damaged_report')},
+            {'label': 'Visual Shelf Map', 'hint': 'SVG floor plan & heatmap', 'icon': 'bi-map', 'url': reverse('analytics:shelf_map')},
+            {'label': 'Review Moderation', 'hint': 'Moderate reader reviews', 'icon': 'bi-chat-square-quote', 'url': reverse('catalog:review_list')},
+        ]
+        if is_admin:
+            pages.extend([
+                {'label': 'Inventory Health', 'hint': 'Stale & low-stock holdings', 'icon': 'bi-heart-pulse', 'url': reverse('analytics:inventory_health')},
+                {'label': 'Audit Logs', 'hint': 'System audit trail', 'icon': 'bi-journal-text', 'url': reverse('analytics:audit_logs')},
+                {'label': 'Manage Rooms', 'hint': 'Configure study rooms', 'icon': 'bi-sliders', 'url': reverse('circulation:room_manage')},
+                {'label': 'Django Admin', 'hint': 'Database administration', 'icon': 'bi-shield-lock', 'url': '/admin/'},
+            ])
+    else:
+        actions = [
+            {
+                'label': 'Discover Books',
+                'hint': 'Search catalog, filters & voice search',
+                'icon': 'bi-compass',
+                'url': reverse('catalog:book_list'),
+                'group': 'Actions',
+            },
+            {
+                'label': 'My QR Library Card',
+                'hint': 'Show or print your library ID',
+                'icon': 'bi-qr-code',
+                'url': reverse('accounts:member_card', args=[user.pk]),
+                'group': 'Actions',
+            },
+            {
+                'label': 'Request a Book',
+                'hint': 'Suggest a title for acquisition',
+                'icon': 'bi-journal-plus',
+                'url': reverse('catalog:book_request_list'),
+                'group': 'Actions',
+            },
+            {
+                'label': 'Mystery Pick',
+                'hint': 'Blind Date With a Book',
+                'icon': 'bi-gift',
+                'url': reverse('circulation:blind_date'),
+                'group': 'Actions',
+            },
+        ]
+        pages = [
+            {'label': 'My Shelf (Home)', 'hint': 'Currently reading, holds & goals', 'icon': 'bi-house-door', 'url': reverse('accounts:member_dashboard')},
+            {'label': 'Browse Books', 'hint': 'Full catalog & recommendations', 'icon': 'bi-book', 'url': reverse('catalog:book_list')},
+            {'label': 'Reservations', 'hint': 'Active holds & queue position', 'icon': 'bi-bookmark-check', 'url': reverse('circulation:my_reservations')},
+            {'label': 'Wishlist', 'hint': 'Saved titles & stock alerts', 'icon': 'bi-heart', 'url': reverse('circulation:wishlist')},
+            {'label': 'My History', 'hint': 'Returned books & pass-it-on notes', 'icon': 'bi-clock-history', 'url': reverse('accounts:my_history')},
+            {'label': 'Time Capsules', 'hint': 'Sealed & delivered notes', 'icon': 'bi-hourglass-split', 'url': reverse('circulation:my_capsules')},
+            {'label': 'Reading Twin', 'hint': 'Opt-in literary matches', 'icon': 'bi-people-fill', 'url': reverse('accounts:reading_twin')},
+            {'label': 'Study Rooms', 'hint': 'Reserve a quiet study room', 'icon': 'bi-door-open', 'url': reverse('circulation:room_schedule')},
+            {'label': 'Donate a Book', 'hint': 'Submit book donation for points', 'icon': 'bi-gift-fill', 'url': reverse('catalog:donation_list')},
+            {'label': 'My Profile', 'hint': 'Timeline, badges & reading goal', 'icon': 'bi-person-vcard', 'url': reverse('accounts:my_profile')},
+        ]
+
+    if q_lower:
+        actions = [
+            a for a in actions
+            if q_lower in a['label'].lower() or q_lower in a['hint'].lower()
+        ]
+        pages = [
+            p for p in pages
+            if q_lower in p['label'].lower() or q_lower in p['hint'].lower()
+        ]
+    else:
+        pages = pages[:6]
+
+    book_model = apps.get_model('catalog', 'Book')
+    books_qs = book_model.objects.select_related('category')
+    if q:
+        books_qs = books_qs.filter(
+            Q(title__icontains=q)
+            | Q(author__icontains=q)
+            | Q(isbn__icontains=q)
+            | Q(category__name__icontains=q)
+        ).order_by('title')[:6]
+    else:
+        books_qs = books_qs.order_by('-created_at', 'title')[:4]
+
+    books = [
+        {
+            'label': b.title,
+            'hint': f'{b.author} · {b.available_copies}/{b.total_copies} avail',
+            'badge': 'AVAILABLE' if b.is_available else 'ISSUED',
+            'available': b.is_available,
+            'icon': 'bi-journal-bookmark',
+            'url': reverse('catalog:book_detail', args=[b.pk]),
+        }
+        for b in books_qs
+    ]
+
+    members = []
+    if is_staff:
+        members_qs = User.objects.filter(role=User.Role.MEMBER)
+        if q:
+            members_qs = members_qs.filter(
+                Q(username__icontains=q)
+                | Q(first_name__icontains=q)
+                | Q(last_name__icontains=q)
+                | Q(member_code__icontains=q)
+                | Q(email__icontains=q)
+            )
+        members_qs = members_qs.order_by('username')[:5]
+        members = [
+            {
+                'label': m.get_full_name() or m.username,
+                'hint': m.member_code or m.username,
+                'icon': 'bi-person-badge',
+                'url': reverse('accounts:member_detail', args=[m.pk]),
+            }
+            for m in members_qs
+        ]
+
+    return JsonResponse({
+        'actions': actions,
+        'pages': pages,
+        'books': books,
+        'members': members,
+    })

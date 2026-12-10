@@ -49,6 +49,26 @@ def rising_categories_json(request):
 
 
 @staff_required
+@require_GET
+def activity_feed_json(request):
+    """Return latest live circulation & catalog audit events for the staff bento dashboard."""
+    feed = services.get_live_activity_feed(limit=8)
+    payload = [
+        {
+            'icon': item['icon'],
+            'action_label': item['action_label'],
+            'pill_class': item['pill_class'],
+            'actor': item['actor'],
+            'target': item['target'],
+            'details': item['details'],
+            'timestamp': timezone.localtime(item['timestamp']).strftime('%b %d, %H:%M'),
+        }
+        for item in feed
+    ]
+    return JsonResponse({'events': payload})
+
+
+@staff_required
 @require_POST
 def send_overdue_reminder_view(request, issue_id):
     """Create an in-app overdue reminder notification for the borrower."""

@@ -1,3 +1,4 @@
+import json
 from io import StringIO
 from unittest.mock import Mock, patch
 
@@ -6,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -14,7 +15,17 @@ from analytics.models import AuditLog
 from circulation.models import Issue, Notification
 
 from .forms import BookForm
-from .models import COVER_PALETTE, Book, BookDonation, BookNote, BookRequest, BookReview, Category
+from .models import (
+    COVER_PALETTE,
+    Book,
+    BookDonation,
+    BookInsight,
+    BookNote,
+    BookQuestionLog,
+    BookRequest,
+    BookReview,
+    Category,
+)
 from .services import get_readers_also_borrowed, smart_search_books
 
 User = get_user_model()
@@ -760,7 +771,7 @@ class CatalogTests(TestCase):
         member_resp = self.client.get(reverse('catalog:book_detail', args=[book.pk]) + '?tab=passport')
         self.assertEqual(member_resp.status_code, 200)
         html = member_resp.content.decode('utf-8')
-        passport_section = html[html.index('id="passport-pane"'):html.index('<!-- Pass-It-On Notes')]
+        passport_section = html[html.index('id="passport-pane"'):html.index('<!-- TAB 3: Reviews -->')]
         self.assertIn('Travelled to 2 readers', passport_section)
         self.assertIn('Never been late', passport_section)
         self.assertIn('8.0 days', passport_section)
@@ -780,7 +791,7 @@ class CatalogTests(TestCase):
         staff_resp = self.client.get(reverse('catalog:book_detail', args=[book.pk]) + '?tab=passport')
         self.assertEqual(staff_resp.status_code, 200)
         staff_html = staff_resp.content.decode('utf-8')
-        staff_passport = staff_html[staff_html.index('id="passport-pane"'):staff_html.index('<!-- Pass-It-On Notes')]
+        staff_passport = staff_html[staff_html.index('id="passport-pane"'):staff_html.index('<!-- TAB 3: Reviews -->')]
         self.assertIn('Rohan Verma', staff_passport)
         self.assertIn('Ananya Kapoor', staff_passport)
 
@@ -886,3 +897,185 @@ class CatalogTests(TestCase):
         detail_after_hide = self.client.get(reverse('catalog:book_detail', args=[book.pk]))
         self.assertNotContains(detail_after_hide, 'Quiet margin thought #3')
         self.assertContains(detail_after_hide, 'Look closely at the tides in part three.')
+
+    def test_ask_this_book_claude_cache_rate_limit_errors_and_command(self):
+        book = Book.objects.create(
+            title='Project Hail Mary',
+            author='Andy Weir',
+            isbn='9780593135204',
+            category=self.science,
+            publication_year=2021,
+            description='A lone astronaut awakens on a spaceship with amnesia to save Earth.',
+        )
+        other_book = Book.objects.create(
+            title='Braiding Sweetgrass',
+            author='Robin Wall Kimmerer',
+            isbn='9781571313560',
+            category=self.science,
+            publication_year=2013,
+            description='Botanical science intertwined with Indigenous wisdom about ecology.',
+        )
+
+        self.client.force_login(self.member)
+
+        # 1. Missing API key hides the feature gracefully and blocks AI endpoints
+        with override_settings(ANTHROPIC_API_KEY=''):
+            hidden_detail = self.client.get(reverse('catalog:book_detail', args=[book.pk]))
+            self.assertEqual(hidden_detail.status_code, 200)
+            self.assertNotContains(hidden_detail, 'id="askThisBookCard"')
+            self.assertNotContains(hidden_detail, 'Ask about this book')
+
+            disabled_ins = self.client.post(
+                reverse('catalog:generate_book_insight', args=[book.pk]),
+                HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+            )
+            self.assertEqual(disabled_ins.status_code, 503)
+
+            err_out = StringIO()
+            call_command('generate_book_insights', stderr=err_out)
+            self.assertIn('not configured', err_out.getvalue())
+
+        # 2. Configured API key enables UI, never leaks secret, caches DB insights
+        secret_key = 'sk-ant-test-never-expose-me'
+        with override_settings(ANTHROPIC_API_KEY=secret_key):
+            detail_enabled = self.client.get(reverse('catalog:book_detail', args=[book.pk]))
+            self.assertContains(detail_enabled, 'id="askThisBookCard"')
+            self.assertContains(detail_enabled, 'AI-generated')
+            self.assertContains(detail_enabled, 'may be inaccurate')
+            self.assertNotContains(detail_enabled, secret_key)
+
+            insight_json = json.dumps({
+                'short_summary': 'An improvised survival mystery aboard an interstellar ship.',
+                'who_is_this_for': 'Readers who enjoy upbeat problem-solving hard sci-fi.',
+                'questions': [
+                    'What motivates cooperation across unknown boundaries?',
+                    'How does memory shape identity during isolation?',
+                    'When should curiosity override caution?',
+                ],
+            })
+            mock_resp = Mock()
+            mock_resp.raise_for_status.return_value = None
+            mock_resp.json.return_value = {'content': [{'type': 'text', 'text': insight_json}]}
+
+            with patch('catalog.ai_services.requests.post', return_value=mock_resp) as mock_post:
+                gen_resp = self.client.post(
+                    reverse('catalog:generate_book_insight', args=[book.pk]),
+                    HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+                )
+                self.assertEqual(gen_resp.status_code, 200)
+                payload = gen_resp.json()
+                self.assertIn('interstellar ship', payload['short_summary'])
+                self.assertEqual(len(payload['questions']), 3)
+                mock_post.assert_called_once()
+
+                # Verify only catalog metadata + non-reproduction rules are sent
+                sent_body = mock_post.call_args.kwargs['json']
+                self.assertEqual(mock_post.call_args.kwargs['headers']['x-api-key'], secret_key)
+                self.assertIn('NEVER quote, reproduce', sent_body['system'])
+                self.assertIn('Project Hail Mary', sent_body['messages'][0]['content'])
+                self.assertIn('2021', sent_body['messages'][0]['content'])
+
+                # Second request hits DB cache without calling Claude again
+                cached_resp = self.client.post(
+                    reverse('catalog:generate_book_insight', args=[book.pk]),
+                    HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+                )
+                self.assertEqual(cached_resp.status_code, 200)
+                mock_post.assert_called_once()
+
+            # Cached insight renders on Book Detail load
+            cached_detail = self.client.get(reverse('catalog:book_detail', args=[book.pk]))
+            self.assertContains(cached_detail, 'An improvised survival mystery aboard an interstellar ship.')
+            self.assertContains(cached_detail, 'What motivates cooperation across unknown boundaries?')
+
+            # 3. Chat Q&A works, handles errors cleanly, and enforces 10/day rate limit
+            with patch('catalog.ai_services.requests.post', side_effect=requests.Timeout('timed out')):
+                t_resp = self.client.post(
+                    reverse('catalog:ask_book_ai', args=[book.pk]),
+                    data=json.dumps({'question': 'Is it scary?'}),
+                    content_type='application/json',
+                )
+                self.assertEqual(t_resp.status_code, 504)
+                self.assertIn('too long', t_resp.json()['error'].lower())
+                # Timeout must not burn daily quota
+                self.assertEqual(BookQuestionLog.objects.filter(member=self.member).count(), 0)
+
+            empty_resp = Mock()
+            empty_resp.raise_for_status.return_value = None
+            empty_resp.json.return_value = {'content': [{'type': 'text', 'text': '   '}]}
+            with patch('catalog.ai_services.requests.post', return_value=empty_resp):
+                e_resp = self.client.post(
+                    reverse('catalog:ask_book_ai', args=[book.pk]),
+                    data=json.dumps({'question': 'Is there humor?'}),
+                    content_type='application/json',
+                )
+                self.assertEqual(e_resp.status_code, 502)
+                self.assertIn('empty response', e_resp.json()['error'].lower())
+
+            qa_mock = Mock()
+            qa_mock.raise_for_status.return_value = None
+            qa_mock.json.return_value = {
+                'content': [{'type': 'text', 'text': 'Yes, it blends optimistic humor with engineering puzzles.'}]
+            }
+            with patch('catalog.ai_services.requests.post', return_value=qa_mock):
+                ok_q = self.client.post(
+                    reverse('catalog:ask_book_ai', args=[book.pk]),
+                    data=json.dumps({'question': 'Does it have humor?'}),
+                    content_type='application/json',
+                )
+                self.assertEqual(ok_q.status_code, 200)
+                self.assertEqual(ok_q.json()['remaining_today'], 9)
+                self.assertIn('optimistic humor', ok_q.json()['answer'])
+
+            # Reach daily limit (10 total questions today) -> 11th returns 429 without calling API
+            today = timezone.localdate()
+            for idx in range(9):
+                BookQuestionLog.objects.create(
+                    book=book,
+                    member=self.member,
+                    question=f'Extra Q {idx}',
+                    asked_on=today,
+                )
+            with patch('catalog.ai_services.requests.post') as never_called:
+                limit_resp = self.client.post(
+                    reverse('catalog:ask_book_ai', args=[book.pk]),
+                    data=json.dumps({'question': 'One question too many?'}),
+                    content_type='application/json',
+                )
+                self.assertEqual(limit_resp.status_code, 429)
+                self.assertIn('daily limit', limit_resp.json()['error'].lower())
+                never_called.assert_not_called()
+
+            # 4. Management command prefills uncached books and skips already-cached book
+            with patch('catalog.ai_services.requests.post', return_value=mock_resp) as cmd_post:
+                out = StringIO()
+                call_command('generate_book_insights', stdout=out)
+                cmd_post.assert_called_once()
+                self.assertTrue(BookInsight.objects.filter(book=other_book).exists())
+                self.assertIn('1 generated, 1 already cached', out.getvalue())
+
+    def test_book_detail_five_tabs_and_url_tab_activation(self):
+        tab_book = Book.objects.create(
+            title='Five Tab Volume',
+            author='Archivist Tester',
+            isbn='9780888777666',
+            category=self.fiction,
+        )
+        self.client.force_login(self.member)
+        with override_settings(ANTHROPIC_API_KEY=''):
+            resp = self.client.get(reverse('catalog:book_detail', args=[tab_book.pk]) + '?tab=reviews')
+            self.assertEqual(resp.status_code, 200)
+            for tab_id in ('overview-tab', 'passport-tab', 'reviews-tab', 'notes-tab'):
+                self.assertContains(resp, f'id="{tab_id}"')
+            self.assertNotContains(resp, 'id="ask-tab"')
+            self.assertEqual(resp.context['active_tab'], 'reviews')
+
+            notes_resp = self.client.get(reverse('catalog:book_detail', args=[tab_book.pk]) + '?tab=notes')
+            self.assertEqual(notes_resp.status_code, 200)
+            self.assertEqual(notes_resp.context['active_tab'], 'notes')
+
+        with override_settings(ANTHROPIC_API_KEY='sk-ant-tab-check'):
+            ai_resp = self.client.get(reverse('catalog:book_detail', args=[tab_book.pk]) + '?tab=ask')
+            self.assertEqual(ai_resp.status_code, 200)
+            self.assertContains(ai_resp, 'id="ask-tab"')
+            self.assertEqual(ai_resp.context['active_tab'], 'ask')

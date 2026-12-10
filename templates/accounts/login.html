@@ -10,18 +10,23 @@
             <div class="text-center mb-4">
                 <div class="d-inline-flex align-items-center justify-content-center mb-2 text-primary">
                     <svg width="42" height="36" viewBox="0 0 32 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                        <path d="M16 6.5C12.5 3.8 7 3.2 2.5 4.6V23.2C7 21.8 12.5 22.4 16 25.1C19.5 22.4 25 21.8 29.5 23.2V4.6C25 3.2 19.5 3.8 16 6.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-                        <path d="M16 6.5V25.1" stroke="#B8860B" stroke-width="2" stroke-linecap="round"/>
-                        <path d="M6.5 9.5H12M6.5 13.5H12M20 9.5H25.5M20 13.5H25.5" stroke="#B8860B" stroke-width="1.6" stroke-linecap="round"/>
+                        <rect x="2.5" y="3" width="27" height="22" rx="2" stroke="currentColor" stroke-width="2"/>
+                        <line x1="2.5" y1="14" x2="29.5" y2="14" stroke="currentColor" stroke-width="1.8"/>
+                        <rect x="12" y="7" width="8" height="3.2" rx="1" fill="#FFB020"/>
+                        <rect x="12" y="18" width="8" height="3.2" rx="1" fill="#2DD4BF"/>
                     </svg>
                 </div>
-                <div class="lms-eyebrow mb-1">{% trans "The Reading Room" %}</div>
+                <div class="lms-eyebrow mb-1">{% trans "The Living Archive" %}</div>
                 <h1 class="h2 fw-bold mb-1">{% trans "Welcome Back" %}</h1>
-                <p class="text-body-secondary small mb-0">{% trans "Sign in to your LibraryHub reading desk" %}</p>
+                <p class="text-body-secondary small mb-2">{% trans "Open your catalog drawer on LibraryHub" %}</p>
+                <div class="lms-due-slip mx-auto mt-2 text-start">
+                    <span class="lms-due-slip-stamp">DUE 23 DEC</span>
+                    <span class="small lms-mono">CARD CATALOG // DRAWER 01</span>
+                </div>
             </div>
 
             <div class="lms-section-divider my-3">
-                <i class="bi bi-book small"></i>
+                <i class="bi bi-archive small"></i>
             </div>
 
             {% if form.non_field_errors %}

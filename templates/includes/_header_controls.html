@@ -1,0 +1,201 @@
+{% load i18n %}
+<div class="d-flex align-items-center gap-2 flex-shrink-0">
+    <div class="dropdown">
+        <button
+            type="button"
+            id="languageSwitcherBtn"
+            class="btn btn-lms-brass btn-sm px-2 dropdown-toggle d-inline-flex align-items-center gap-1 text-nowrap"
+            data-bs-toggle="dropdown"
+            aria-expanded="false"
+            aria-label="{% trans 'Switch language' %}"
+        >
+            <i class="bi bi-translate"></i>
+            <span class="lms-mono small">{{ LANGUAGE_CODE|upper }}</span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end mt-2" style="min-width: 9rem;">
+            <li>
+                <form method="post" action="{% url 'set_language' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <input type="hidden" name="language" value="en">
+                    <button type="submit" class="dropdown-item {% if LANGUAGE_CODE == 'en' %}fw-bold{% endif %}">
+                        English (EN)
+                    </button>
+                </form>
+            </li>
+            <li>
+                <form method="post" action="{% url 'set_language' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <input type="hidden" name="language" value="hi">
+                    <button type="submit" class="dropdown-item {% if LANGUAGE_CODE == 'hi' %}fw-bold{% endif %}">
+                        हिन्दी (HI)
+                    </button>
+                </form>
+            </li>
+        </ul>
+    </div>
+
+    <button
+        type="button"
+        id="themeToggle"
+        class="btn btn-lms-brass btn-sm px-2 px-sm-3 d-inline-flex align-items-center gap-2 text-nowrap"
+        aria-label="Toggle color theme"
+    >
+        <i class="bi bi-moon-stars" id="themeToggleIcon"></i>
+        <span id="themeToggleLabel" class="d-none d-md-inline">Index Card</span>
+    </button>
+
+    {% if user.is_authenticated %}
+        <div class="dropdown {% if not is_staff_shell %}d-none d-lg-block{% endif %}">
+            <button
+                class="btn btn-sm btn-lms-brass px-2 px-sm-3 position-relative d-inline-flex align-items-center"
+                type="button"
+                id="notificationBellBtn"
+                data-bs-toggle="dropdown"
+                aria-expanded="false"
+                aria-label="Notifications"
+            >
+                <i class="bi bi-bell"></i>
+                {% if unread_notifications_count > 0 %}
+                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+                        {{ unread_notifications_count }}
+                    </span>
+                {% endif %}
+            </button>
+            <div class="dropdown-menu dropdown-menu-end mt-2 p-0" style="width: min(340px, 90vw);">
+                <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
+                    <span class="fw-semibold small font-serif">{% trans "Notifications" %}</span>
+                    {% if unread_notifications_count > 0 %}
+                        <form method="post" action="{% url 'circulation:notifications_mark_all_read' %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" class="btn btn-link btn-sm p-0 text-decoration-none small">
+                                {% trans "Mark all read" %}
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
+                <div class="list-group list-group-flush" style="max-height: 300px; overflow-y: auto;">
+                    {% for note in recent_notifications %}
+                        <a
+                            href="{% url 'circulation:notification_read' note.pk %}"
+                            class="list-group-item list-group-item-action py-2 px-3 {% if not note.is_read %}fw-semibold bg-primary-subtle{% endif %}"
+                        >
+                            <div class="small">{{ note.message }}</div>
+                            <div class="text-body-secondary lms-mono" style="font-size: 0.7rem;">
+                                {{ note.created_at|timesince }} ago
+                            </div>
+                        </a>
+                    {% empty %}
+                        <div class="px-3 py-4 text-center small text-body-secondary">
+                            No notifications yet.
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="dropdown">
+            <button
+                class="btn btn-sm btn-lms-primary px-2 px-sm-3 dropdown-toggle d-inline-flex align-items-center gap-2 text-nowrap"
+                type="button"
+                id="userAccountMenuBtn"
+                data-bs-toggle="dropdown"
+                aria-expanded="false"
+            >
+                <i class="bi bi-person-circle"></i>
+                <span class="d-none d-sm-inline">{{ user.username }}</span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end mt-2">
+                <li class="px-3 py-2 small text-body-secondary">
+                    <div class="fw-semibold text-body">{{ user.get_full_name|default:user.username }}</div>
+                    <div class="mb-1">
+                        {% if user.is_superuser %}Administrator{% else %}{{ user.get_role_display }}{% endif %}
+                    </div>
+                    {% if user.member_code %}
+                        <span class="lms-stamp lms-stamp-available">{{ user.member_code }}</span>
+                    {% endif %}
+                </li>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:my_profile' %}">
+                        <i class="bi bi-person-vcard"></i>{% trans "My Profile" %}
+                    </a>
+                </li>
+                <li>
+                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:member_card' user.pk %}">
+                        <i class="bi bi-qr-code"></i>{% trans "QR Library Card" %}
+                    </a>
+                </li>
+                {% if not is_staff_shell %}
+                    <li>
+                        <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'catalog:book_request_list' %}">
+                            <i class="bi bi-journal-plus"></i>{% trans "Request a Book" %}
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'catalog:donation_list' %}">
+                            <i class="bi bi-gift"></i>{% trans "Donate a Book" %}
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'circulation:room_schedule' %}">
+                            <i class="bi bi-door-open"></i>{% trans "Study Rooms" %}
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'circulation:blind_date' %}">
+                            <i class="bi bi-stars"></i>{% trans "Mystery Pick" %}
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'circulation:my_capsules' %}">
+                            <i class="bi bi-hourglass-split"></i>{% trans "My Capsules" %}
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:reading_twin' %}">
+                            <i class="bi bi-people-fill"></i>{% trans "Reading Twin" %}
+                        </a>
+                    </li>
+                {% endif %}
+                <li>
+                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:two_factor_setup' %}">
+                        <i class="bi bi-shield-lock"></i>{% trans "Two-Factor Security" %}
+                    </a>
+                </li>
+                <li>
+                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:profile_edit' %}">
+                        <i class="bi bi-sliders"></i>{% trans "Edit Profile" %}
+                    </a>
+                </li>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <button
+                        type="button"
+                        id="a11yToggleBtn"
+                        class="dropdown-item d-flex align-items-center justify-content-between gap-2"
+                        role="switch"
+                        aria-checked="false"
+                        aria-label="{% trans 'Toggle Accessibility Mode' %}"
+                    >
+                        <span class="d-inline-flex align-items-center gap-2">
+                            <i class="bi bi-universal-access"></i>{% trans "Accessibility Mode" %}
+                        </span>
+                        <span id="a11yBadge" class="lms-pill lms-pill-neutral lms-mono" style="font-size: 0.68rem;">Off</span>
+                    </button>
+                </li>
+                <li><hr class="dropdown-divider"></li>
+                <li class="px-2 pb-1">
+                    <form method="post" action="{% url 'accounts:logout' %}">
+                        {% csrf_token %}
+                        <button type="submit" class="dropdown-item rounded-2 text-danger d-flex align-items-center gap-2">
+                            <i class="bi bi-box-arrow-right"></i>{% trans "Sign Out" %}
+                        </button>
+                    </form>
+                </li>
+            </ul>
+        </div>
+    {% endif %}
+</div>

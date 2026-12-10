@@ -1,5 +1,5 @@
 {% load i18n %}
-<div class="lms-card p-4 mb-4">
+<div class="lms-card lms-goal-card-rel p-4 mb-4" data-goal-pct="{{ community_goal.progress_percent }}" data-goal-month="{{ community_goal.month_label }}">
     <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3">
         <div>
             <div class="lms-eyebrow mb-1">{{ community_goal.month_label }} &middot; {% trans "Library-Wide Challenge" %}</div>
@@ -44,8 +44,8 @@
 
     <div class="progress rounded-pill mb-3" style="height: 14px;" role="progressbar" aria-valuenow="{{ community_goal.progress_percent }}" aria-valuemin="0" aria-valuemax="100" aria-label="Community goal progress">
         <div
-            class="progress-bar {% if community_goal.achieved_100 %}bg-success{% else %}bg-warning{% endif %}"
-            style="width: {{ community_goal.progress_percent }}%;"
+            class="progress-bar lms-goal-progress-fill {% if community_goal.achieved_100 %}bg-success{% else %}bg-warning{% endif %}"
+            style="--goal-scale: calc({{ community_goal.progress_percent }} / 100);"
         ></div>
     </div>
 
@@ -81,3 +81,31 @@
         </div>
     </div>
 </div>
+<script>
+(function () {
+    const card = document.querySelector('.lms-goal-card-rel[data-goal-pct]');
+    if (!card) return;
+    const pct = parseInt(card.getAttribute('data-goal-pct') || '0', 10);
+    const month = card.getAttribute('data-goal-month') || 'current';
+    const tier = pct >= 100 ? 100 : (pct >= 75 ? 75 : (pct >= 50 ? 50 : (pct >= 25 ? 25 : 0)));
+    if (tier <= 0) return;
+
+    const key = `lms-goal-confetti-${month}-${tier}`;
+    if (sessionStorage.getItem(key) === '1') return;
+
+    function fire() {
+        if (window.lmsTriggerConfetti) {
+            sessionStorage.setItem(key, '1');
+            window.lmsTriggerConfetti(card);
+        }
+    }
+
+    if (document.readyState === 'complete' || document.readyState === 'interactive') {
+        setTimeout(fire, 180);
+    } else {
+        document.addEventListener('DOMContentLoaded', function () {
+            setTimeout(fire, 180);
+        });
+    }
+})();
+</script>

@@ -26,6 +26,11 @@ urlpatterns = [
         name='api_rising_categories',
     ),
     path(
+        'api/activity-feed/',
+        views.activity_feed_json,
+        name='api_activity_feed',
+    ),
+    path(
         'overdue/<int:issue_id>/remind/',
         views.send_overdue_reminder_view,
         name='send_overdue_reminder',

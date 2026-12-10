@@ -1,0 +1,248 @@
+{% load i18n %}
+<div
+    class="modal fade d-print-none"
+    id="lmsCommandPalette"
+    tabindex="-1"
+    aria-labelledby="lmsCmdLabel"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-dialog-scrollable modal-lg mt-5">
+        <div class="modal-content lms-cmd-dialog">
+            <div class="lms-cmd-searchbar">
+                <i class="bi bi-terminal lms-cmd-icon" aria-hidden="true"></i>
+                <label for="lmsCmdInput" id="lmsCmdLabel" class="visually-hidden">{% trans "Command Palette" %}</label>
+                <input
+                    type="text"
+                    id="lmsCmdInput"
+                    class="lms-cmd-input"
+                    placeholder="{% if is_staff_shell %}{% trans 'Jump to page, search books or members, run quick actions...' %}{% else %}{% trans 'Jump to page, search books, or open quick actions...' %}{% endif %}"
+                    autocomplete="off"
+                    aria-autocomplete="list"
+                    aria-controls="lmsCmdResults"
+                >
+                <kbd class="lms-kbd">ESC</kbd>
+            </div>
+            <div id="lmsCmdResults" class="lms-cmd-results" role="listbox" aria-label="Command palette results"></div>
+            <div class="lms-cmd-footer">
+                <div class="d-flex flex-wrap align-items-center gap-3 small text-body-secondary lms-mono">
+                    <span><kbd class="lms-kbd">&uarr;</kbd> <kbd class="lms-kbd">&darr;</kbd> Navigate</span>
+                    <span><kbd class="lms-kbd">&crarr;</kbd> Open</span>
+                    <span><kbd class="lms-kbd">Ctrl+K</kbd> Toggle</span>
+                </div>
+                <span class="lms-mono small text-body-secondary">The Living Archive</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const modalEl = document.getElementById('lmsCommandPalette');
+    const inputEl = document.getElementById('lmsCmdInput');
+    const resultsEl = document.getElementById('lmsCmdResults');
+    const searchUrl = "{% url 'accounts:command_search' %}";
+    if (!modalEl || !inputEl || !resultsEl) return;
+
+    let activeIndex = 0;
+    let currentItems = [];
+    let debounceTimer = null;
+    let requestSerial = 0;
+
+    function openPalette() {
+        if (typeof bootstrap === 'undefined' || !bootstrap.Modal) return;
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modal.show();
+    }
+
+    function escapeHtml(value) {
+        const div = document.createElement('div');
+        div.textContent = value || '';
+        return div.innerHTML;
+    }
+
+    function renderGroup(title, items, startIndex) {
+        if (!items || !items.length) return '';
+        let html = `<div class="lms-cmd-group-title">${escapeHtml(title)}</div>`;
+        items.forEach(function (item, offset) {
+            const idx = startIndex + offset;
+            const badgeHtml = item.badge
+                ? `<span class="lms-stamp ${item.available ? 'lms-stamp-available' : 'lms-stamp-issued'}" style="font-size: 0.62rem;">${escapeHtml(item.badge)}</span>`
+                : '';
+            html += `
+                <button
+                    type="button"
+                    class="lms-cmd-item ${idx === activeIndex ? 'is-selected' : ''}"
+                    role="option"
+                    aria-selected="${idx === activeIndex ? 'true' : 'false'}"
+                    data-cmd-index="${idx}"
+                >
+                    <span class="lms-cmd-item-icon"><i class="bi ${escapeHtml(item.icon || 'bi-arrow-right')}"></i></span>
+                    <span class="lms-cmd-item-text">
+                        <span class="lms-cmd-item-title">${escapeHtml(item.label)}</span>
+                        <span class="lms-cmd-item-hint">${escapeHtml(item.hint || '')}</span>
+                    </span>
+                    ${badgeHtml}
+                    <i class="bi bi-arrow-return-left lms-cmd-enter-hint"></i>
+                </button>
+            `;
+        });
+        return html;
+    }
+
+    function renderPayload(data) {
+        const actions = data.actions || [];
+        const pages = data.pages || [];
+        const books = data.books || [];
+        const members = data.members || [];
+
+        const clientUtilities = [
+            {
+                label: 'Toggle Archive / Index Card Theme',
+                hint: 'Switch between dark and light palette',
+                icon: 'bi-circle-half',
+                action: 'toggle-theme',
+            },
+        ];
+        const q = inputEl.value.trim().toLowerCase();
+        const matchedUtilities = !q
+            ? clientUtilities
+            : clientUtilities.filter(function (u) {
+                return u.label.toLowerCase().includes(q) || u.hint.toLowerCase().includes(q);
+            });
+
+        currentItems = [].concat(actions, pages, books, members, matchedUtilities);
+        activeIndex = 0;
+
+        if (!currentItems.length) {
+            resultsEl.innerHTML = `
+                <div class="text-center py-4 px-3 text-body-secondary">
+                    <i class="bi bi-search fs-3 d-block mb-2"></i>
+                    <div class="fw-semibold small">No matching commands, books, or records</div>
+                    <div class="small">Try searching a book title, author, ISBN, or page name.</div>
+                </div>
+            `;
+            return;
+        }
+
+        let cursor = 0;
+        let html = '';
+        html += renderGroup('Quick Actions', actions, cursor);
+        cursor += actions.length;
+        html += renderGroup('Pages', pages, cursor);
+        cursor += pages.length;
+        html += renderGroup('Catalog Volumes', books, cursor);
+        cursor += books.length;
+        html += renderGroup('Members', members, cursor);
+        cursor += members.length;
+        html += renderGroup('Workspace', matchedUtilities, cursor);
+
+        resultsEl.innerHTML = html;
+        bindRowEvents();
+    }
+
+    function bindRowEvents() {
+        resultsEl.querySelectorAll('.lms-cmd-item').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                const idx = parseInt(btn.getAttribute('data-cmd-index') || '0', 10);
+                executeIndex(idx);
+            });
+            btn.addEventListener('mouseenter', function () {
+                const idx = parseInt(btn.getAttribute('data-cmd-index') || '0', 10);
+                setActiveIndex(idx, false);
+            });
+        });
+    }
+
+    function setActiveIndex(nextIdx, scrollIntoView) {
+        if (!currentItems.length) return;
+        const len = currentItems.length;
+        activeIndex = ((nextIdx % len) + len) % len;
+        resultsEl.querySelectorAll('.lms-cmd-item').forEach(function (el, idx) {
+            const selected = idx === activeIndex;
+            el.classList.toggle('is-selected', selected);
+            el.setAttribute('aria-selected', selected ? 'true' : 'false');
+            if (selected && scrollIntoView) {
+                el.scrollIntoView({ block: 'nearest' });
+            }
+        });
+    }
+
+    function executeIndex(idx) {
+        const item = currentItems[idx];
+        if (!item) return;
+        const modal = bootstrap.Modal.getInstance(modalEl);
+        if (item.action === 'toggle-theme') {
+            if (modal) modal.hide();
+            const themeBtn = document.getElementById('themeToggle');
+            if (themeBtn) themeBtn.click();
+            return;
+        }
+        if (item.url) {
+            window.location.href = item.url;
+        }
+    }
+
+    async function fetchResults(query) {
+        const serial = ++requestSerial;
+        try {
+            const resp = await fetch(`${searchUrl}?q=${encodeURIComponent(query)}`, {
+                headers: { 'Accept': 'application/json' },
+            });
+            if (!resp.ok || serial !== requestSerial) return;
+            const data = await resp.json();
+            if (serial === requestSerial) {
+                renderPayload(data);
+            }
+        } catch (err) {
+            // Silent network error in palette
+        }
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+            e.preventDefault();
+            if (modalEl.classList.contains('show')) {
+                const modal = bootstrap.Modal.getInstance(modalEl);
+                if (modal) modal.hide();
+            } else {
+                openPalette();
+            }
+        }
+    });
+
+    document.querySelectorAll('[data-open-command-palette]').forEach(function (trigger) {
+        trigger.addEventListener('click', function (e) {
+            e.preventDefault();
+            openPalette();
+        });
+    });
+
+    modalEl.addEventListener('shown.bs.modal', function () {
+        inputEl.value = '';
+        inputEl.focus();
+        fetchResults('');
+    });
+
+    inputEl.addEventListener('input', function () {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(function () {
+            fetchResults(inputEl.value.trim());
+        }, 160);
+    });
+
+    inputEl.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setActiveIndex(activeIndex + 1, true);
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            setActiveIndex(activeIndex - 1, true);
+        } else if (e.key === 'Enter') {
+            if (currentItems.length) {
+                e.preventDefault();
+                executeIndex(activeIndex);
+            }
+        }
+    });
+})();
+</script>

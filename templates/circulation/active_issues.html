@@ -111,7 +111,10 @@
                     </tr>
                 {% empty %}
                     <tr>
-                        <td colspan="7" class="text-center text-body-secondary py-5">No active issues found.</td>
+                        <td colspan="7" class="p-4 border-0">
+                            {% url 'circulation:issue_book' as issue_url %}
+                            {% include 'includes/_empty_state.html' with variant='shelf' title='No active issues found' subtitle='All catalog copies are currently shelved or no loans match this filter.' cta_url=issue_url cta_label='Issue Book' cta_icon='bi-journal-plus' compact=True %}
+                        </td>
                     </tr>
                 {% endfor %}
             </tbody>

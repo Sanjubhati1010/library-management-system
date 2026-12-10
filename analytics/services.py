@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from accounts.models import ReadingGoal
 from catalog.models import Book, BookReview, Category
-from circulation.models import Issue, Reservation
+from circulation.models import BlindDatePick, Issue, Reservation, TimeCapsule, Wishlist
 
 from .models import AuditLog, CommunityGoal
 
@@ -330,7 +330,38 @@ def get_staff_dashboard_context() -> dict:
         'leaderboards': get_leaderboards(limit=5),
         'suggested_purchases': get_suggested_purchases(limit=5),
         'community_goal': get_community_goal_context(),
+        'activity_feed': get_live_activity_feed(limit=8),
     }
+
+
+def get_live_activity_feed(limit: int = 8) -> list[dict]:
+    """Build a unified chronological activity feed from AuditLog and recent circulation events."""
+    action_styles = {
+        AuditLog.Action.ISSUE: ('bi-journal-plus', 'Issued', 'lms-pill-warning'),
+        AuditLog.Action.RETURN: ('bi-journal-check', 'Returned', 'lms-pill-success'),
+        AuditLog.Action.RENEW: ('bi-arrow-repeat', 'Renewed', 'lms-pill-neutral'),
+        AuditLog.Action.BOOK_DELETE: ('bi-trash', 'Deleted Book', 'lms-pill-danger'),
+        AuditLog.Action.FINE_WAIVE: ('bi-cash-coin', 'Fine Waived', 'lms-pill-success'),
+        AuditLog.Action.BOOK_LOST: ('bi-exclamation-octagon', 'Marked Lost', 'lms-pill-danger'),
+        AuditLog.Action.BOOK_DAMAGED: ('bi-bandaid', 'Marked Damaged', 'lms-pill-danger'),
+    }
+    feed = []
+    logs = list(AuditLog.objects.select_related('user').order_by('-timestamp', '-id')[:limit])
+    for log in logs:
+        icon, label, pill_class = action_styles.get(
+            log.action,
+            ('bi-activity', log.get_action_display(), 'lms-pill-neutral'),
+        )
+        feed.append({
+            'icon': icon,
+            'action_label': label,
+            'pill_class': pill_class,
+            'actor': log.user.username if log.user else 'System',
+            'target': log.target or log.details or 'Archive record',
+            'details': log.details,
+            'timestamp': log.timestamp,
+        })
+    return feed
 
 
 def _badges_from_counts(books_read: int, ontime_returns: int, distinct_categories: int) -> list[dict]:
@@ -459,6 +490,33 @@ def get_member_dashboard_context(member) -> dict:
         else 0
     )
 
+    from circulation.services import attach_queue_positions
+
+    member_reservations = attach_queue_positions(list(
+        Reservation.objects.filter(
+            member=member,
+            status__in=[Reservation.Status.WAITING, Reservation.Status.NOTIFIED],
+        )
+        .select_related('book', 'book__category')
+        .order_by('-status', 'reserved_on', 'id')
+    ))
+    member_wishlist = list(
+        Wishlist.objects.filter(member=member)
+        .select_related('book', 'book__category')
+        .order_by('-created_at', '-id')[:10]
+    )
+    member_blind_dates = list(
+        BlindDatePick.objects.filter(member=member)
+        .exclude(status=BlindDatePick.Status.CANCELLED)
+        .select_related('book', 'genre')
+        .order_by('-created_at', '-id')[:6]
+    )
+    member_capsules = list(
+        TimeCapsule.objects.filter(member=member)
+        .select_related('book')
+        .order_by('-delivered', 'deliver_on', '-created_at')[:8]
+    )
+
     return {
         'current_issues': current_issues,
         'reading_history': reading_history,
@@ -480,6 +538,10 @@ def get_member_dashboard_context(member) -> dict:
         'leaderboards': get_leaderboards(limit=5),
         'community_goal': get_community_goal_context(member=member),
         'reading_twins': get_reading_twins(member, limit=3),
+        'member_reservations': member_reservations,
+        'member_wishlist': member_wishlist,
+        'member_blind_dates': member_blind_dates,
+        'member_capsules': member_capsules,
     }
 
 

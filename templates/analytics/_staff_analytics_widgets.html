@@ -1,103 +1,106 @@
 {% load i18n %}
-<div class="row row-cols-1 row-cols-sm-2 row-cols-lg-5 g-3 mb-4">
-    <div class="col">
-        <div class="lms-card p-3 h-100 d-flex flex-column justify-content-between">
+<!-- Bento Grid Dashboard -->
+<div class="lms-bento-grid mb-4">
+
+    <!-- Row 1: Varied-size KPI Bento Cards (4 + 4 + 4 / 3 + 3 + 2 + 2 + 2) -->
+    <div class="lms-bento-item lms-bento-md-6 lms-bento-xl-3">
+        <div class="lms-card lms-card-accent-top p-3 p-lg-4 h-100 d-flex flex-column justify-content-between">
             <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="small text-body-secondary fw-medium">{% trans "Total Books" %}</span>
-                <span class="lms-icon-pill bg-primary-subtle text-primary" style="width:2.1rem;height:2.1rem;font-size:0.95rem;">
-                    <i class="bi bi-journal-bookmark"></i>
-                </span>
-            </div>
-            <div class="d-flex justify-content-between align-items-end">
-                <div class="h3 font-serif fw-bold mb-0">{{ total_books }}</div>
-                <svg class="lms-sparkline" viewBox="0 0 72 24" aria-hidden="true">
-                    <polyline fill="none" stroke="var(--lms-primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="{{ sparkline_steady }}"/>
-                </svg>
-            </div>
-        </div>
-    </div>
-    <div class="col">
-        <div class="lms-card p-3 h-100 d-flex flex-column justify-content-between">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="small text-body-secondary fw-medium">{% trans "Total Members" %}</span>
-                <span class="lms-icon-pill bg-success-subtle text-success" style="width:2.1rem;height:2.1rem;font-size:0.95rem;">
-                    <i class="bi bi-people"></i>
-                </span>
-            </div>
-            <div class="d-flex justify-content-between align-items-end">
-                <div class="h3 font-serif fw-bold mb-0">{{ total_members }}</div>
-                <svg class="lms-sparkline" viewBox="0 0 72 24" aria-hidden="true">
-                    <polyline fill="none" stroke="var(--lms-primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="{{ sparkline_steady }}"/>
-                </svg>
-            </div>
-        </div>
-    </div>
-    <div class="col">
-        <div class="lms-card p-3 h-100 d-flex flex-column justify-content-between">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="small text-body-secondary fw-medium">{% trans "Currently Issued" %}</span>
+                <span class="lms-eyebrow mb-0">{% trans "Currently Issued" %}</span>
                 <span class="lms-icon-pill bg-warning-subtle text-warning" style="width:2.1rem;height:2.1rem;font-size:0.95rem;">
                     <i class="bi bi-book"></i>
                 </span>
             </div>
-            <div class="d-flex justify-content-between align-items-end">
-                <div class="h3 font-serif fw-bold mb-0">{{ currently_issued }}</div>
+            <div class="d-flex justify-content-between align-items-end gap-2">
+                <div>
+                    <div class="display-6 font-serif fw-bold mb-0 lms-mono" data-countup="{{ currently_issued }}">{{ currently_issued }}</div>
+                    <div class="small text-body-secondary">Active checkouts</div>
+                </div>
                 <svg class="lms-sparkline" viewBox="0 0 72 24" aria-hidden="true">
                     <polyline fill="none" stroke="var(--lms-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="{{ sparkline_issues }}"/>
                 </svg>
             </div>
         </div>
     </div>
-    <div class="col">
-        <div class="lms-card p-3 h-100 d-flex flex-column justify-content-between {% if overdue_count > 0 %}border-danger{% endif %}">
+
+    <div class="lms-bento-item lms-bento-md-6 lms-bento-xl-3">
+        <div class="lms-card p-3 p-lg-4 h-100 d-flex flex-column justify-content-between {% if overdue_count > 0 %}border-danger{% endif %}">
             <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="small text-body-secondary fw-medium">{% trans "Overdue" %}</span>
+                <span class="lms-eyebrow mb-0">{% trans "Overdue" %}</span>
                 <span class="lms-icon-pill bg-danger-subtle text-danger" style="width:2.1rem;height:2.1rem;font-size:0.95rem;">
                     <i class="bi bi-exclamation-triangle"></i>
                 </span>
             </div>
-            <div class="d-flex justify-content-between align-items-end">
-                <div class="h3 font-serif fw-bold mb-0 {% if overdue_count > 0 %}text-danger{% endif %}">{{ overdue_count }}</div>
+            <div class="d-flex justify-content-between align-items-end gap-2">
+                <div>
+                    <div class="display-6 font-serif fw-bold mb-0 lms-mono {% if overdue_count > 0 %}text-danger{% endif %}" data-countup="{{ overdue_count }}">{{ overdue_count }}</div>
+                    <div class="small text-body-secondary">Past due date</div>
+                </div>
                 <svg class="lms-sparkline" viewBox="0 0 72 24" aria-hidden="true">
-                    <polyline fill="none" stroke="var(--lms-terracotta)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="{{ sparkline_fines }}"/>
+                    <polyline fill="none" stroke="var(--lms-coral)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="{{ sparkline_fines }}"/>
                 </svg>
             </div>
         </div>
     </div>
-    <div class="col">
+
+    <div class="lms-bento-item lms-bento-md-4 lms-bento-xl-2">
+        <div class="lms-card p-3 h-100 d-flex flex-column justify-content-between">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-body-secondary fw-medium">{% trans "Total Books" %}</span>
+                <i class="bi bi-journal-bookmark text-warning"></i>
+            </div>
+            <div class="d-flex justify-content-between align-items-end">
+                <div class="h3 font-serif fw-bold mb-0 lms-mono" data-countup="{{ total_books }}">{{ total_books }}</div>
+                <svg class="lms-sparkline" viewBox="0 0 72 24" aria-hidden="true" style="width: 54px;">
+                    <polyline fill="none" stroke="var(--lms-teal)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="{{ sparkline_steady }}"/>
+                </svg>
+            </div>
+        </div>
+    </div>
+
+    <div class="lms-bento-item lms-bento-md-4 lms-bento-xl-2">
+        <div class="lms-card p-3 h-100 d-flex flex-column justify-content-between">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-body-secondary fw-medium">{% trans "Total Members" %}</span>
+                <i class="bi bi-people text-success"></i>
+            </div>
+            <div class="d-flex justify-content-between align-items-end">
+                <div class="h3 font-serif fw-bold mb-0 lms-mono" data-countup="{{ total_members }}">{{ total_members }}</div>
+                <svg class="lms-sparkline" viewBox="0 0 72 24" aria-hidden="true" style="width: 54px;">
+                    <polyline fill="none" stroke="var(--lms-teal)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="{{ sparkline_steady }}"/>
+                </svg>
+            </div>
+        </div>
+    </div>
+
+    <div class="lms-bento-item lms-bento-md-4 lms-bento-xl-2">
         <div class="lms-card p-3 h-100 d-flex flex-column justify-content-between">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <span class="small text-body-secondary fw-medium">{% trans "Unpaid Fines" %}</span>
-                <span class="lms-icon-pill bg-warning-subtle text-warning" style="width:2.1rem;height:2.1rem;font-size:0.95rem;">
-                    <i class="bi bi-cash-coin"></i>
-                </span>
+                <i class="bi bi-cash-coin text-warning"></i>
             </div>
-            <div class="d-flex justify-content-between align-items-end">
-                <div class="h3 font-serif fw-bold mb-0 text-nowrap">Rs {{ total_unpaid_fines }}</div>
-                <svg class="lms-sparkline" viewBox="0 0 72 24" aria-hidden="true">
-                    <polyline fill="none" stroke="var(--lms-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="{{ sparkline_fines }}"/>
-                </svg>
+            <div>
+                <div class="h4 font-serif fw-bold mb-0 text-nowrap lms-mono" data-countup="{{ total_unpaid_fines }}" data-prefix="Rs ">Rs {{ total_unpaid_fines }}</div>
+                <div class="small text-body-secondary lms-mono">{{ unpaid_fines_count }} record{{ unpaid_fines_count|pluralize }}</div>
             </div>
         </div>
     </div>
-</div>
 
-<!-- Needs Attention Panel -->
-<section class="lms-card p-4 mb-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div>
-            <div class="lms-eyebrow">{% trans "Daily Action Queue" %}</div>
-            <h2 class="h4 font-serif fw-bold mb-0">{% trans "Needs Attention" %}</h2>
-        </div>
-        <div class="d-flex flex-wrap gap-2">
-            <span class="lms-pill lms-pill-danger">{{ overdue_count }} Overdue</span>
-            <span class="lms-pill lms-pill-warning">{{ waiting_reservations_count }} Reservations</span>
-            <span class="lms-pill lms-pill-neutral">{{ unpaid_fines_count }} Unpaid Fines</span>
-        </div>
-    </div>
+    <!-- Row 2: Wide Action Queue (8) + Live Activity Feed (4) -->
+    <div class="lms-bento-item lms-bento-xl-8">
+        <section class="lms-card p-4 h-100">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <div class="lms-eyebrow">{% trans "Daily Action Queue" %}</div>
+                    <h2 class="h4 font-serif fw-bold mb-0">{% trans "Needs Attention" %}</h2>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <span class="lms-pill lms-pill-danger">{{ overdue_count }} Overdue</span>
+                    <span class="lms-pill lms-pill-warning">{{ waiting_reservations_count }} Reservations</span>
+                    <span class="lms-pill lms-pill-neutral">{{ unpaid_fines_count }} Unpaid Fines</span>
+                </div>
+            </div>
 
-    <div class="row g-4">
-        <div class="col-lg-7">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <h3 class="h6 fw-bold mb-0 text-danger">
                     <i class="bi bi-exclamation-circle me-1"></i>{% trans "Overdue Books" %}
@@ -105,7 +108,7 @@
                 <a href="{% url 'circulation:overdue_issues' %}" class="small text-decoration-none">{% trans "View all" %}</a>
             </div>
             {% if overdue_alerts %}
-                <div class="lms-table-wrap">
+                <div class="lms-table-wrap mb-3">
                     <table class="table table-striped table-hover align-middle lms-table lms-table-compact">
                         <thead>
                             <tr>
@@ -141,67 +144,119 @@
                     </table>
                 </div>
             {% else %}
-                <div class="p-4 text-center border rounded-3 bg-body-tertiary text-body-secondary small">
-                    <i class="bi bi-check-circle text-success me-1"></i>No overdue loans right now.
+                <div class="mb-3">
+                    {% include 'includes/_empty_state.html' with variant='inbox' title='No overdue loans right now' subtitle='All checked-out volumes are currently within their return window.' compact=True %}
                 </div>
             {% endif %}
-        </div>
 
-        <div class="col-lg-5 d-flex flex-column gap-3">
-            <div class="border rounded-3 p-3 bg-body-tertiary">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <h3 class="h6 fw-bold mb-0">
-                        <i class="bi bi-bookmark-check text-warning me-1"></i>{% trans "Reservations Waiting" %}
-                    </h3>
-                    <span class="lms-pill lms-pill-warning lms-mono">{{ waiting_reservations_count }}</span>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="border rounded-3 p-3 bg-body-tertiary h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h3 class="h6 fw-bold mb-0">
+                                <i class="bi bi-bookmark-check text-warning me-1"></i>{% trans "Reservations Waiting" %}
+                            </h3>
+                            <span class="lms-pill lms-pill-warning lms-mono">{{ waiting_reservations_count }}</span>
+                        </div>
+                        {% if waiting_reservations_alerts %}
+                            <ul class="list-unstyled mb-0 small d-grid gap-2">
+                                {% for res in waiting_reservations_alerts %}
+                                    <li class="d-flex justify-content-between align-items-center border-bottom pb-1">
+                                        <span class="text-truncate me-2">
+                                            <strong>{{ res.book.title }}</strong> &mdash; {{ res.member.username }}
+                                        </span>
+                                        <span class="lms-pill {% if res.status == 'notified' %}lms-pill-success{% else %}lms-pill-warning{% endif %}">
+                                            {{ res.get_status_display }}
+                                        </span>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        {% else %}
+                            <p class="small text-body-secondary mb-0">No active reservation holds.</p>
+                        {% endif %}
+                    </div>
                 </div>
-                {% if waiting_reservations_alerts %}
-                    <ul class="list-unstyled mb-0 small d-grid gap-2">
-                        {% for res in waiting_reservations_alerts %}
-                            <li class="d-flex justify-content-between align-items-center border-bottom pb-1">
-                                <span class="text-truncate me-2">
-                                    <strong>{{ res.book.title }}</strong> &mdash; {{ res.member.username }}
-                                </span>
-                                <span class="lms-pill {% if res.status == 'notified' %}lms-pill-success{% else %}lms-pill-warning{% endif %}">
-                                    {{ res.get_status_display }}
-                                </span>
-                            </li>
-                        {% endfor %}
-                    </ul>
-                {% else %}
-                    <p class="small text-body-secondary mb-0">No active reservation holds.</p>
-                {% endif %}
-            </div>
-
-            <div class="border rounded-3 p-3 bg-body-tertiary">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <h3 class="h6 fw-bold mb-0">
-                        <i class="bi bi-cash-stack text-danger me-1"></i>{% trans "Unpaid Fines" %}
-                    </h3>
-                    <a href="{% url 'circulation:issue_history' %}?fine_status=unpaid" class="small text-decoration-none">{% trans "Settle" %}</a>
+                <div class="col-md-6">
+                    <div class="border rounded-3 p-3 bg-body-tertiary h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h3 class="h6 fw-bold mb-0">
+                                <i class="bi bi-cash-stack text-danger me-1"></i>{% trans "Unpaid Fines" %}
+                            </h3>
+                            <a href="{% url 'circulation:issue_history' %}?fine_status=unpaid" class="small text-decoration-none">{% trans "Settle" %}</a>
+                        </div>
+                        {% if unpaid_fines_alerts %}
+                            <ul class="list-unstyled mb-0 small d-grid gap-2">
+                                {% for fine_issue in unpaid_fines_alerts %}
+                                    <li class="d-flex justify-content-between align-items-center border-bottom pb-1">
+                                        <span class="text-truncate me-2">
+                                            {{ fine_issue.member.get_full_name|default:fine_issue.member.username }} &middot; {{ fine_issue.book.title }}
+                                        </span>
+                                        <span class="lms-mono fw-semibold text-danger text-nowrap">Rs {{ fine_issue.fine_amount }}</span>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        {% else %}
+                            <p class="small text-body-secondary mb-0">All settled fines are clear.</p>
+                        {% endif %}
+                    </div>
                 </div>
-                {% if unpaid_fines_alerts %}
-                    <ul class="list-unstyled mb-0 small d-grid gap-2">
-                        {% for fine_issue in unpaid_fines_alerts %}
-                            <li class="d-flex justify-content-between align-items-center border-bottom pb-1">
-                                <span class="text-truncate me-2">
-                                    {{ fine_issue.member.get_full_name|default:fine_issue.member.username }} &middot; {{ fine_issue.book.title }}
-                                </span>
-                                <span class="lms-mono fw-semibold text-danger text-nowrap">Rs {{ fine_issue.fine_amount }}</span>
-                            </li>
-                        {% endfor %}
-                    </ul>
-                {% else %}
-                    <p class="small text-body-secondary mb-0">All settled fines are clear.</p>
-                {% endif %}
             </div>
-        </div>
+        </section>
     </div>
-</section>
 
-<!-- Charts Row -->
-<div class="row g-4 mb-4">
-    <div class="col-lg-8">
+    <div class="lms-bento-item lms-bento-xl-4">
+        <section class="lms-card p-4 h-100 d-flex flex-column" aria-labelledby="liveActivityFeedHeading">
+            <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <div class="lms-eyebrow d-flex align-items-center gap-2">
+                        <span class="lms-live-dot" aria-hidden="true"></span>
+                        {% trans "Live Stream" %}
+                    </div>
+                    <h2 id="liveActivityFeedHeading" class="h5 font-serif fw-bold mb-0">
+                        {% trans "Live Activity Feed" %}
+                    </h2>
+                </div>
+                <button
+                    type="button"
+                    id="refreshActivityFeedBtn"
+                    class="btn btn-lms-brass btn-sm px-2"
+                    aria-label="{% trans 'Refresh activity feed' %}"
+                    title="{% trans 'Refresh activity feed' %}"
+                >
+                    <i class="bi bi-arrow-clockwise"></i>
+                </button>
+            </div>
+
+            <div id="liveActivityFeedList" class="lms-activity-feed flex-grow-1">
+                {% if activity_feed %}
+                    {% for item in activity_feed %}
+                        <div class="lms-activity-row">
+                            <span class="lms-activity-icon">
+                                <i class="bi {{ item.icon }}"></i>
+                            </span>
+                            <div class="min-w-0 flex-grow-1">
+                                <div class="d-flex justify-content-between align-items-center gap-2">
+                                    <span class="lms-pill {{ item.pill_class }}" style="font-size: 0.66rem; padding: 0.1rem 0.42rem;">
+                                        {{ item.action_label }}
+                                    </span>
+                                    <span class="lms-mono text-body-secondary text-nowrap" style="font-size: 0.68rem;">
+                                        {{ item.timestamp|date:"M d, H:i" }}
+                                    </span>
+                                </div>
+                                <div class="small fw-semibold text-truncate mt-1" title="{{ item.target }}">{{ item.target }}</div>
+                                <div class="text-body-secondary lms-mono" style="font-size: 0.7rem;">by {{ item.actor }}</div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    {% include 'includes/_empty_state.html' with variant='inbox' title='No recent archive activity' subtitle='Issues, returns, renewals, and catalog changes appear here live.' compact=True %}
+                {% endif %}
+            </div>
+        </section>
+    </div>
+
+    <!-- Row 3: Charts (7 + 5) -->
+    <div class="lms-bento-item lms-bento-xl-7">
         <div class="lms-card p-4 h-100">
             <h2 class="h6 fw-bold text-uppercase text-body-secondary mb-3">
                 {% trans "Books Issued Per Month (Last 12 Months)" %}
@@ -211,7 +266,8 @@
             </div>
         </div>
     </div>
-    <div class="col-lg-4">
+
+    <div class="lms-bento-item lms-bento-xl-5">
         <div class="lms-card p-4 h-100">
             <h2 class="h6 fw-bold text-uppercase text-body-secondary mb-3">
                 {% trans "Top 5 Categories" %}
@@ -221,10 +277,9 @@
             </div>
         </div>
     </div>
-</div>
 
-<div class="row g-4 mb-4">
-    <div class="col-lg-6">
+    <!-- Row 4: Most Borrowed (5) + Issue Heatmap (7) -->
+    <div class="lms-bento-item lms-bento-xl-5">
         <div class="lms-card p-4 h-100">
             <h2 class="h6 fw-bold text-uppercase text-body-secondary mb-3">
                 {% trans "Most Borrowed Books" %}
@@ -235,7 +290,7 @@
         </div>
     </div>
 
-    <div class="col-lg-6">
+    <div class="lms-bento-item lms-bento-xl-7">
         <div class="lms-card p-4 h-100 d-flex flex-column">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <div>
@@ -298,11 +353,9 @@
             </div>
         </div>
     </div>
-</div>
 
-<!-- Demand Prediction Row: Rising Categories & Suggested Purchases -->
-<div class="row g-4 mb-4">
-    <div class="col-lg-6">
+    <!-- Row 5: Rising Categories (5) + Suggested Purchases (7) -->
+    <div class="lms-bento-item lms-bento-xl-5">
         <div class="lms-card p-4 h-100">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <div>
@@ -319,7 +372,7 @@
         </div>
     </div>
 
-    <div class="col-lg-6">
+    <div class="lms-bento-item lms-bento-xl-7">
         <div class="lms-card p-4 h-100">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <div>
@@ -370,10 +423,11 @@
                     {% endfor %}
                 </div>
             {% else %}
-                <p class="small text-body-secondary mb-0">{% trans "No urgent purchase demands detected yet." %}</p>
+                {% include 'includes/_empty_state.html' with variant='books' title='No urgent purchase demands yet' subtitle='Rising category spikes and zero-copy waitlisted titles will appear here automatically.' compact=True %}
             {% endif %}
         </div>
     </div>
+
 </div>
 
 {% include 'analytics/_leaderboards_widget.html' %}
@@ -383,3 +437,54 @@
 {% else %}
     {% include 'analytics/_community_goal_card.html' with show_admin_form=False %}
 {% endif %}
+
+<script>
+(function () {
+    const refreshBtn = document.getElementById('refreshActivityFeedBtn');
+    const feedList = document.getElementById('liveActivityFeedList');
+    const feedUrl = "{% url 'analytics:api_activity_feed' %}";
+    if (!feedList) return;
+
+    function esc(s) {
+        const div = document.createElement('div');
+        div.textContent = s || '';
+        return div.innerHTML;
+    }
+
+    async function loadFeed() {
+        try {
+            const resp = await fetch(feedUrl, { headers: { 'Accept': 'application/json' } });
+            if (!resp.ok) return;
+            const data = await resp.json();
+            const events = data.events || [];
+            if (!events.length) return;
+            feedList.innerHTML = events.map(function (ev) {
+                return `
+                    <div class="lms-activity-row">
+                        <span class="lms-activity-icon"><i class="bi ${esc(ev.icon)}"></i></span>
+                        <div class="min-w-0 flex-grow-1">
+                            <div class="d-flex justify-content-between align-items-center gap-2">
+                                <span class="lms-pill ${esc(ev.pill_class)}" style="font-size: 0.66rem; padding: 0.1rem 0.42rem;">
+                                    ${esc(ev.action_label)}
+                                </span>
+                                <span class="lms-mono text-body-secondary text-nowrap" style="font-size: 0.68rem;">
+                                    ${esc(ev.timestamp)}
+                                </span>
+                            </div>
+                            <div class="small fw-semibold text-truncate mt-1">${esc(ev.target)}</div>
+                            <div class="text-body-secondary lms-mono" style="font-size: 0.7rem;">by ${esc(ev.actor)}</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        } catch (err) {
+            // Keep existing SSR feed on error
+        }
+    }
+
+    if (refreshBtn) {
+        refreshBtn.addEventListener('click', loadFeed);
+    }
+    setInterval(loadFeed, 30000);
+})();
+</script>

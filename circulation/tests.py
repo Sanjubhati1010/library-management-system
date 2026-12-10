@@ -864,3 +864,62 @@ class ReservationNotificationWishlistFlowTests(TestCase):
         self.assertEqual(Notification.objects.count(), 1)
         self.assertEqual(len(mail.outbox), 1)
 
+    def test_motion_system_stamp_slips_blind_date_tear_and_runtime(self):
+        librarian = User.objects.create_user(
+            username='motion_lib',
+            password='Password123!',
+            role=User.Role.LIBRARIAN,
+        )
+        # Issue renders ISSUED thump stamp slip + motion.js
+        self.client.force_login(librarian)
+        issue_resp = self.client.post(
+            reverse('circulation:issue_book'),
+            {'member': self.member1.pk, 'book': self.book.pk},
+            follow=True,
+        )
+        self.assertEqual(issue_resp.status_code, 200)
+        self.assertContains(issue_resp, 'lms-stamp-thump')
+        self.assertContains(issue_resp, 'ISSUED')
+        self.assertContains(issue_resp, 'js/motion.js')
+
+        issue = Issue.objects.get(member=self.member1, book=self.book, return_date__isnull=True)
+
+        # Member reserves out-of-stock book -> RESERVED #1 stamp slip
+        self.client.force_login(self.member2)
+        res_resp = self.client.post(
+            reverse('circulation:reserve_book', args=[self.book.pk]),
+            follow=True,
+        )
+        self.assertEqual(res_resp.status_code, 200)
+        self.assertContains(res_resp, 'lms-stamp-thump')
+        self.assertContains(res_resp, 'RESERVED #1')
+
+        # Late return -> RETURNED stamp slip + Mark Paid -> PAID stamp slip
+        self.client.force_login(librarian)
+        late_return_date = (issue.due_date + timedelta(days=3)).isoformat()
+        ret_resp = self.client.post(
+            reverse('circulation:return_book'),
+            {'issue_id': issue.pk, 'return_date': late_return_date},
+            follow=True,
+        )
+        self.assertContains(ret_resp, 'RETURNED')
+        self.assertContains(ret_resp, 'lms-stamp-thump')
+
+        pay_resp = self.client.post(
+            reverse('circulation:mark_fine_paid', args=[issue.pk]),
+            follow=True,
+        )
+        self.assertContains(pay_resp, 'PAID')
+        self.assertContains(pay_resp, 'lms-stamp-thump')
+
+        # Member dashboard includes GPU goal bar + countup attributes
+        self.client.force_login(self.member1)
+        dash_resp = self.client.get(reverse('accounts:member_dashboard'))
+        self.assertContains(dash_resp, 'lms-goal-progress-fill')
+        self.assertContains(dash_resp, 'data-countup=')
+
+        # Blind Date view renders without template errors & wires tear script
+        bd_resp = self.client.get(reverse('circulation:blind_date'))
+        self.assertEqual(bd_resp.status_code, 200)
+        self.assertContains(bd_resp, 'lmsPaperPreTear')
+

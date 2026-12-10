@@ -92,7 +92,7 @@
                     {% endfor %}
                 </div>
             {% else %}
-                <p class="small text-body-secondary mb-0">{% trans "No unlocked capsules yet — check back when your 6-month timer arrives!" %}</p>
+                {% include 'includes/_empty_state.html' with variant='capsules' title='No unlocked capsules yet' subtitle='Check back when your 6-month delivery date arrives!' compact=True %}
             {% endif %}
         </div>
 
@@ -125,7 +125,7 @@
                     {% endfor %}
                 </div>
             {% else %}
-                <p class="small text-body-secondary mb-0">{% trans "No sealed time capsules right now." %}</p>
+                {% include 'includes/_empty_state.html' with variant='capsules' title='No sealed time capsules right now' subtitle='Write a message to your future self on the left or when returning a book.' compact=True %}
             {% endif %}
         </div>
     </div>

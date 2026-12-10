@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Book, BookDonation, BookNote, BookRequest, BookReview, Category
+from .models import Book, BookDonation, BookInsight, BookNote, BookQuestionLog, BookRequest, BookReview, Category
 
 
 @admin.register(Category)
@@ -67,3 +67,20 @@ class BookNoteAdmin(admin.ModelAdmin):
     list_display = ('book', 'author', 'text', 'is_hidden', 'created_at')
     list_filter = ('is_hidden', 'created_at')
     search_fields = ('book__title', 'author__username', 'text')
+
+
+@admin.register(BookInsight)
+class BookInsightAdmin(admin.ModelAdmin):
+    """Admin configuration for cached AI book insights."""
+
+    list_display = ('book', 'model_name', 'updated_at')
+    search_fields = ('book__title', 'short_summary')
+
+
+@admin.register(BookQuestionLog)
+class BookQuestionLogAdmin(admin.ModelAdmin):
+    """Admin configuration for per-member daily AI book questions."""
+
+    list_display = ('member', 'book', 'asked_on', 'question')
+    list_filter = ('asked_on',)
+    search_fields = ('member__username', 'book__title', 'question')

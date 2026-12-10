@@ -1,0 +1,260 @@
+{% load i18n %}
+<div class="lms-sidebar-brand">
+    <a
+        class="lms-brand-mark text-decoration-none"
+        href="{% url 'accounts:home' %}"
+    >
+        <svg width="28" height="24" viewBox="0 0 32 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="flex-shrink-0">
+            <rect x="2.5" y="3" width="27" height="22" rx="2" stroke="currentColor" stroke-width="2"/>
+            <line x1="2.5" y1="14" x2="29.5" y2="14" stroke="currentColor" stroke-width="1.8"/>
+            <rect x="12" y="7" width="8" height="3.2" rx="1" fill="#FFB020"/>
+            <rect x="12" y="18" width="8" height="3.2" rx="1" fill="#2DD4BF"/>
+            <circle cx="25" cy="8.5" r="1.3" fill="#FFB020"/>
+        </svg>
+        <span class="lms-brand-title lms-sidebar-label">LibraryHub</span>
+    </a>
+    <span class="lms-drawer-tag lms-sidebar-label lms-mono">DESK</span>
+</div>
+
+<nav class="lms-drawer-nav" aria-label="Staff navigation drawers">
+    <!-- Drawer 01: Insights -->
+    <div class="lms-drawer-group">
+        <div class="lms-drawer-header">
+            <span class="lms-drawer-code lms-mono">01</span>
+            <span class="lms-sidebar-label">{% trans "Insights" %}</span>
+        </div>
+        <div class="lms-drawer-items">
+            {% if user.is_superuser or user.role == 'admin' %}
+                <a
+                    href="{% url 'accounts:admin_dashboard' %}"
+                    class="lms-drawer-link {% if request.resolver_match.url_name == 'admin_dashboard' %}is-active{% endif %}"
+                    title="{% trans 'Dashboard' %}"
+                >
+                    <i class="bi bi-speedometer2"></i>
+                    <span class="lms-sidebar-label">{% trans "Dashboard" %}</span>
+                </a>
+            {% else %}
+                <a
+                    href="{% url 'accounts:librarian_dashboard' %}"
+                    class="lms-drawer-link {% if request.resolver_match.url_name == 'librarian_dashboard' %}is-active{% endif %}"
+                    title="{% trans 'Dashboard' %}"
+                >
+                    <i class="bi bi-speedometer2"></i>
+                    <span class="lms-sidebar-label">{% trans "Dashboard" %}</span>
+                </a>
+            {% endif %}
+            <a
+                href="{% url 'analytics:shelf_map' %}"
+                class="lms-drawer-link {% if request.resolver_match.url_name == 'shelf_map' %}is-active{% endif %}"
+                title="{% trans 'Visual Shelf Map' %}"
+            >
+                <i class="bi bi-map"></i>
+                <span class="lms-sidebar-label">{% trans "Shelf Map" %}</span>
+            </a>
+            <a
+                href="{% url 'analytics:reports' %}"
+                class="lms-drawer-link {% if request.resolver_match.url_name == 'reports' %}is-active{% endif %}"
+                title="{% trans 'Reports & Exports' %}"
+            >
+                <i class="bi bi-file-earmark-spreadsheet"></i>
+                <span class="lms-sidebar-label">{% trans "Reports & Exports" %}</span>
+            </a>
+            {% if user.is_superuser or user.role == 'admin' %}
+                <a
+                    href="{% url 'analytics:inventory_health' %}"
+                    class="lms-drawer-link {% if request.resolver_match.url_name == 'inventory_health' %}is-active{% endif %}"
+                    title="{% trans 'Inventory Health' %}"
+                >
+                    <i class="bi bi-heart-pulse"></i>
+                    <span class="lms-sidebar-label">{% trans "Inventory Health" %}</span>
+                </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Drawer 02: Circulation -->
+    <div class="lms-drawer-group">
+        <div class="lms-drawer-header">
+            <span class="lms-drawer-code lms-mono">02</span>
+            <span class="lms-sidebar-label">{% trans "Circulation" %}</span>
+        </div>
+        <div class="lms-drawer-items">
+            <a
+                href="{% url 'circulation:issue_book' %}"
+                class="lms-drawer-link {% if request.resolver_match.url_name == 'issue_book' %}is-active{% endif %}"
+                title="{% trans 'Issue Book' %}"
+            >
+                <i class="bi bi-journal-plus"></i>
+                <span class="lms-sidebar-label">{% trans "Issue Book" %}</span>
+            </a>
+            <a
+                href="{% url 'circulation:return_book' %}"
+                class="lms-drawer-link {% if request.resolver_match.url_name == 'return_book' %}is-active{% endif %}"
+                title="{% trans 'Return Book' %}"
+            >
+                <i class="bi bi-journal-check"></i>
+                <span class="lms-sidebar-label">{% trans "Return Book" %}</span>
+            </a>
+            <a
+                href="{% url 'circulation:active_issues' %}"
+                class="lms-drawer-link {% if request.resolver_match.url_name == 'active_issues' %}is-active{% endif %}"
+                title="{% trans 'Active Issues' %}"
+            >
+                <i class="bi bi-hourglass-split"></i>
+                <span class="lms-sidebar-label">{% trans "Active Issues" %}</span>
+            </a>
+            <a
+                href="{% url 'circulation:overdue_issues' %}"
+                class="lms-drawer-link {% if request.resolver_match.url_name == 'overdue_issues' %}is-active{% endif %}"
+                title="{% trans 'Overdue' %}"
+            >
+                <i class="bi bi-exclamation-triangle"></i>
+                <span class="lms-sidebar-label">{% trans "Overdue" %}</span>
+            </a>
+            <a
+                href="{% url 'circulation:issue_history' %}"
+                class="lms-drawer-link {% if request.resolver_match.url_name == 'issue_history' %}is-active{% endif %}"
+                title="{% trans 'Full History' %}"
+            >
+                <i class="bi bi-clock-history"></i>
+                <span class="lms-sidebar-label">{% trans "Full History" %}</span>
+            </a>
+            <a
+                href="{% url 'circulation:room_schedule' %}"
+                class="lms-drawer-link {% if request.resolver_match.url_name == 'room_schedule' %}is-active{% endif %}"
+                title="{% trans 'Study Rooms' %}"
+            >
+                <i class="bi bi-door-open"></i>
+                <span class="lms-sidebar-label">{% trans "Study Rooms" %}</span>
+            </a>
+        </div>
+    </div>
+
+    <!-- Drawer 03: Catalog -->
+    <div class="lms-drawer-group">
+        <div class="lms-drawer-header">
+            <span class="lms-drawer-code lms-mono">03</span>
+            <span class="lms-sidebar-label">{% trans "Catalog" %}</span>
+        </div>
+        <div class="lms-drawer-items">
+            <a
+                href="{% url 'catalog:book_list' %}"
+                class="lms-drawer-link {% if request.resolver_match.url_name == 'book_list' or request.resolver_match.url_name == 'book_detail' %}is-active{% endif %}"
+                title="{% trans 'Manage Books' %}"
+            >
+                <i class="bi bi-book"></i>
+                <span class="lms-sidebar-label">{% trans "Manage Books" %}</span>
+            </a>
+            <a
+                href="{% url 'catalog:book_create' %}"
+                class="lms-drawer-link {% if request.resolver_match.url_name == 'book_create' %}is-active{% endif %}"
+                title="{% trans 'Add Book' %}"
+            >
+                <i class="bi bi-plus-square"></i>
+                <span class="lms-sidebar-label">{% trans "Add Book" %}</span>
+            </a>
+            <a
+                href="{% url 'catalog:category_list' %}"
+                class="lms-drawer-link {% if 'category' in request.resolver_match.url_name %}is-active{% endif %}"
+                title="{% trans 'Categories' %}"
+            >
+                <i class="bi bi-tags"></i>
+                <span class="lms-sidebar-label">{% trans "Categories" %}</span>
+            </a>
+            <a
+                href="{% url 'catalog:book_request_manage' %}"
+                class="lms-drawer-link {% if request.resolver_match.url_name == 'book_request_manage' %}is-active{% endif %}"
+                title="{% trans 'Book Requests' %}"
+            >
+                <i class="bi bi-inbox"></i>
+                <span class="lms-sidebar-label">{% trans "Book Requests" %}</span>
+            </a>
+            <a
+                href="{% url 'catalog:donation_manage' %}"
+                class="lms-drawer-link {% if request.resolver_match.url_name == 'donation_manage' %}is-active{% endif %}"
+                title="{% trans 'Book Donations' %}"
+            >
+                <i class="bi bi-gift"></i>
+                <span class="lms-sidebar-label">{% trans "Book Donations" %}</span>
+            </a>
+            <a
+                href="{% url 'catalog:review_list' %}"
+                class="lms-drawer-link {% if request.resolver_match.url_name == 'review_list' %}is-active{% endif %}"
+                title="{% trans 'Review Moderation' %}"
+            >
+                <i class="bi bi-chat-square-quote"></i>
+                <span class="lms-sidebar-label">{% trans "Reviews" %}</span>
+            </a>
+        </div>
+    </div>
+
+    <!-- Drawer 04: People -->
+    <div class="lms-drawer-group">
+        <div class="lms-drawer-header">
+            <span class="lms-drawer-code lms-mono">04</span>
+            <span class="lms-sidebar-label">{% trans "People" %}</span>
+        </div>
+        <div class="lms-drawer-items">
+            <a
+                href="{% url 'accounts:manage_members' %}"
+                class="lms-drawer-link {% if request.resolver_match.url_name == 'manage_members' or request.resolver_match.url_name == 'member_detail' %}is-active{% endif %}"
+                title="{% trans 'Members' %}"
+            >
+                <i class="bi bi-people"></i>
+                <span class="lms-sidebar-label">{% trans "Members" %}</span>
+            </a>
+            <a
+                href="{% url 'accounts:member_create' %}"
+                class="lms-drawer-link {% if request.resolver_match.url_name == 'member_create' %}is-active{% endif %}"
+                title="{% trans 'Add Member' %}"
+            >
+                <i class="bi bi-person-plus"></i>
+                <span class="lms-sidebar-label">{% trans "Add Member" %}</span>
+            </a>
+        </div>
+    </div>
+
+    <!-- Drawer 05: System -->
+    <div class="lms-drawer-group">
+        <div class="lms-drawer-header">
+            <span class="lms-drawer-code lms-mono">05</span>
+            <span class="lms-sidebar-label">{% trans "System" %}</span>
+        </div>
+        <div class="lms-drawer-items">
+            <a
+                href="{% url 'analytics:lost_damaged_report' %}"
+                class="lms-drawer-link {% if request.resolver_match.url_name == 'lost_damaged_report' %}is-active{% endif %}"
+                title="{% trans 'Lost & Damaged' %}"
+            >
+                <i class="bi bi-exclamation-octagon"></i>
+                <span class="lms-sidebar-label">{% trans "Lost & Damaged" %}</span>
+            </a>
+            {% if user.is_superuser or user.role == 'admin' %}
+                <a
+                    href="{% url 'circulation:room_manage' %}"
+                    class="lms-drawer-link {% if request.resolver_match.url_name == 'room_manage' %}is-active{% endif %}"
+                    title="{% trans 'Manage Rooms' %}"
+                >
+                    <i class="bi bi-sliders"></i>
+                    <span class="lms-sidebar-label">{% trans "Manage Rooms" %}</span>
+                </a>
+                <a
+                    href="{% url 'analytics:audit_logs' %}"
+                    class="lms-drawer-link {% if request.resolver_match.url_name == 'audit_logs' %}is-active{% endif %}"
+                    title="{% trans 'Audit Logs' %}"
+                >
+                    <i class="bi bi-journal-text"></i>
+                    <span class="lms-sidebar-label">{% trans "Audit Logs" %}</span>
+                </a>
+                <a
+                    href="/admin/"
+                    class="lms-drawer-link"
+                    title="{% trans 'Django Admin' %}"
+                >
+                    <i class="bi bi-shield-lock"></i>
+                    <span class="lms-sidebar-label">{% trans "Django Admin" %}</span>
+                </a>
+            {% endif %}
+        </div>
+    </div>
+</nav>

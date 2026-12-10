@@ -89,9 +89,9 @@
                     </tr>
                 {% empty %}
                     <tr>
-                        <td colspan="6" class="text-center text-body-secondary py-5">
-                            <i class="bi bi-check-circle fs-2 text-success d-block mb-2"></i>
-                            No overdue books right now.
+                        <td colspan="6" class="p-4 border-0">
+                            {% url 'circulation:active_issues' as active_url %}
+                            {% include 'includes/_empty_state.html' with variant='inbox' title='No overdue books right now' subtitle='All currently borrowed books are on schedule.' cta_url=active_url cta_label='View Active Issues' cta_icon='bi-hourglass-split' compact=True %}
                         </td>
                     </tr>
                 {% endfor %}

@@ -1,14 +1,14 @@
 {% load static i18n %}
 {% get_current_language as LANGUAGE_CODE %}
 <!DOCTYPE html>
-<html lang="{{ LANGUAGE_CODE|default:'en' }}" data-bs-theme="light">
+<html lang="{{ LANGUAGE_CODE|default:'en' }}" data-bs-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}LibraryHub — The Reading Room{% endblock %}</title>
-    <meta name="theme-color" content="#1F4D3A">
+    <title>{% block title %}LibraryHub — The Living Archive{% endblock %}</title>
+    <meta name="theme-color" content="#0F1115">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="LibraryHub">
     <link rel="manifest" href="{% url 'pwa_manifest' %}">
     <link rel="icon" type="image/png" sizes="192x192" href="{% static 'icons/icon-192.png' %}">
@@ -16,17 +16,20 @@
     <script>
         (function () {
             const savedTheme = localStorage.getItem('lms-theme');
-            const theme = savedTheme === 'dark' ? 'dark' : 'light';
+            const theme = savedTheme === 'light' ? 'light' : 'dark';
             document.documentElement.setAttribute('data-bs-theme', theme);
             if (localStorage.getItem('lms-a11y') === '1') {
                 document.documentElement.setAttribute('data-a11y', 'on');
+            }
+            if (localStorage.getItem('lms-sidebar') === 'collapsed') {
+                document.documentElement.setAttribute('data-sidebar', 'collapsed');
             }
         })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
-        href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500&family=JetBrains+Mono:wght@400;500;600&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Caveat:wght@500;600&family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
         rel="stylesheet"
     >
     <link
@@ -42,463 +45,135 @@
     <link href="{% static 'css/theme.css' %}" rel="stylesheet">
     {% block extra_css %}{% endblock %}
 </head>
-<body class="min-vh-100 d-flex flex-column">
+<body class="min-vh-100 d-flex flex-column {% if is_staff_shell %}lms-has-sidebar{% elif user.is_authenticated %}lms-has-bottom-tabs{% endif %}">
     <a href="#main-content" class="lms-skip-link d-print-none">{% trans "Skip to main content" %}</a>
-    <nav class="navbar navbar-expand-lg sticky-top lms-navbar d-print-none">
-        <div class="container">
-            <a
-                class="navbar-brand lms-brand-mark flex-shrink-0"
-                href="{% if user.is_authenticated %}{% url 'accounts:home' %}{% else %}{% url 'accounts:login' %}{% endif %}"
+
+    {% if is_staff_shell %}
+        <div class="lms-app-shell flex-grow-1">
+            <aside id="lmsSidebar" class="lms-sidebar d-none d-lg-flex flex-column d-print-none" aria-label="{% trans 'Staff navigation sidebar' %}">
+                {% include 'includes/_staff_sidebar.html' %}
+            </aside>
+
+            <div
+                class="offcanvas offcanvas-start lms-sidebar-offcanvas d-lg-none d-print-none"
+                tabindex="-1"
+                id="lmsMobileSidebar"
+                aria-label="{% trans 'Staff mobile navigation' %}"
             >
-                <svg width="30" height="26" viewBox="0 0 32 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                    <path d="M16 6.5C12.5 3.8 7 3.2 2.5 4.6V23.2C7 21.8 12.5 22.4 16 25.1C19.5 22.4 25 21.8 29.5 23.2V4.6C25 3.2 19.5 3.8 16 6.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-                    <path d="M16 6.5V25.1" stroke="#B8860B" stroke-width="2" stroke-linecap="round"/>
-                    <path d="M6.5 9.5H12M6.5 13.5H12M20 9.5H25.5M20 13.5H25.5" stroke="#B8860B" stroke-width="1.6" stroke-linecap="round"/>
-                </svg>
-                <span class="lms-brand-title">LibraryHub</span>
-            </a>
-
-            <button
-                class="navbar-toggler"
-                type="button"
-                data-bs-toggle="collapse"
-                data-bs-target="#mainNavbar"
-                aria-controls="mainNavbar"
-                aria-expanded="false"
-                aria-label="Toggle navigation"
-            >
-                <span class="navbar-toggler-icon"></span>
-            </button>
-
-            <div class="collapse navbar-collapse" id="mainNavbar">
-                <ul class="navbar-nav mx-lg-auto mb-2 mb-lg-0 align-items-lg-center gap-lg-1">
-                    {% if user.is_authenticated %}
-                        {% if user.is_superuser or user.role == 'admin' %}
-                            <li class="nav-item">
-                                <a class="nav-link {% if request.resolver_match.url_name == 'admin_dashboard' %}active{% endif %}" href="{% url 'accounts:admin_dashboard' %}">
-                                    {% trans "Dashboard" %}
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {% if request.resolver_match.app_name == 'catalog' and 'category' not in request.resolver_match.url_name and 'review' not in request.resolver_match.url_name %}active{% endif %}" href="{% url 'catalog:book_list' %}">
-                                    {% trans "Books" %}
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {% if request.resolver_match.url_name == 'manage_members' %}active{% endif %}" href="{% url 'accounts:manage_members' %}">
-                                    {% trans "Members" %}
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {% if request.resolver_match.app_name == 'circulation' %}active{% endif %}" href="{% url 'circulation:issue_book' %}">
-                                    {% trans "Issue & Return" %}
-                                </a>
-                            </li>
-                            <li class="nav-item dropdown">
-                                <a
-                                    class="nav-link dropdown-toggle {% if 'category' in request.resolver_match.url_name or request.resolver_match.url_name == 'reports' or request.resolver_match.url_name == 'inventory_health' or request.resolver_match.url_name == 'book_request_manage' or request.resolver_match.url_name == 'audit_logs' or request.resolver_match.url_name == 'review_list' %}active{% endif %}"
-                                    href="#"
-                                    role="button"
-                                    data-bs-toggle="dropdown"
-                                    aria-expanded="false"
-                                >
-                                    {% trans "More" %}
-                                </a>
-                                <ul class="dropdown-menu">
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'catalog:category_list' %}">
-                                            <i class="bi bi-tags me-2"></i>{% trans "Categories" %}
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'catalog:book_request_manage' %}">
-                                            <i class="bi bi-inbox me-2"></i>{% trans "Book Requests" %}
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'circulation:room_schedule' %}">
-                                            <i class="bi bi-door-open me-2"></i>{% trans "Study Rooms" %}
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'circulation:room_manage' %}">
-                                            <i class="bi bi-sliders me-2"></i>{% trans "Manage Rooms" %}
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'catalog:donation_manage' %}">
-                                            <i class="bi bi-gift me-2"></i>{% trans "Book Donations" %}
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'analytics:reports' %}">
-                                            <i class="bi bi-file-earmark-spreadsheet me-2"></i>{% trans "Reports & Exports" %}
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'analytics:lost_damaged_report' %}">
-                                            <i class="bi bi-exclamation-octagon me-2"></i>{% trans "Lost & Damaged" %}
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'analytics:inventory_health' %}">
-                                            <i class="bi bi-heart-pulse me-2"></i>{% trans "Inventory Health" %}
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'analytics:shelf_map' %}">
-                                            <i class="bi bi-map me-2"></i>{% trans "Visual Shelf Map" %}
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'catalog:review_list' %}">
-                                            <i class="bi bi-chat-square-quote me-2"></i>{% trans "Review Moderation" %}
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'analytics:audit_logs' %}">
-                                            <i class="bi bi-journal-text me-2"></i>{% trans "Audit Logs" %}
-                                        </a>
-                                    </li>
-                                    <li><hr class="dropdown-divider"></li>
-                                    <li>
-                                        <a class="dropdown-item" href="/admin/">
-                                            <i class="bi bi-shield-lock me-2"></i>{% trans "Django Admin" %}
-                                        </a>
-                                    </li>
-                                </ul>
-                            </li>
-                        {% elif user.role == 'librarian' %}
-                            <li class="nav-item">
-                                <a class="nav-link {% if request.resolver_match.url_name == 'librarian_dashboard' %}active{% endif %}" href="{% url 'accounts:librarian_dashboard' %}">
-                                    {% trans "Dashboard" %}
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {% if request.resolver_match.app_name == 'catalog' and 'category' not in request.resolver_match.url_name and 'review' not in request.resolver_match.url_name %}active{% endif %}" href="{% url 'catalog:book_list' %}">
-                                    {% trans "Manage Books" %}
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {% if request.resolver_match.url_name == 'manage_members' %}active{% endif %}" href="{% url 'accounts:manage_members' %}">
-                                    {% trans "Members" %}
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {% if request.resolver_match.app_name == 'circulation' %}active{% endif %}" href="{% url 'circulation:issue_book' %}">
-                                    {% trans "Issue & Return" %}
-                                </a>
-                            </li>
-                            <li class="nav-item dropdown">
-                                <a
-                                    class="nav-link dropdown-toggle {% if 'category' in request.resolver_match.url_name or request.resolver_match.url_name == 'reports' or request.resolver_match.url_name == 'book_request_manage' or request.resolver_match.url_name == 'review_list' %}active{% endif %}"
-                                    href="#"
-                                    role="button"
-                                    data-bs-toggle="dropdown"
-                                    aria-expanded="false"
-                                >
-                                    {% trans "More" %}
-                                </a>
-                                <ul class="dropdown-menu">
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'catalog:category_list' %}">
-                                            <i class="bi bi-tags me-2"></i>{% trans "Categories" %}
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'catalog:book_request_manage' %}">
-                                            <i class="bi bi-inbox me-2"></i>{% trans "Book Requests" %}
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'circulation:room_schedule' %}">
-                                            <i class="bi bi-door-open me-2"></i>{% trans "Study Rooms" %}
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'analytics:reports' %}">
-                                            <i class="bi bi-file-earmark-spreadsheet me-2"></i>{% trans "Reports & Exports" %}
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'analytics:lost_damaged_report' %}">
-                                            <i class="bi bi-exclamation-octagon me-2"></i>{% trans "Lost & Damaged" %}
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'analytics:shelf_map' %}">
-                                            <i class="bi bi-map me-2"></i>{% trans "Visual Shelf Map" %}
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'catalog:review_list' %}">
-                                            <i class="bi bi-chat-square-quote me-2"></i>{% trans "Review Moderation" %}
-                                        </a>
-                                    </li>
-                                </ul>
-                            </li>
-                        {% else %}
-                            <li class="nav-item">
-                                <a class="nav-link {% if request.resolver_match.url_name == 'member_dashboard' %}active{% endif %}" href="{% url 'accounts:member_dashboard' %}">
-                                    {% trans "Home" %}
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {% if request.resolver_match.app_name == 'catalog' %}active{% endif %}" href="{% url 'catalog:book_list' %}">
-                                    {% trans "Browse Books" %}
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {% if request.resolver_match.url_name == 'my_reservations' %}active{% endif %}" href="{% url 'circulation:my_reservations' %}">
-                                    {% trans "Reservations" %}
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {% if request.resolver_match.url_name == 'wishlist' %}active{% endif %}" href="{% url 'circulation:wishlist' %}">
-                                    {% trans "Wishlist" %}
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {% if request.resolver_match.url_name == 'my_history' %}active{% endif %}" href="{% url 'accounts:my_history' %}">
-                                    {% trans "My History" %}
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {% if 'room_' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'circulation:room_schedule' %}">
-                                    {% trans "Study Rooms" %}
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {% if 'donation_' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'catalog:donation_list' %}">
-                                    {% trans "Donate" %}
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link {% if 'blind_date' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'circulation:blind_date' %}">
-                                    {% trans "Mystery Pick" %}
-                                </a>
-                            </li>
-                        {% endif %}
-                    {% else %}
-                        <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'login' %}active{% endif %}" href="{% url 'accounts:login' %}">
-                                {% trans "Sign In" %}
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'register' %}active{% endif %}" href="{% url 'accounts:register' %}">
-                                {% trans "Register" %}
-                            </a>
-                        </li>
-                    {% endif %}
-                </ul>
-
-                <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                    <div class="dropdown">
-                        <button
-                            type="button"
-                            id="languageSwitcherBtn"
-                            class="btn btn-lms-brass btn-sm px-2 dropdown-toggle d-inline-flex align-items-center gap-1 text-nowrap"
-                            data-bs-toggle="dropdown"
-                            aria-expanded="false"
-                            aria-label="{% trans 'Switch language' %}"
-                        >
-                            <i class="bi bi-translate"></i>
-                            <span class="lms-mono small">{{ LANGUAGE_CODE|upper }}</span>
-                        </button>
-                        <ul class="dropdown-menu dropdown-menu-end mt-2" style="min-width: 9rem;">
-                            <li>
-                                <form method="post" action="{% url 'set_language' %}">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                                    <input type="hidden" name="language" value="en">
-                                    <button type="submit" class="dropdown-item {% if LANGUAGE_CODE == 'en' %}fw-bold{% endif %}">
-                                        English (EN)
-                                    </button>
-                                </form>
-                            </li>
-                            <li>
-                                <form method="post" action="{% url 'set_language' %}">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                                    <input type="hidden" name="language" value="hi">
-                                    <button type="submit" class="dropdown-item {% if LANGUAGE_CODE == 'hi' %}fw-bold{% endif %}">
-                                        हिन्दी (HI)
-                                    </button>
-                                </form>
-                            </li>
-                        </ul>
-                    </div>
-                    <button
-                        type="button"
-                        id="themeToggle"
-                        class="btn btn-lms-brass btn-sm px-3 d-inline-flex align-items-center gap-2 text-nowrap"
-                        aria-label="Toggle color theme"
-                    >
-                        <i class="bi bi-moon-stars" id="themeToggleIcon"></i>
-                        <span id="themeToggleLabel">Midnight</span>
-                    </button>
-
-                    {% if user.is_authenticated %}
-                        <div class="dropdown">
-                            <button
-                                class="btn btn-sm btn-lms-brass px-3 position-relative d-inline-flex align-items-center"
-                                type="button"
-                                id="notificationBellBtn"
-                                data-bs-toggle="dropdown"
-                                aria-expanded="false"
-                                aria-label="Notifications"
-                            >
-                                <i class="bi bi-bell"></i>
-                                {% if unread_notifications_count > 0 %}
-                                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
-                                        {{ unread_notifications_count }}
-                                    </span>
-                                {% endif %}
-                            </button>
-                            <div class="dropdown-menu dropdown-menu-end mt-2 p-0" style="width: min(340px, 90vw);">
-                                <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
-                                    <span class="fw-semibold small font-serif">Notifications</span>
-                                    {% if unread_notifications_count > 0 %}
-                                        <form method="post" action="{% url 'circulation:notifications_mark_all_read' %}">
-                                            {% csrf_token %}
-                                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                                            <button type="submit" class="btn btn-link btn-sm p-0 text-decoration-none small">
-                                                Mark all read
-                                            </button>
-                                        </form>
-                                    {% endif %}
-                                </div>
-                                <div class="list-group list-group-flush" style="max-height: 300px; overflow-y: auto;">
-                                    {% for note in recent_notifications %}
-                                        <a
-                                            href="{% url 'circulation:notification_read' note.pk %}"
-                                            class="list-group-item list-group-item-action py-2 px-3 {% if not note.is_read %}fw-semibold bg-primary-subtle{% endif %}"
-                                        >
-                                            <div class="small">{{ note.message }}</div>
-                                            <div class="text-body-secondary lms-mono" style="font-size: 0.7rem;">
-                                                {{ note.created_at|timesince }} ago
-                                            </div>
-                                        </a>
-                                    {% empty %}
-                                        <div class="px-3 py-4 text-center small text-body-secondary">
-                                            No notifications yet.
-                                        </div>
-                                    {% endfor %}
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="dropdown">
-                            <button
-                                class="btn btn-sm btn-lms-primary px-3 dropdown-toggle d-inline-flex align-items-center gap-2 text-nowrap"
-                                type="button"
-                                data-bs-toggle="dropdown"
-                                aria-expanded="false"
-                            >
-                                <i class="bi bi-person-circle"></i>
-                                <span>{{ user.username }}</span>
-                            </button>
-                            <ul class="dropdown-menu dropdown-menu-end mt-2">
-                                <li class="px-3 py-2 small text-body-secondary">
-                                    <div class="fw-semibold text-body">{{ user.get_full_name|default:user.username }}</div>
-                                    <div class="mb-1">
-                                        {% if user.is_superuser %}Administrator{% else %}{{ user.get_role_display }}{% endif %}
-                                    </div>
-                                    {% if user.member_code %}
-                                        <span class="lms-stamp lms-stamp-available">{{ user.member_code }}</span>
-                                    {% endif %}
-                                </li>
-                                <li><hr class="dropdown-divider"></li>
-                                <li>
-                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:my_profile' %}">
-                                        <i class="bi bi-person-vcard"></i>{% trans "My Profile" %}
-                                    </a>
-                                </li>
-                                <li>
-                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:member_card' user.pk %}">
-                                        <i class="bi bi-qr-code"></i>{% trans "QR Library Card" %}
-                                    </a>
-                                </li>
-                                <li>
-                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'catalog:book_request_list' %}">
-                                        <i class="bi bi-journal-plus"></i>{% trans "Request a Book" %}
-                                    </a>
-                                </li>
-                                <li>
-                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'catalog:donation_list' %}">
-                                        <i class="bi bi-gift"></i>{% trans "Donate a Book" %}
-                                    </a>
-                                </li>
-                                <li>
-                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'circulation:room_schedule' %}">
-                                        <i class="bi bi-door-open"></i>{% trans "Study Rooms" %}
-                                    </a>
-                                </li>
-                                <li>
-                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'circulation:blind_date' %}">
-                                        <i class="bi bi-gift"></i>{% trans "Mystery Pick" %}
-                                    </a>
-                                </li>
-                                <li>
-                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'circulation:my_capsules' %}">
-                                        <i class="bi bi-hourglass-split"></i>{% trans "My Capsules" %}
-                                    </a>
-                                </li>
-                                <li>
-                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:two_factor_setup' %}">
-                                        <i class="bi bi-shield-lock"></i>{% trans "Two-Factor Security" %}
-                                    </a>
-                                </li>
-                                <li>
-                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:reading_twin' %}">
-                                        <i class="bi bi-people-fill"></i>{% trans "Reading Twin" %}
-                                    </a>
-                                </li>
-                                <li>
-                                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:profile_edit' %}">
-                                        <i class="bi bi-sliders"></i>{% trans "Edit Profile" %}
-                                    </a>
-                                </li>
-                                <li><hr class="dropdown-divider"></li>
-                                <li>
-                                    <button
-                                        type="button"
-                                        id="a11yToggleBtn"
-                                        class="dropdown-item d-flex align-items-center justify-content-between gap-2"
-                                        role="switch"
-                                        aria-checked="false"
-                                        aria-label="{% trans 'Toggle Accessibility Mode' %}"
-                                    >
-                                        <span class="d-inline-flex align-items-center gap-2">
-                                            <i class="bi bi-universal-access"></i>{% trans "Accessibility Mode" %}
-                                        </span>
-                                        <span id="a11yBadge" class="lms-pill lms-pill-neutral lms-mono" style="font-size: 0.68rem;">Off</span>
-                                    </button>
-                                </li>
-                                <li><hr class="dropdown-divider"></li>
-                                <li class="px-2 pb-1">
-                                    <form method="post" action="{% url 'accounts:logout' %}">
-                                        {% csrf_token %}
-                                        <button type="submit" class="dropdown-item rounded-2 text-danger d-flex align-items-center gap-2">
-                                            <i class="bi bi-box-arrow-right"></i>{% trans "Sign Out" %}
-                                        </button>
-                                    </form>
-                                </li>
-                            </ul>
-                        </div>
-                    {% endif %}
+                <div class="offcanvas-header border-bottom py-2 px-3">
+                    <span class="lms-eyebrow mb-0">{% trans "Catalog Drawers" %}</span>
+                    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+                </div>
+                <div class="offcanvas-body p-0">
+                    {% include 'includes/_staff_sidebar.html' %}
                 </div>
             </div>
+
+            <div class="lms-workspace d-flex flex-column min-w-0 flex-grow-1">
+                <header class="lms-staff-topbar sticky-top d-print-none">
+                    <div class="d-flex align-items-center gap-2 gap-md-3 min-w-0 flex-grow-1">
+                        <button
+                            type="button"
+                            class="btn btn-lms-brass btn-sm d-lg-none px-2"
+                            data-bs-toggle="offcanvas"
+                            data-bs-target="#lmsMobileSidebar"
+                            aria-controls="lmsMobileSidebar"
+                            aria-label="{% trans 'Open navigation drawers' %}"
+                        >
+                            <i class="bi bi-layout-sidebar"></i>
+                        </button>
+                        <button
+                            type="button"
+                            id="lmsSidebarToggle"
+                            class="btn btn-lms-brass btn-sm d-none d-lg-inline-flex align-items-center px-2"
+                            aria-label="{% trans 'Collapse or expand sidebar' %}"
+                            title="{% trans 'Toggle sidebar' %}"
+                        >
+                            <i class="bi bi-layout-sidebar-inset"></i>
+                        </button>
+
+                        <nav aria-label="Breadcrumb" class="lms-breadcrumbs min-w-0 d-none d-sm-flex align-items-center">
+                            {% block breadcrumbs %}
+                                {% for crumb in auto_breadcrumbs %}
+                                    {% if not forloop.first %}
+                                        <span class="lms-breadcrumb-sep" aria-hidden="true">/</span>
+                                    {% endif %}
+                                    {% if crumb.url and not forloop.last %}
+                                        <a href="{{ crumb.url }}" class="lms-breadcrumb-link">{{ crumb.label }}</a>
+                                    {% else %}
+                                        <span class="lms-breadcrumb-current text-truncate">{{ crumb.label }}</span>
+                                    {% endif %}
+                                {% endfor %}
+                            {% endblock %}
+                        </nav>
+
+                        <form method="get" action="{% url 'catalog:book_list' %}" class="lms-topbar-search ms-auto d-none d-md-flex align-items-center">
+                            <i class="bi bi-search lms-topbar-search-icon" aria-hidden="true"></i>
+                            <input
+                                type="search"
+                                name="q"
+                                class="lms-topbar-search-input"
+                                placeholder="{% trans 'Search books, ISBN, authors...' %}"
+                                aria-label="{% trans 'Global catalog search' %}"
+                            >
+                            <button
+                                type="button"
+                                class="lms-kbd lms-topbar-kbd-btn"
+                                data-open-command-palette
+                                aria-label="{% trans 'Open Command Palette (Ctrl+K)' %}"
+                                title="{% trans 'Command Palette (Ctrl+K)' %}"
+                            >
+                                Ctrl+K
+                            </button>
+                        </form>
+                    </div>
+
+                    {% include 'includes/_header_controls.html' %}
+                </header>
+    {% else %}
+        {% include 'includes/_member_nav.html' %}
+    {% endif %}
+
+                <main id="main-content" tabindex="-1" class="{% if is_staff_shell %}container-fluid px-3 px-md-4{% else %}container{% endif %} py-4 flex-grow-1">
+                    {% block content %}{% endblock %}
+                </main>
+
+                <footer class="lms-footer py-3 mt-auto d-print-none">
+                    <div class="{% if is_staff_shell %}container-fluid px-3 px-md-4{% else %}container{% endif %} d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 small">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="font-serif fw-semibold text-body">LibraryHub</span>
+                            <span>&middot;</span>
+                            <span>The Living Archive</span>
+                        </div>
+                        <div>
+                            {% if user.is_authenticated %}
+                                Signed in as <span class="fw-medium text-body">{{ user.username }}</span>
+                                <span class="lms-mono">({% if user.is_superuser %}Admin{% else %}{{ user.get_role_display }}{% endif %})</span>
+                            {% else %}
+                                Living Archive Guest Session
+                            {% endif %}
+                        </div>
+                    </div>
+                </footer>
+
+    {% if is_staff_shell %}
+            </div>
         </div>
-    </nav>
+    {% endif %}
 
-    <main id="main-content" tabindex="-1" class="container py-4 flex-grow-1">
-        {% block content %}{% endblock %}
-    </main>
-
-    {% if messages %}
+    {% if messages or stamp_slip %}
         <div class="toast-container position-fixed bottom-0 end-0 p-3 d-print-none" style="z-index: 1080;" aria-live="polite" aria-atomic="true">
+            {% if stamp_slip %}
+                <div class="toast show lms-stamp-slip-card mb-2" id="lmsStampSlipToast" role="status" aria-live="polite" data-bs-delay="5500">
+                    <div class="d-flex justify-content-between align-items-center gap-3">
+                        <div>
+                            <div class="lms-mono fw-bold" style="font-size: 0.65rem; letter-spacing: 0.1em;">ARCHIVE SLIP</div>
+                            <div class="lms-mono text-truncate" style="font-size: 0.72rem; max-width: 210px;">{{ stamp_slip.meta }}</div>
+                        </div>
+                        <span class="lms-stamp lms-stamp-{{ stamp_slip.variant }} lms-stamp-thump">{{ stamp_slip.label }}</span>
+                    </div>
+                </div>
+            {% endif %}
             {% for message in messages %}
                 {% with tag=message.tags|default:'info' %}
                     <div
@@ -523,24 +198,6 @@
         </div>
     {% endif %}
 
-    <footer class="lms-footer py-3 mt-auto d-print-none">
-        <div class="container d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 small">
-            <div class="d-flex align-items-center gap-2">
-                <span class="font-serif fw-semibold text-body">LibraryHub</span>
-                <span>&middot;</span>
-                <span>The Reading Room</span>
-            </div>
-            <div>
-                {% if user.is_authenticated %}
-                    Signed in as <span class="fw-medium text-body">{{ user.username }}</span>
-                    <span class="lms-mono">({% if user.is_superuser %}Admin{% else %}{{ user.get_role_display }}{% endif %})</span>
-                {% else %}
-                    Reading Room Guest Session
-                {% endif %}
-            </div>
-        </div>
-    </footer>
-
     <script
         src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
         integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
@@ -560,19 +217,19 @@
                 if (!toggleBtn) return;
                 if (theme === 'dark') {
                     toggleIcon.className = 'bi bi-sun';
-                    toggleLabel.textContent = 'Paper';
+                    toggleLabel.textContent = 'Index Card';
                 } else {
                     toggleIcon.className = 'bi bi-moon-stars';
-                    toggleLabel.textContent = 'Midnight';
+                    toggleLabel.textContent = 'Archive';
                 }
             }
 
-            const current = document.documentElement.getAttribute('data-bs-theme') || 'light';
+            const current = document.documentElement.getAttribute('data-bs-theme') || 'dark';
             syncButton(current);
 
             if (toggleBtn) {
                 toggleBtn.addEventListener('click', function () {
-                    const active = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'dark' : 'light';
+                    const active = document.documentElement.getAttribute('data-bs-theme') === 'light' ? 'light' : 'dark';
                     const next = active === 'dark' ? 'light' : 'dark';
                     document.documentElement.setAttribute('data-bs-theme', next);
                     localStorage.setItem('lms-theme', next);
@@ -617,11 +274,29 @@
                 });
             }
 
+            const sidebarToggle = document.getElementById('lmsSidebarToggle');
+            if (sidebarToggle) {
+                sidebarToggle.addEventListener('click', function () {
+                    const collapsed = document.documentElement.getAttribute('data-sidebar') === 'collapsed';
+                    if (collapsed) {
+                        document.documentElement.removeAttribute('data-sidebar');
+                        localStorage.setItem('lms-sidebar', 'expanded');
+                    } else {
+                        document.documentElement.setAttribute('data-sidebar', 'collapsed');
+                        localStorage.setItem('lms-sidebar', 'collapsed');
+                    }
+                });
+            }
+
             if ('serviceWorker' in navigator) {
                 navigator.serviceWorker.register("{% url 'pwa_sw' %}").catch(function () {});
             }
         })();
     </script>
+    <script src="{% static 'js/motion.js' %}" defer></script>
+    {% if user.is_authenticated %}
+        {% include 'includes/_command_palette.html' %}
+    {% endif %}
     {% include 'chatbot/_widget.html' %}
     {% block extra_js %}{% endblock %}
 </body>

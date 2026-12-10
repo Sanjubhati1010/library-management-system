@@ -595,3 +595,81 @@ class MemberManagementAndQRCardTests(TestCase):
             self.client.force_login(enforced_admin)
             blocked_dash = self.client.get(reverse('accounts:admin_dashboard'))
             self.assertRedirects(blocked_dash, reverse('accounts:two_factor_setup'))
+
+    def test_staff_sidebar_breadcrumbs_member_bottom_bar_and_my_shelf_layout(self):
+        # Staff view renders collapsible left sidebar with 5 drawer groups, breadcrumbs & search
+        self.client.force_login(self.librarian)
+        staff_dash = self.client.get(reverse('accounts:librarian_dashboard'))
+        self.assertEqual(staff_dash.status_code, 200)
+        self.assertContains(staff_dash, 'id="lmsSidebar"')
+        self.assertContains(staff_dash, 'id="lmsSidebarToggle"')
+        for group_label in ('Insights', 'Circulation', 'Catalog', 'People', 'System'):
+            self.assertContains(staff_dash, group_label)
+        self.assertContains(staff_dash, 'aria-label="Breadcrumb"')
+        self.assertContains(staff_dash, 'id="lmsCommandPalette"')
+
+        # Member view renders desktop topbar + mobile bottom tab bar + My Shelf sections + due slip
+        cat = Category.objects.create(name='Archive Test Genre')
+        book = Book.objects.create(
+            title='Drawer Catalog Book',
+            author='Archivist Author',
+            isbn='9780999888777',
+            category=cat,
+        )
+        Issue.objects.create(
+            book=book,
+            member=self.member_one,
+            due_date=timezone.localdate() + timedelta(days=5),
+        )
+        self.client.force_login(self.member_one)
+        member_dash = self.client.get(reverse('accounts:member_dashboard'))
+        self.assertEqual(member_dash.status_code, 200)
+        self.assertNotContains(member_dash, 'id="lmsSidebar"')
+        self.assertContains(member_dash, 'class="lms-bottom-tabs')
+        for tab_label in ('Home', 'Discover', 'My Shelf', 'Alerts', 'Me'):
+            self.assertContains(member_dash, tab_label)
+        for shelf_heading in (
+            'Currently Reading',
+            'Reserved',
+            'Wishlist',
+            'Mystery Pick',
+            'Reading Twin',
+            'Community Reading Goal',
+            'Capsules',
+        ):
+            self.assertContains(member_dash, shelf_heading)
+        self.assertContains(member_dash, 'lms-due-slip')
+        self.assertContains(member_dash, 'lms-empty-state')
+
+    def test_command_palette_search_endpoint_and_role_isolation(self):
+        cat = Category.objects.create(name='Systems')
+        Book.objects.create(
+            title='Catalog Indexing Handbook',
+            author='N. Dewy',
+            isbn='9780111222333',
+            category=cat,
+        )
+        # Anonymous redirected
+        self.assertEqual(self.client.get(reverse('accounts:command_search')).status_code, 302)
+
+        # Member sees books and member quick actions, NEVER member directory or staff actions
+        self.client.force_login(self.member_one)
+        m_resp = self.client.get(reverse('accounts:command_search'), {'q': 'Catalog'})
+        self.assertEqual(m_resp.status_code, 200)
+        m_payload = m_resp.json()
+        self.assertEqual(m_payload['members'], [])
+        self.assertTrue(any(b['label'] == 'Catalog Indexing Handbook' for b in m_payload['books']))
+        m_all = self.client.get(reverse('accounts:command_search')).json()
+        self.assertFalse(any(a['label'] == 'Issue Book' for a in m_all['actions']))
+        self.assertFalse(any(a['label'] == 'Add Book' for a in m_all['actions']))
+
+        # Staff sees books, members matching query, and staff quick actions (Issue Book, Add Book)
+        self.client.force_login(self.librarian)
+        s_resp = self.client.get(reverse('accounts:command_search'), {'q': self.member_one.username})
+        self.assertEqual(s_resp.status_code, 200)
+        s_payload = s_resp.json()
+        self.assertTrue(len(s_payload['members']) >= 1)
+        s_all = self.client.get(reverse('accounts:command_search')).json()
+        action_labels = {a['label'] for a in s_all['actions']}
+        self.assertIn('Issue Book', action_labels)
+        self.assertIn('Add Book', action_labels)

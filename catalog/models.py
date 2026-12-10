@@ -5,16 +5,17 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 COVER_PALETTE = (
-    '#1e3a5f',  # Deep Navy
-    '#6b1d2f',  # Burgundy
-    '#14532d',  # Forest Emerald
-    '#4c1d95',  # Royal Plum
-    '#7c2d12',  # Burnt Sienna
-    '#134e4a',  # Deep Teal
-    '#3f2e21',  # Espresso Brown
-    '#312e81',  # Midnight Indigo
+    '#14213D',  # Deep Archive Navy
+    '#7F2920',  # Stamp Brick
+    '#0F4C45',  # Deep Archive Teal
+    '#1F2430',  # Archive Charcoal Slate
+    '#7C3B14',  # Burnt Sienna
+    '#184E59',  # Steel Petrol
+    '#3F3222',  # Espresso Cardstock
+    '#5C4310',  # Dark Ochre
 )
 
 
@@ -258,3 +259,46 @@ class BookNote(models.Model):
     def __str__(self) -> str:
         state = 'Hidden' if self.is_hidden else 'Visible'
         return f'Note on {self.book.title} ({state})'
+
+
+class BookInsight(models.Model):
+    """Cached Claude AI reader guide generated strictly from book metadata."""
+
+    book = models.OneToOneField(
+        Book,
+        on_delete=models.CASCADE,
+        related_name='ai_insight',
+    )
+    short_summary = models.TextField(blank=True)
+    who_is_this_for = models.TextField(blank=True)
+    discussion_questions = models.JSONField(default=list, blank=True)
+    model_name = models.CharField(max_length=100, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f'AI Insight for {self.book.title}'
+
+
+class BookQuestionLog(models.Model):
+    """Tracks per-member daily 'Ask about this book' questions for rate limiting."""
+
+    book = models.ForeignKey(
+        Book,
+        on_delete=models.CASCADE,
+        related_name='ai_questions',
+    )
+    member = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='book_ai_questions',
+    )
+    question = models.CharField(max_length=300)
+    asked_on = models.DateField(default=timezone.localdate)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+    def __str__(self) -> str:
+        return f'{self.member.username} asked about {self.book.title} ({self.asked_on})'
