@@ -1,0 +1,28 @@
+target-version = "py312"
+line-length = 120
+
+extend-exclude = [
+    ".venv",
+    "venv",
+    "*/migrations/*",
+    "staticfiles",
+    "media",
+    "backups",
+]
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = [
+    "E501",  # Handled pragmatically for Django HTML templates, verbose seed descriptions & help strings
+]
+
+[lint.isort]
+known-first-party = [
+    "accounts",
+    "analytics",
+    "api",
+    "catalog",
+    "chatbot",
+    "circulation",
+    "config",
+]

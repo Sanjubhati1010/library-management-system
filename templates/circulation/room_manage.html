@@ -58,8 +58,8 @@
     <div class="col-lg-7">
         <div class="lms-card p-4">
             <h2 class="h5 font-serif fw-bold mb-3">{% trans "Existing Study Rooms" %}</h2>
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
+            <div class="lms-table-wrap">
+                <table class="table table-striped table-hover align-middle lms-table mb-0">
                     <thead>
                         <tr>
                             <th>{% trans "Room" %}</th>
@@ -84,12 +84,20 @@
                                     {% endif %}
                                 </td>
                                 <td class="text-end text-nowrap">
-                                    <a href="{% url 'circulation:room_edit' room.pk %}" class="btn btn-lms-brass btn-sm">
+                                    <a href="{% url 'circulation:room_edit' room.pk %}" class="btn btn-lms-brass btn-sm" aria-label="{% trans 'Edit room' %} {{ room.name }}">
                                         <i class="bi bi-pencil"></i>
                                     </a>
-                                    <form method="post" action="{% url 'circulation:room_delete' room.pk %}" class="d-inline" onsubmit="return confirm('Remove this study room?');">
+                                    <form
+                                        method="post"
+                                        action="{% url 'circulation:room_delete' room.pk %}"
+                                        class="d-inline"
+                                        data-lms-confirm="Remove study room '{{ room.name }}'? Any upcoming bookings may be affected."
+                                        data-lms-confirm-title="Remove Study Room"
+                                        data-lms-confirm-label="Remove Room"
+                                        data-lms-confirm-variant="danger"
+                                    >
                                         {% csrf_token %}
-                                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm" aria-label="{% trans 'Remove room' %} {{ room.name }}">
                                             <i class="bi bi-trash"></i>
                                         </button>
                                     </form>
@@ -97,7 +105,9 @@
                             </tr>
                         {% empty %}
                             <tr>
-                                <td colspan="4" class="text-center py-4 text-body-secondary">No rooms created yet.</td>
+                                <td colspan="4" class="p-4 border-0">
+                                    {% include 'includes/_empty_state.html' with variant='inbox' title='No study rooms created yet' subtitle='Use the form on the left to add quiet pods or study rooms.' compact=True %}
+                                </td>
                             </tr>
                         {% endfor %}
                     </tbody>

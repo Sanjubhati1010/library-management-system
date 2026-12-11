@@ -10,7 +10,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Avg, Count, F, Q
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -24,6 +24,8 @@ from circulation.services import (
     notify_next_waiting_reservation,
     notify_wishlist_available,
 )
+from config.cache_utils import get_or_set_library_cache
+from config.security import check_rate_limit, get_rate_limit_identity
 
 from .ai_services import (
     DAILY_BOOK_QUESTION_LIMIT,
@@ -32,6 +34,13 @@ from .ai_services import (
     get_or_generate_book_insight,
     get_remaining_questions_today,
     is_book_ai_enabled,
+)
+from .bulk_and_labels import (
+    build_sample_csv_bytes,
+    build_sample_xlsx_bytes,
+    execute_bulk_import,
+    parse_and_validate_bulk_import,
+    render_barcode_labels_pdf,
 )
 from .forms import (
     BookDonationForm,
@@ -44,6 +53,7 @@ from .forms import (
 )
 from .models import Book, BookDonation, BookInsight, BookNote, BookRequest, BookReview, Category
 from .services import (
+    _format_passport_reader,
     create_book_note,
     get_book_passport,
     get_latest_reader_notes,
@@ -70,6 +80,18 @@ def book_list_view(request):
     title_filter = request.GET.get('title', '').strip()
     author_filter = request.GET.get('author', '').strip()
     isbn_filter = request.GET.get('isbn', '').strip()
+    if query or title_filter or author_filter or isbn_filter:
+        allowed, _ = check_rate_limit(
+            'catalog_search',
+            get_rate_limit_identity(request),
+            limit=45,
+            window_seconds=60,
+        )
+        if not allowed:
+            return HttpResponse(
+                'Too many search requests. Please wait a minute and try again.',
+                status=429,
+            )
     category_id = request.GET.get('category', '').strip()
     available_only = request.GET.get('available_only') in ('1', 'true', 'on')
     raw_sort = request.GET.get('sort', '').strip()
@@ -135,22 +157,30 @@ def book_list_view(request):
     new_arrivals = []
     if show_shelves:
         month_ago = timezone.localdate() - timedelta(days=30)
-        popular_books = list(
-            Book.objects.select_related('category')
-            .annotate(
-                recent_borrows=Count(
-                    'issues',
-                    filter=Q(issues__issue_date__gte=month_ago),
-                    distinct=True,
-                ),
-                total_borrows=Count('issues', distinct=True),
-            )
-            .filter(total_borrows__gt=0)
-            .order_by('-recent_borrows', '-total_borrows', 'title')[:10]
+        popular_books = get_or_set_library_cache(
+            f'popular_books_shelf:{month_ago}',
+            lambda: list(
+                Book.objects.select_related('category')
+                .annotate(
+                    recent_borrows=Count(
+                        'issues',
+                        filter=Q(issues__issue_date__gte=month_ago),
+                        distinct=True,
+                    ),
+                    total_borrows=Count('issues', distinct=True),
+                )
+                .filter(total_borrows__gt=0)
+                .order_by('-recent_borrows', '-total_borrows', 'title')[:10]
+            ),
+            timeout=300,
         )
-        new_arrivals = list(
-            Book.objects.select_related('category')
-            .order_by('-created_at', '-id')[:10]
+        new_arrivals = get_or_set_library_cache(
+            'new_arrivals_shelf',
+            lambda: list(
+                Book.objects.select_related('category')
+                .order_by('-created_at', '-id')[:10]
+            ),
+            timeout=300,
         )
 
     held_book_ids = set(
@@ -166,9 +196,15 @@ def book_list_view(request):
         ).values_list('book_id', flat=True)
     )
 
+    categories = get_or_set_library_cache(
+        'categories_list_all',
+        lambda: list(Category.objects.order_by('name')),
+        timeout=300,
+    )
+
     context = {
         'page_obj': page_obj,
-        'categories': Category.objects.all(),
+        'categories': categories,
         'query': query,
         'parsed_query': parsed_query,
         'selected_category': category_id,
@@ -244,6 +280,16 @@ def book_detail_view(request, pk):
         request.user.is_superuser
         or request.user.role in ('admin', 'librarian')
     )
+    for rev in reviews:
+        initials = _format_passport_reader(rev.member, False)
+        rev.public_avatar = initials.replace('.', '')[:2] or 'R'
+        if is_staff_viewer:
+            rev.public_author = rev.member.get_full_name() or rev.member.username
+        elif rev.member_id == request.user.pk:
+            rev.public_author = 'You'
+            rev.public_avatar = 'ME'
+        else:
+            rev.public_author = f'Reader {initials}'
     passport = get_book_passport(
         book,
         request.user,
@@ -268,19 +314,31 @@ def book_detail_view(request, pk):
         if book.total_copies
         else 0
     )
-    more_by_author = list(
-        Book.objects.select_related('category')
-        .filter(author__iexact=book.author)
-        .exclude(pk=book.pk)[:6]
+    more_by_author = get_or_set_library_cache(
+        f'book_more_author:{book.pk}',
+        lambda: list(
+            Book.objects.select_related('category')
+            .filter(author__iexact=book.author)
+            .exclude(pk=book.pk)[:6]
+        ),
+        timeout=300,
     )
-    readers_also_borrowed = get_readers_also_borrowed(book, limit=6)
+    readers_also_borrowed = get_or_set_library_cache(
+        f'book_also_borrowed:{book.pk}',
+        lambda: get_readers_also_borrowed(book, limit=6),
+        timeout=300,
+    )
     similar_books = []
     if book.category_id:
-        similar_books = list(
-            Book.objects.select_related('category')
-            .filter(category_id=book.category_id)
-            .exclude(pk=book.pk)
-            .order_by('-created_at', 'title')[:6]
+        similar_books = get_or_set_library_cache(
+            f'book_similar:{book.pk}:{book.category_id}',
+            lambda: list(
+                Book.objects.select_related('category')
+                .filter(category_id=book.category_id)
+                .exclude(pk=book.pk)
+                .order_by('-created_at', 'title')[:6]
+            ),
+            timeout=300,
         )
 
     return render(
@@ -363,11 +421,23 @@ def toggle_book_note_hide_view(request, pk):
 @require_POST
 def generate_book_insight_view(request, pk):
     """Generate and cache AI summary, target audience, and 3 discussion questions for a book."""
-    book = get_object_or_404(Book.objects.select_related('category'), pk=pk)
+    allowed, _ = check_rate_limit(
+        'ask_book_ai',
+        get_rate_limit_identity(request),
+        limit=15,
+        window_seconds=60,
+    )
     wants_json = (
         request.headers.get('x-requested-with') == 'XMLHttpRequest'
         or 'application/json' in request.headers.get('accept', '')
     )
+    if not allowed:
+        msg = 'Too many AI requests. Please wait a minute and try again.'
+        if wants_json:
+            return JsonResponse({'error': msg}, status=429)
+        return HttpResponse(msg, status=429)
+
+    book = get_object_or_404(Book.objects.select_related('category'), pk=pk)
 
     if not is_book_ai_enabled():
         msg = 'Ask this book is unavailable because no AI key is configured.'
@@ -398,6 +468,18 @@ def generate_book_insight_view(request, pk):
 @require_POST
 def ask_book_ai_view(request, pk):
     """Answer a member question about a specific book using Claude metadata-only prompt."""
+    allowed, _ = check_rate_limit(
+        'ask_book_ai',
+        get_rate_limit_identity(request),
+        limit=15,
+        window_seconds=60,
+    )
+    if not allowed:
+        return JsonResponse(
+            {'error': 'Too many AI questions in a short period. Please wait a minute and try again.'},
+            status=429,
+        )
+
     book = get_object_or_404(Book.objects.select_related('category'), pk=pk)
 
     raw_question = ''
@@ -562,12 +644,14 @@ def book_delete_view(request, pk):
 
 @staff_required
 def category_list_view(request):
-    """List all categories with book counts."""
-    categories = Category.objects.annotate(book_count=Count('books'))
+    """List paginated categories with book counts."""
+    categories_qs = Category.objects.annotate(book_count=Count('books')).order_by('name')
+    paginator = Paginator(categories_qs, 24)
+    page_obj = paginator.get_page(request.GET.get('page'))
     return render(
         request,
         'catalog/category_list.html',
-        {'categories': categories},
+        {'categories': page_obj, 'page_obj': page_obj},
     )
 
 
@@ -580,6 +664,7 @@ def category_create_view(request):
             category = form.save()
             messages.success(request, f'Category "{category.name}" created.')
             return redirect('catalog:category_list')
+        messages.error(request, 'Please correct the errors below.')
     else:
         form = CategoryForm()
 
@@ -600,6 +685,7 @@ def category_update_view(request, pk):
             category = form.save()
             messages.success(request, f'Category "{category.name}" updated.')
             return redirect('catalog:category_list')
+        messages.error(request, 'Please correct the errors below.')
     else:
         form = CategoryForm(instance=category)
 
@@ -717,13 +803,17 @@ def book_request_list_create_view(request):
     else:
         form = BookRequestForm()
 
-    my_requests = BookRequest.objects.filter(member=request.user)
+    my_requests_qs = BookRequest.objects.filter(member=request.user)
+    paginator = Paginator(my_requests_qs, 12)
+    page_obj = paginator.get_page(request.GET.get('page'))
     return render(
         request,
         'catalog/book_request_list.html',
         {
             'form': form,
-            'my_requests': my_requests,
+            'my_requests': page_obj,
+            'my_requests_total': paginator.count,
+            'page_obj': page_obj,
         },
     )
 
@@ -823,7 +913,9 @@ def donation_list_create_view(request):
     else:
         form = BookDonationForm()
 
-    my_donations = BookDonation.objects.filter(member=request.user).select_related('catalog_book')
+    my_donations_qs = BookDonation.objects.filter(member=request.user).select_related('catalog_book')
+    paginator = Paginator(my_donations_qs, 12)
+    page_obj = paginator.get_page(request.GET.get('page'))
     top_donors = list(
         UserModel.objects.filter(reward_points__gt=0)
         .annotate(
@@ -834,13 +926,27 @@ def donation_list_create_view(request):
         )
         .order_by('-reward_points', '-approved_donations', 'username')[:10]
     )
+    is_staff_viewer = bool(
+        request.user.is_superuser or request.user.role in ('admin', 'librarian')
+    )
+    for donor in top_donors:
+        initials = _format_passport_reader(donor, False)
+        donor.public_avatar = initials.replace('.', '')[:2] or 'D'
+        if is_staff_viewer:
+            donor.public_name = donor.get_full_name() or donor.username
+        elif donor.pk == request.user.pk:
+            donor.public_name = 'You'
+            donor.public_avatar = 'ME'
+        else:
+            donor.public_name = f'Donor {initials}'
 
     return render(
         request,
         'catalog/donation_list.html',
         {
             'form': form,
-            'my_donations': my_donations,
+            'my_donations': page_obj,
+            'page_obj': page_obj,
             'top_donors': top_donors,
             'condition_points': BookDonation.CONDITION_POINTS,
         },
@@ -970,7 +1076,7 @@ def donation_review_view(request, pk):
                 isbn=isbn_value,
                 category=category,
                 description=donation.notes.strip()
-                or f'Generously donated to the Reading Room by {donation.member.get_full_name() or donation.member.username}.',
+                or f'Generously donated to LibraryHub by {donation.member.get_full_name() or donation.member.username}.',
                 total_copies=1,
                 available_copies=1,
             )
@@ -1019,3 +1125,116 @@ def donation_review_view(request, pk):
         ),
     )
     return safe_redirect(request, 'catalog:donation_manage')
+
+
+@admin_required
+def bulk_import_sample_view(request):
+    """Download a sample CSV or XLSX file for catalog bulk book import."""
+    fmt = (request.GET.get('format') or 'csv').strip().lower()
+    if fmt == 'xlsx':
+        resp = HttpResponse(
+            build_sample_xlsx_bytes(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        resp['Content-Disposition'] = 'attachment; filename="libraryhub_sample_books.xlsx"'
+        return resp
+    resp = HttpResponse(build_sample_csv_bytes(), content_type='text/csv; charset=utf-8')
+    resp['Content-Disposition'] = 'attachment; filename="libraryhub_sample_books.csv"'
+    return resp
+
+
+@admin_required
+def bulk_import_books_view(request):
+    """Two-step CSV/Excel bulk import for admins with per-row validation preview."""
+    preview = None
+
+    if request.method == 'POST':
+        action = (request.POST.get('action') or 'preview').strip().lower()
+        if action == 'confirm':
+            valid_rows = request.session.pop('_bulk_import_rows', None)
+            if not valid_rows:
+                messages.error(request, 'No validated import batch found. Please upload and preview your file first.')
+                return redirect('catalog:bulk_import')
+            created, updated = execute_bulk_import(valid_rows, actor=request.user)
+            messages.success(
+                request,
+                f'Bulk import finished: {created} new book(s) added, {updated} existing book(s) restocked.',
+            )
+            return redirect('catalog:book_list')
+
+        uploaded_file = request.FILES.get('file')
+        if uploaded_file is None:
+            messages.error(request, 'Please choose a .csv or .xlsx file to preview.')
+        else:
+            try:
+                preview = parse_and_validate_bulk_import(uploaded_file)
+            except ValueError as exc:
+                messages.error(request, str(exc))
+            else:
+                if preview['valid_count'] > 0:
+                    request.session['_bulk_import_rows'] = preview['valid_rows']
+                else:
+                    request.session.pop('_bulk_import_rows', None)
+                if preview['error_count']:
+                    messages.warning(
+                        request,
+                        f"Preview ready: {preview['valid_count']} valid row(s), {preview['error_count']} row(s) have errors.",
+                    )
+                else:
+                    messages.success(
+                        request,
+                        f"All {preview['valid_count']} row(s) passed validation and are ready to import.",
+                    )
+
+    return render(
+        request,
+        'catalog/bulk_import.html',
+        {'preview': preview},
+    )
+
+
+@staff_required
+def barcode_labels_view(request):
+    """Select books and generate a printable A4 PDF sheet of QR/ISBN shelf labels."""
+    if request.method == 'POST':
+        selected_ids = [
+            int(pk) for pk in request.POST.getlist('book_ids') if str(pk).isdigit()
+        ]
+        if not selected_ids:
+            messages.error(request, 'Select at least one book to generate labels.')
+        else:
+            selected_books = list(
+                Book.objects.filter(pk__in=selected_ids).order_by('shelf_location', 'title')
+            )
+            if not selected_books:
+                messages.error(request, 'No matching books found for label generation.')
+            else:
+                pdf_bytes = render_barcode_labels_pdf(selected_books)
+                resp = HttpResponse(pdf_bytes, content_type='application/pdf')
+                resp['Content-Disposition'] = 'inline; filename="libraryhub_book_labels.pdf"'
+                return resp
+
+    query = request.GET.get('q', '').strip()
+    books_qs = Book.objects.select_related('category').order_by('shelf_location', 'title')
+    if query:
+        clean_isbn = re.sub(r'[\s-]+', '', query)
+        books_qs = books_qs.filter(
+            Q(title__icontains=query)
+            | Q(author__icontains=query)
+            | Q(isbn__icontains=clean_isbn)
+            | Q(shelf_location__icontains=query)
+        )
+    paginator = Paginator(books_qs, 36)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    params = request.GET.copy()
+    params.pop('page', None)
+
+    return render(
+        request,
+        'catalog/barcode_labels.html',
+        {
+            'page_obj': page_obj,
+            'query': query,
+            'filter_querystring': params.urlencode(),
+        },
+    )

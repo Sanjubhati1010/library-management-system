@@ -28,7 +28,13 @@
                 </div>
             </div>
 
-            <form method="post">
+            <form
+                method="post"
+                data-lms-confirm="Confirm marking '{{ issue.book.title }}' as Lost or Damaged and close this active loan?"
+                data-lms-confirm-title="Confirm Lost or Damaged"
+                data-lms-confirm-label="Confirm & Close Issue"
+                data-lms-confirm-variant="danger"
+            >
                 {% csrf_token %}
                 <div class="mb-3">
                     <label for="{{ form.condition_status.id_for_label }}" class="form-label small fw-medium">Condition Outcome</label>

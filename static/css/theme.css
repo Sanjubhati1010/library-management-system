@@ -16,7 +16,7 @@
     --lms-raised: #1F2430;
     --lms-surface-alt: var(--lms-raised);
     --lms-ink: #ECE7DD;
-    --lms-ink-muted: #9A968C;
+    --lms-ink-muted: #AAA59A;
 
     --lms-accent: #FFB020;
     --lms-accent-hover: #FFC24D;
@@ -1009,6 +1009,10 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
+summary:focus-visible,
+.form-check-input:focus-visible,
+.dropdown-item:focus-visible,
+.lms-drawer-link:focus-visible,
 [tabindex]:focus-visible {
     outline: 3px solid var(--lms-accent) !important;
     outline-offset: 2px;
@@ -1106,6 +1110,76 @@ html[data-a11y="on"] *::after {
     letter-spacing: 0.06em;
     border-bottom: 2px solid var(--lms-border-strong);
     white-space: nowrap;
+}
+
+/* Mobile Card Layout for Responsive Tables (< 768px) */
+@media (max-width: 767.98px) {
+    .lms-table:not(.lms-schedule-grid) {
+        display: block;
+    }
+    .lms-table:not(.lms-schedule-grid) thead {
+        display: none;
+    }
+    .lms-table:not(.lms-schedule-grid) tbody {
+        display: grid;
+        gap: 0.75rem;
+        padding: 0.5rem;
+    }
+    .lms-table:not(.lms-schedule-grid) tbody tr {
+        display: block;
+        border: 1px solid var(--lms-border);
+        border-radius: var(--lms-radius);
+        background-color: var(--lms-surface);
+        padding: 0.4rem 0.65rem;
+    }
+    .lms-table:not(.lms-schedule-grid) tbody td {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 0.75rem;
+        text-align: right !important;
+        padding: 0.42rem 0.25rem;
+        border: 0;
+        border-bottom: 1px dashed var(--lms-border);
+    }
+    .lms-table:not(.lms-schedule-grid) tbody td:last-child {
+        border-bottom: 0;
+    }
+    .lms-table:not(.lms-schedule-grid) tbody td[data-label]::before {
+        content: attr(data-label);
+        font-family: var(--lms-font-mono);
+        font-size: 0.7rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--lms-ink-muted);
+        text-align: left;
+        flex-shrink: 0;
+        padding-top: 0.1rem;
+    }
+    .lms-table:not(.lms-schedule-grid) tbody td[colspan] {
+        display: block;
+        text-align: center !important;
+        border-bottom: 0;
+    }
+    .lms-table:not(.lms-schedule-grid) tbody td[colspan]::before {
+        content: none;
+    }
+    .lms-table-wrap {
+        border: 0;
+        background: transparent;
+    }
+}
+
+/* Dark theme safety for any legacy outline-dark utility */
+[data-bs-theme="dark"] .btn-outline-dark {
+    color: var(--lms-ink);
+    border-color: var(--lms-border-strong);
+}
+[data-bs-theme="dark"] .btn-outline-dark:hover {
+    background-color: var(--lms-raised);
+    color: var(--lms-accent);
+    border-color: var(--lms-accent);
 }
 
 /* Live Picker Cards */

@@ -5,6 +5,7 @@ import secrets
 
 import pyotp
 from django.conf import settings
+from django.contrib.auth.hashers import identify_hasher, is_password_usable, make_password
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -19,6 +20,15 @@ class User(AbstractUser):
         LIBRARIAN = 'librarian', 'Librarian'
         MEMBER = 'member', 'Member'
 
+    class MembershipPlan(models.TextChoices):
+        BASIC = 'basic', 'Basic'
+        PREMIUM = 'premium', 'Premium'
+
+    PLAN_LIMITS = {
+        MembershipPlan.BASIC: (3, 14),
+        MembershipPlan.PREMIUM: (7, 30),
+    }
+
     role = models.CharField(
         max_length=20,
         choices=Role.choices,
@@ -32,12 +42,37 @@ class User(AbstractUser):
         blank=True,
     )
     is_active_member = models.BooleanField(default=True)
+    membership_plan = models.CharField(
+        max_length=16,
+        choices=MembershipPlan.choices,
+        default=MembershipPlan.BASIC,
+    )
+    membership_expires_at = models.DateField(null=True, blank=True)
     is_2fa_enabled = models.BooleanField(default=False)
     totp_secret = models.CharField(max_length=64, blank=True)
     backup_codes = models.JSONField(default=list, blank=True)
     reward_points = models.PositiveIntegerField(default=0)
     reading_twin_opt_in = models.BooleanField(default=False)
     reading_twin_nickname = models.CharField(max_length=40, blank=True)
+
+    def is_membership_expired(self, ref_date=None) -> bool:
+        """Return True if a membership expiry date is set and strictly before today."""
+        if not self.membership_expires_at:
+            return False
+        today = ref_date or timezone.localdate()
+        return self.membership_expires_at < today
+
+    def max_borrowing_limit(self, ref_date=None) -> int:
+        """Return max concurrent active loans (7 for active Premium, 3 for Basic)."""
+        if self.membership_plan == self.MembershipPlan.PREMIUM and not self.is_membership_expired(ref_date):
+            return self.PLAN_LIMITS[self.MembershipPlan.PREMIUM][0]
+        return self.PLAN_LIMITS[self.MembershipPlan.BASIC][0]
+
+    def loan_duration_days(self, ref_date=None) -> int:
+        """Return loan duration in days (30 for active Premium, 14 for Basic)."""
+        if self.membership_plan == self.MembershipPlan.PREMIUM and not self.is_membership_expired(ref_date):
+            return self.PLAN_LIMITS[self.MembershipPlan.PREMIUM][1]
+        return self.PLAN_LIMITS[self.MembershipPlan.BASIC][1]
 
     def requires_two_factor(self) -> bool:
         """Return True when TOTP two-factor authentication is active on this account."""
@@ -57,7 +92,7 @@ class User(AbstractUser):
     def _hash_backup_code(normalized_code: str, salt: str | None = None) -> str:
         salt = salt or secrets.token_hex(8)
         digest = hashlib.sha256(
-            f'{settings.SECRET_KEY}:{salt}:{normalized_code}'.encode('utf-8')
+            f'{settings.SECRET_KEY}:{salt}:{normalized_code}'.encode()
         ).hexdigest()
         return f'{salt}${digest}'
 
@@ -67,7 +102,7 @@ class User(AbstractUser):
             return False
         salt, expected_digest = stored_entry.split('$', 1)
         candidate = hashlib.sha256(
-            f'{settings.SECRET_KEY}:{salt}:{normalized_code}'.encode('utf-8')
+            f'{settings.SECRET_KEY}:{salt}:{normalized_code}'.encode()
         ).hexdigest()
         return hmac.compare_digest(candidate, expected_digest)
 
@@ -118,6 +153,14 @@ class User(AbstractUser):
             if not cls.objects.filter(member_code=candidate).exists():
                 return candidate
             next_seq += 1
+
+    def save(self, *args, **kwargs):
+        if self.password and is_password_usable(self.password):
+            try:
+                identify_hasher(self.password)
+            except ValueError:
+                self.password = make_password(self.password)
+        return super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         return f'{self.username} ({self.get_role_display()})'

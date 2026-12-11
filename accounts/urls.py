@@ -31,6 +31,7 @@ urlpatterns = [
     path('staff/members/add/', views.member_create_view, name='member_create'),
     path('members/<int:pk>/', views.member_detail_view, name='member_detail'),
     path('staff/members/<int:pk>/edit/', views.member_edit_view, name='member_edit'),
+    path('staff/members/<int:pk>/plan/', views.member_plan_update_view, name='member_plan_update'),
     path(
         'staff/members/<int:pk>/toggle-active/',
         views.member_toggle_active_view,
@@ -42,7 +43,10 @@ urlpatterns = [
     # Self-service profile & password
     path('profile/', views.my_profile_view, name='my_profile'),
     path('profile/edit/', views.profile_edit_view, name='profile_edit'),
+    path('year-in-review/', views.year_in_review_view, name='year_in_review'),
+    path('year-in-review/download/', views.year_in_review_download_view, name='year_in_review_download'),
     path('reading-twin/', views.reading_twin_view, name='reading_twin'),
+    path('help/', views.help_faq_view, name='help'),
     path('command-search/', views.command_palette_search_view, name='command_search'),
     path(
         'profile/reading-goal/',

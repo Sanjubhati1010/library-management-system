@@ -59,7 +59,10 @@ def activity_feed_json(request):
             'action_label': item['action_label'],
             'pill_class': item['pill_class'],
             'actor': item['actor'],
+            'actor_display': item['actor_display'],
             'target': item['target'],
+            'summary': item['summary'],
+            'relative_time': item['relative_time'],
             'details': item['details'],
             'timestamp': timezone.localtime(item['timestamp']).strftime('%b %d, %H:%M'),
         }
@@ -129,8 +132,17 @@ def audit_log_list_view(request):
 
 @admin_required
 def inventory_health_view(request):
-    """Display inventory health insights for administrators."""
-    context = services.get_inventory_health_context()
+    """Display paginated inventory health insights for administrators."""
+    context = dict(services.get_inventory_health_context())
+    context['never_borrowed'] = Paginator(context['never_borrowed'], 15).get_page(
+        request.GET.get('nb_page')
+    )
+    context['stale_books'] = Paginator(context['stale_books'], 15).get_page(
+        request.GET.get('stale_page')
+    )
+    context['low_availability'] = Paginator(context['low_availability'], 15).get_page(
+        request.GET.get('low_page')
+    )
     return render(request, 'analytics/inventory_health.html', context)
 
 

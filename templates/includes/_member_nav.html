@@ -74,6 +74,11 @@
                         </a>
                         <ul class="dropdown-menu">
                             <li>
+                                <a class="dropdown-item" href="{% url 'accounts:year_in_review' %}">
+                                    <i class="bi bi-calendar2-heart me-2"></i>{% trans "Year in Review" %}
+                                </a>
+                            </li>
+                            <li>
                                 <a class="dropdown-item" href="{% url 'accounts:my_history' %}">
                                     <i class="bi bi-clock-history me-2"></i>{% trans "My History" %}
                                 </a>

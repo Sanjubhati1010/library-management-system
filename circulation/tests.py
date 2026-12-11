@@ -13,7 +13,7 @@ from django.utils import timezone
 from analytics.models import AuditLog
 from catalog.models import Book, Category
 
-from . import room_services, services
+from . import services
 from .models import (
     BlindDatePick,
     Issue,
@@ -24,7 +24,6 @@ from .models import (
     TimeCapsule,
     Wishlist,
 )
-from .room_services import RoomBookingError
 from .services import CirculationError, calculate_fine
 
 User = get_user_model()

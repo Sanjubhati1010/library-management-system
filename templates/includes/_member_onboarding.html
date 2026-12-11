@@ -1,0 +1,179 @@
+{% load i18n %}
+<div
+    class="modal fade d-print-none"
+    id="lmsOnboardingModal"
+    tabindex="-1"
+    aria-labelledby="lmsTourTitle"
+    aria-hidden="true"
+>
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content lms-card lms-card-accent-top border">
+            <div class="modal-header border-bottom">
+                <div>
+                    <div class="lms-eyebrow mb-0" id="lmsTourStepBadge">{% trans "Step 1 of 4" %}</div>
+                    <h2 class="h5 modal-title font-serif fw-bold mb-0" id="lmsTourTitle">
+                        {% trans "Welcome to LibraryHub" %}
+                    </h2>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Skip tour' %}"></button>
+            </div>
+            <div class="modal-body">
+                <div class="lms-tour-step" data-tour-step="1">
+                    <div class="d-flex align-items-start gap-3">
+                        <span class="lms-icon-pill bg-primary-subtle text-primary flex-shrink-0">
+                            <i class="bi bi-bookshelf"></i>
+                        </span>
+                        <div>
+                            <h3 class="h6 font-serif fw-bold mb-1">{% trans "1. Your Living Archive Shelf" %}</h3>
+                            <p class="small text-body-secondary mb-0">
+                                {% trans "Track checked-out books with stamped due slips, reservation queue positions, wishlisted titles, and your yearly reading goal all from My Shelf." %}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lms-tour-step d-none" data-tour-step="2">
+                    <div class="d-flex align-items-start gap-3">
+                        <span class="lms-icon-pill bg-success-subtle text-success flex-shrink-0">
+                            <i class="bi bi-compass"></i>
+                        </span>
+                        <div>
+                            <h3 class="h6 font-serif fw-bold mb-1">{% trans "2. Smart Discovery & Voice Search" %}</h3>
+                            <p class="small text-body-secondary mb-0">
+                                {% trans 'Search naturally (for example, "short sci-fi books about space"), reserve out-of-stock volumes cleanly, or bookmark favorites to get restock alerts.' %}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lms-tour-step d-none" data-tour-step="3">
+                    <div class="d-flex align-items-start gap-3">
+                        <span class="lms-icon-pill bg-warning-subtle text-warning flex-shrink-0">
+                            <i class="bi bi-stars"></i>
+                        </span>
+                        <div>
+                            <h3 class="h6 font-serif fw-bold mb-1">{% trans "3. Mystery Picks, Capsules & Quiet Notes" %}</h3>
+                            <p class="small text-body-secondary mb-0">
+                                {% trans "Unwrap a Blind Date With a Book, seal 6-month Time Capsules for your future self, share quiet Pass-It-On notes, or opt into Reading Twin matches." %}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lms-tour-step d-none" data-tour-step="4">
+                    <div class="d-flex align-items-start gap-3">
+                        <span class="lms-icon-pill bg-info-subtle text-info flex-shrink-0">
+                            <i class="bi bi-keyboard"></i>
+                        </span>
+                        <div>
+                            <h3 class="h6 font-serif fw-bold mb-1">{% trans "4. Quick Shortcuts & Accessibility" %}</h3>
+                            <p class="small text-body-secondary mb-0">
+                                {% trans "Press Ctrl+K anytime to search or jump pages. Switch between Archive Night and Index Card themes, toggle Accessibility Mode, or open Help & FAQ from your account menu." %}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="progress rounded-pill mt-4" style="height: 6px;">
+                    <div id="lmsTourProgress" class="progress-bar bg-primary" style="width: 25%;"></div>
+                </div>
+            </div>
+            <div class="modal-footer border-top d-flex justify-content-between">
+                <button type="button" class="btn btn-lms-brass btn-sm px-3" id="lmsTourSkipBtn" data-bs-dismiss="modal">
+                    {% trans "Skip" %}
+                </button>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-lms-brass btn-sm px-3 d-none" id="lmsTourPrevBtn">
+                        <i class="bi bi-arrow-left me-1"></i>{% trans "Back" %}
+                    </button>
+                    <button type="button" class="btn btn-lms-primary btn-sm px-4" id="lmsTourNextBtn">
+                        {% trans "Next" %} <i class="bi bi-arrow-right ms-1"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const STORAGE_KEY = 'lms-member-tour-v1';
+    const modalEl = document.getElementById('lmsOnboardingModal');
+    if (!modalEl) return;
+
+    const steps = Array.from(modalEl.querySelectorAll('.lms-tour-step'));
+    const badgeEl = document.getElementById('lmsTourStepBadge');
+    const progressEl = document.getElementById('lmsTourProgress');
+    const prevBtn = document.getElementById('lmsTourPrevBtn');
+    const nextBtn = document.getElementById('lmsTourNextBtn');
+    const skipBtn = document.getElementById('lmsTourSkipBtn');
+    let currentStep = 1;
+
+    function renderStep(stepNum) {
+        currentStep = Math.max(1, Math.min(steps.length, stepNum));
+        steps.forEach(function (el, idx) {
+            el.classList.toggle('d-none', idx + 1 !== currentStep);
+        });
+        if (badgeEl) badgeEl.textContent = `Step ${currentStep} of ${steps.length}`;
+        if (progressEl) progressEl.style.width = `${Math.round((currentStep / steps.length) * 100)}%`;
+        if (prevBtn) prevBtn.classList.toggle('d-none', currentStep === 1);
+        if (nextBtn) {
+            nextBtn.innerHTML = currentStep === steps.length
+                ? 'Finish <i class="bi bi-check2 ms-1"></i>'
+                : 'Next <i class="bi bi-arrow-right ms-1"></i>';
+        }
+    }
+
+    function markDone() {
+        try { localStorage.setItem(STORAGE_KEY, 'done'); } catch (e) {}
+    }
+
+    window.lmsOpenOnboardingTour = function (startStep) {
+        if (typeof bootstrap === 'undefined' || !bootstrap.Modal) return;
+        renderStep(startStep || 1);
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    };
+
+    if (prevBtn) {
+        prevBtn.addEventListener('click', function () {
+            renderStep(currentStep - 1);
+        });
+    }
+    if (nextBtn) {
+        nextBtn.addEventListener('click', function () {
+            if (currentStep < steps.length) {
+                renderStep(currentStep + 1);
+            } else {
+                markDone();
+                const inst = bootstrap.Modal.getInstance(modalEl);
+                if (inst) inst.hide();
+                if (typeof window.lmsToast === 'function') {
+                    window.lmsToast('You are all set! Happy reading.', 'success');
+                }
+            }
+        });
+    }
+    if (skipBtn) {
+        skipBtn.addEventListener('click', markDone);
+    }
+    modalEl.addEventListener('hidden.bs.modal', markDone);
+
+    document.addEventListener('click', function (e) {
+        const trigger = e.target.closest('[data-open-onboarding-tour]');
+        if (!trigger) return;
+        e.preventDefault();
+        window.lmsOpenOnboardingTour(1);
+    });
+
+    document.addEventListener('DOMContentLoaded', function () {
+        let seen = false;
+        try { seen = localStorage.getItem(STORAGE_KEY) === 'done'; } catch (e) {}
+        const a11yOn = document.documentElement.getAttribute('data-a11y') === 'on';
+        if (!seen && !a11yOn && window.location.pathname.includes('/dashboard/member/')) {
+            setTimeout(function () {
+                window.lmsOpenOnboardingTour(1);
+            }, 450);
+        }
+    });
+})();
+</script>

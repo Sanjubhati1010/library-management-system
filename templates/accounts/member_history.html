@@ -47,8 +47,18 @@
                                         <span class="badge text-bg-info rounded-pill">Waived</span>
                                     {% elif issue.fine_paid %}
                                         <span class="badge text-bg-success rounded-pill">Paid</span>
+                                        <div class="mt-1">
+                                            <a href="{% url 'circulation:fine_receipt_pdf' issue.pk %}" class="btn btn-lms-brass btn-sm py-0 px-2">
+                                                <i class="bi bi-printer me-1"></i>Receipt PDF
+                                            </a>
+                                        </div>
                                     {% else %}
                                         <span class="badge text-bg-danger rounded-pill">Unpaid</span>
+                                        <div class="mt-1">
+                                            <a href="{% url 'circulation:pay_fine_demo' issue.pk %}" class="btn btn-lms-primary btn-sm py-0 px-2">
+                                                Pay Fine (Demo)
+                                            </a>
+                                        </div>
                                     {% endif %}
                                 {% else %}
                                     —
@@ -90,11 +100,10 @@
                 </tbody>
             </table>
         </div>
+        {% include 'includes/_pagination.html' with page_obj=page_obj aria_label='Borrowing history pagination' %}
     {% else %}
-        <div class="text-center py-5 text-body-secondary">
-            <i class="bi bi-journal-check fs-1 d-block mb-2"></i>
-            <p class="mb-0">You have not borrowed any books yet.</p>
-        </div>
+        {% url 'catalog:book_list' as catalog_url %}
+        {% include 'includes/_empty_state.html' with variant='shelf' title='No borrowing history yet' subtitle='Books you check out and return will appear here along with due dates and pass-it-on notes.' cta_url=catalog_url cta_label='Browse Catalog' cta_icon='bi-compass' compact=True %}
     {% endif %}
 </div>
 {% endblock %}

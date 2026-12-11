@@ -91,6 +91,7 @@
                         </div>
                     {% endfor %}
                 </div>
+                {% include 'includes/_pagination.html' with page_obj=opened_page_obj param_name='opened_page' aria_label='Opened capsules pagination' %}
             {% else %}
                 {% include 'includes/_empty_state.html' with variant='capsules' title='No unlocked capsules yet' subtitle='Check back when your 6-month delivery date arrives!' compact=True %}
             {% endif %}
@@ -101,7 +102,7 @@
                 <h2 class="h5 font-serif fw-bold mb-0">
                     <i class="bi bi-lock text-warning me-2"></i>{% trans "Sealed Capsules" %}
                 </h2>
-                <span class="lms-pill lms-pill-warning lms-mono">{{ sealed_capsules|length }}</span>
+                <span class="lms-pill lms-pill-warning lms-mono">{{ sealed_total|default:sealed_capsules|length }}</span>
             </div>
             {% if sealed_capsules %}
                 <div class="d-grid gap-3">
@@ -124,6 +125,7 @@
                         </div>
                     {% endfor %}
                 </div>
+                {% include 'includes/_pagination.html' with page_obj=sealed_page_obj param_name='sealed_page' aria_label='Sealed capsules pagination' %}
             {% else %}
                 {% include 'includes/_empty_state.html' with variant='capsules' title='No sealed time capsules right now' subtitle='Write a message to your future self on the left or when returning a book.' compact=True %}
             {% endif %}

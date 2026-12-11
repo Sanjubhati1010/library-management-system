@@ -1,9 +1,11 @@
 import difflib
 import re
 from decimal import Decimal
+from typing import Any
 
 import requests
 from django.conf import settings
+from django.contrib.auth.models import AbstractBaseUser
 from django.db.models import Q, Sum
 from django.urls import reverse
 from django.utils import timezone
@@ -39,10 +41,12 @@ DEFAULT_QUICK_REPLIES = [
 
 
 def _clean_phrase(text: str) -> str:
+    """Strip surrounding punctuation and whitespace from a user phrase."""
     return re.sub(r'^[\s"\'.,?!]+|[\s"\'.,?!]+$', '', text).strip()
 
 
 def _extract_book_candidate(raw: str) -> str:
+    """Extract a likely book title candidate from a conversational availability question."""
     text = _clean_phrase(raw)
     patterns = (
         r'^(?:is|are)\s+(?:the\s+book\s+)?(.+?)\s+(?:currently\s+)?(?:available|in\s+stock|checked\s+out)\??$',
@@ -64,7 +68,8 @@ def _extract_book_candidate(raw: str) -> str:
     return _clean_phrase(re.sub(r'\s+', ' ', stripped))
 
 
-def _handle_my_issues(user) -> dict:
+def _handle_my_issues(user: AbstractBaseUser | None) -> dict[str, Any]:
+    """Return the authenticated caller's active loans and due-date status."""
     if not getattr(user, 'is_authenticated', False):
         return {
             'intent': 'my_issues',
@@ -107,7 +112,8 @@ def _handle_my_issues(user) -> dict:
     }
 
 
-def _handle_my_fines(user) -> dict:
+def _handle_my_fines(user: AbstractBaseUser | None) -> dict[str, Any]:
+    """Return the authenticated caller's stored and estimated accrued unpaid fines."""
     if not getattr(user, 'is_authenticated', False):
         return {
             'intent': 'my_fines',
@@ -149,7 +155,8 @@ def _handle_my_fines(user) -> dict:
     }
 
 
-def _handle_book_availability(query_text: str) -> dict:
+def _handle_book_availability(query_text: str) -> dict[str, Any]:
+    """Look up book availability and shelf location via exact, substring, and fuzzy title matching."""
     candidate = _extract_book_candidate(query_text)
     if not candidate:
         return {
@@ -208,7 +215,8 @@ def _handle_book_availability(query_text: str) -> dict:
     }
 
 
-def _handle_by_author(author_raw: str) -> dict:
+def _handle_by_author(author_raw: str) -> dict[str, Any]:
+    """Search matching books by author name with fuzzy spelling fallback."""
     author_q = _clean_phrase(author_raw)
     if not author_q:
         return {
@@ -263,7 +271,8 @@ def _handle_by_author(author_raw: str) -> dict:
     }
 
 
-def _handle_by_category(cat_raw: str) -> dict:
+def _handle_by_category(cat_raw: str) -> dict[str, Any]:
+    """Recommend available or popular titles for a matched category or synonym."""
     raw_clean = _clean_phrase(cat_raw)
     categories = list(Category.objects.all())
     if not categories:
@@ -330,7 +339,8 @@ def _handle_by_category(cat_raw: str) -> dict:
     }
 
 
-def _fallback_response() -> dict:
+def _fallback_response() -> dict[str, Any]:
+    """Return a helpful default message listing supported assistant capabilities."""
     return {
         'intent': 'fallback',
         'reply': (
@@ -346,7 +356,7 @@ def _fallback_response() -> dict:
     }
 
 
-def _build_safe_claude_context(user, query: str) -> str:
+def _build_safe_claude_context(user: AbstractBaseUser | None, query: str) -> str:
     """Build strictly user-scoped context (only public catalog + caller's own loans/fines)."""
     cat_names = list(Category.objects.values_list('name', flat=True))
     tokens = [t for t in re.findall(r'[a-z0-9]{3,}', query.lower())]
@@ -390,7 +400,7 @@ def _build_safe_claude_context(user, query: str) -> str:
     )
 
 
-def _try_claude_fallback(user, message: str) -> dict | None:
+def _try_claude_fallback(user: AbstractBaseUser | None, message: str) -> dict[str, Any] | None:
     """Optionally call Claude API if ANTHROPIC_API_KEY is configured."""
     api_key = getattr(settings, 'ANTHROPIC_API_KEY', '').strip()
     if not api_key:
@@ -439,7 +449,7 @@ def _try_claude_fallback(user, message: str) -> dict | None:
         return None
 
 
-def generate_chatbot_reply(user, message: str) -> dict:
+def generate_chatbot_reply(user: AbstractBaseUser | None, message: str) -> dict[str, Any]:
     """Match a library user query to a rule-based intent (with optional Claude API fallback)."""
     text = (message or '').strip()
     if not text:

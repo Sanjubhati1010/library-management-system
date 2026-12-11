@@ -100,6 +100,10 @@
                                 data-initials="{{ m.first_name|default:m.username|slice:':1'|upper }}{{ m.last_name|slice:':1'|upper }}"
                                 data-code="{{ m_code }}"
                                 data-loans="{{ m.active_issues_count }}"
+                                data-max-loans="{{ m.max_borrowing_limit }}"
+                                data-loan-days="{{ m.loan_duration_days }}"
+                                data-plan="{{ m.get_membership_plan_display }}"
+                                data-expired="{% if m.is_membership_expired %}1{% else %}0{% endif %}"
                                 data-active="{% if m.is_active_member %}1{% else %}0{% endif %}"
                             >
                                 <span class="d-flex align-items-center gap-3 min-w-0">
@@ -114,9 +118,11 @@
                                 <span class="d-flex align-items-center gap-2 flex-shrink-0">
                                     {% if not m.is_active_member %}
                                         <span class="lms-pill lms-pill-danger lms-mono">Inactive</span>
+                                    {% elif m.is_membership_expired %}
+                                        <span class="lms-pill lms-pill-danger lms-mono">Plan Expired</span>
                                     {% endif %}
-                                    <span class="lms-pill lms-mono {% if m.active_issues_count >= 3 %}lms-pill-danger{% elif m.active_issues_count > 0 %}lms-pill-warning{% else %}lms-pill-neutral{% endif %}">
-                                        {{ m.active_issues_count }}/3 active
+                                    <span class="lms-pill lms-mono {% if m.active_issues_count >= m.max_borrowing_limit %}lms-pill-danger{% elif m.active_issues_count > 0 %}lms-pill-warning{% else %}lms-pill-neutral{% endif %}">
+                                        {{ m.active_issues_count }}/{{ m.max_borrowing_limit }} active &middot; {{ m.get_membership_plan_display }}
                                     </span>
                                 </span>
                             </button>
@@ -170,7 +176,10 @@
                                     <img
                                         src="{{ b.cover_image_url }}"
                                         alt=""
+                                        width="44"
+                                        height="62"
                                         loading="lazy"
+                                        decoding="async"
                                         class="w-100 h-100 object-fit-cover"
                                         onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');"
                                     >
@@ -217,7 +226,7 @@
                     <div class="small text-body-secondary mb-2">Selected Book</div>
                     <div class="d-flex align-items-center gap-3">
                         <div class="lms-book-thumb">
-                            <img id="summaryBookCover" src="" alt="" class="w-100 h-100 object-fit-cover d-none">
+                            <img id="summaryBookCover" src="" alt="" width="44" height="62" loading="lazy" decoding="async" class="w-100 h-100 object-fit-cover d-none">
                             <span id="summaryBookFallback" class="small text-body-secondary"><i class="bi bi-book"></i></span>
                         </div>
                         <div class="min-w-0">
@@ -236,8 +245,8 @@
                     </div>
                     <div class="col-6">
                         <div class="p-2 rounded-3 border bg-body-tertiary">
-                            <div class="text-body-secondary">Due Date (+14d)</div>
-                            <div class="fw-semibold lms-mono">{{ default_due_date|date:"M d, Y" }}</div>
+                            <div class="text-body-secondary">Loan Term</div>
+                            <div id="summaryLoanDays" class="fw-semibold lms-mono">+14 days (Basic)</div>
                         </div>
                     </div>
                 </div>
@@ -334,14 +343,23 @@
             summaryMemberAvatar.textContent = selectedMember.getAttribute('data-initials') || 'M';
             summaryMemberName.textContent = selectedMember.getAttribute('data-name');
             const loans = parseInt(selectedMember.getAttribute('data-loans') || '0', 10);
+            const maxLoans = parseInt(selectedMember.getAttribute('data-max-loans') || '3', 10);
+            const loanDays = parseInt(selectedMember.getAttribute('data-loan-days') || '14', 10);
+            const planLabel = selectedMember.getAttribute('data-plan') || 'Basic';
+            const planExpired = selectedMember.getAttribute('data-expired') === '1';
             const active = selectedMember.getAttribute('data-active') === '1';
-            summaryMemberMeta.textContent = `${selectedMember.getAttribute('data-code')} · ${loans}/3 active`;
+            summaryMemberMeta.textContent = `${selectedMember.getAttribute('data-code')} · ${loans}/${maxLoans} active (${planLabel})`;
+            const loanDaysEl = document.getElementById('summaryLoanDays');
+            if (loanDaysEl) loanDaysEl.textContent = `+${loanDays} days (${planLabel})`;
             if (!active) warnings.push('Selected member is inactive.');
-            if (loans >= 3) warnings.push('Member has reached the 3-book limit.');
+            if (planExpired) warnings.push('Membership plan has expired.');
+            if (loans >= maxLoans) warnings.push(`Member has reached the ${maxLoans}-book ${planLabel} limit.`);
         } else {
             summaryMemberAvatar.textContent = '?';
             summaryMemberName.textContent = 'None selected';
             summaryMemberMeta.textContent = 'Pick a member in Step 1';
+            const loanDaysEl = document.getElementById('summaryLoanDays');
+            if (loanDaysEl) loanDaysEl.textContent = '+14 days (Basic)';
         }
 
         if (selectedBook) {

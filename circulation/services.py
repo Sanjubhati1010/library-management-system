@@ -1,10 +1,12 @@
 import calendar
 import random
 import re
-from datetime import date, timedelta
+from collections.abc import Collection
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import AbstractBaseUser
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.urls import reverse
@@ -12,6 +14,8 @@ from django.utils import timezone
 
 from analytics.models import AuditLog
 from catalog.models import Book, Category
+from config.cache_utils import invalidate_library_caches
+from config.security import sanitize_plain_text
 
 from .models import BlindDatePick, Issue, Notification, Reservation, TimeCapsule, Wishlist
 
@@ -86,7 +90,10 @@ def notify_next_waiting_reservation(book: Book) -> Reservation | None:
     return next_res
 
 
-def notify_wishlist_available(book: Book, exclude_member_ids=None) -> int:
+def notify_wishlist_available(
+    book: Book,
+    exclude_member_ids: Collection[int] | None = None,
+) -> int:
     """Notify members who wishlisted `book` when copies become available."""
     if book.available_copies <= 0:
         return 0
@@ -106,7 +113,11 @@ def notify_wishlist_available(book: Book, exclude_member_ids=None) -> int:
     return notified
 
 
-def issue_book(book_id: int, member_id: int, actor=None) -> Issue:
+def issue_book(
+    book_id: int,
+    member_id: int,
+    actor: AbstractBaseUser | None = None,
+) -> Issue:
     """
     Issue a book to an active member inside an atomic transaction.
 
@@ -127,6 +138,12 @@ def issue_book(book_id: int, member_id: int, actor=None) -> Issue:
         if not member.is_active_member:
             raise CirculationError(
                 f'Member "{member.username}" is inactive and cannot borrow books.'
+            )
+
+        if member.is_membership_expired():
+            raise CirculationError(
+                f'Member "{member.username}" membership plan expired on '
+                f'{member.membership_expires_at:%b %d, %Y}. Ask an admin to renew or update it.'
             )
 
         if book.available_copies <= 0:
@@ -159,14 +176,15 @@ def issue_book(book_id: int, member_id: int, actor=None) -> Issue:
                     f'"{book.title}" is currently held for a notified reservation.'
                 )
 
+        max_books = member.max_borrowing_limit()
         active_issues = Issue.objects.filter(
             member=member,
             return_date__isnull=True,
         )
-        if active_issues.count() >= MAX_ACTIVE_ISSUES:
+        if active_issues.count() >= max_books:
             raise CirculationError(
                 f'Borrowing limit reached: "{member.username}" already has '
-                f'{MAX_ACTIVE_ISSUES} active issues.'
+                f'{max_books} active issues ({member.get_membership_plan_display()} plan).'
             )
 
         if active_issues.filter(book=book).exists():
@@ -174,7 +192,7 @@ def issue_book(book_id: int, member_id: int, actor=None) -> Issue:
                 f'"{member.username}" already holds an active copy of "{book.title}".'
             )
 
-        due_date = timezone.localdate() + timedelta(days=DEFAULT_LOAN_DAYS)
+        due_date = timezone.localdate() + timedelta(days=member.loan_duration_days())
         issue = Issue.objects.create(
             book=book,
             member=member,
@@ -208,11 +226,16 @@ def issue_book(book_id: int, member_id: int, actor=None) -> Issue:
             target=f'{book.title} ({book.isbn})',
             details=f'Issued to {member.username} (due {due_date:%Y-%m-%d}).',
         )
+        invalidate_library_caches()
 
         return issue
 
 
-def return_book(issue_id: int, return_date: date | None = None, actor=None) -> Issue:
+def return_book(
+    issue_id: int,
+    return_date: date | None = None,
+    actor: AbstractBaseUser | None = None,
+) -> Issue:
     """
     Return an active issue inside an atomic transaction, calculating any fine,
     restoring book availability, and notifying queued/wishlist members.
@@ -263,11 +286,15 @@ def return_book(issue_id: int, return_date: date | None = None, actor=None) -> I
                 f'fine Rs {issue.fine_amount}.'
             ),
         )
+        invalidate_library_caches()
 
         return issue
 
 
-def renew_issue(issue_id: int, actor=None) -> Issue:
+def renew_issue(
+    issue_id: int,
+    actor: AbstractBaseUser | None = None,
+) -> Issue:
     """
     Extend an active issue's due date by 7 days, allowed once and only if
     the book has no waiting or notified reservations.
@@ -306,6 +333,7 @@ def renew_issue(issue_id: int, actor=None) -> Issue:
             target=f'{issue.book.title} ({issue.book.isbn})',
             details=f'Extended due date to {issue.due_date:%Y-%m-%d}.',
         )
+        invalidate_library_caches()
         return issue
 
 
@@ -325,10 +353,11 @@ def mark_fine_paid(issue_id: int) -> Issue:
 
         issue.fine_paid = True
         issue.save(update_fields=['fine_paid'])
+        invalidate_library_caches()
         return issue
 
 
-def waive_fine(issue_id: int, actor) -> Issue:
+def waive_fine(issue_id: int, actor: AbstractBaseUser) -> Issue:
     """Allow an administrator to waive an unpaid fine."""
     if not (actor.is_authenticated and (actor.is_superuser or actor.role == User.Role.ADMIN)):
         raise PermissionDenied('Only administrators can waive fines.')
@@ -355,6 +384,7 @@ def waive_fine(issue_id: int, actor) -> Issue:
             target=f'Issue #{issue.pk}',
             details=f'Waived fine of Rs {issue.fine_amount}.',
         )
+        invalidate_library_caches()
         return issue
 
 
@@ -364,7 +394,7 @@ def report_lost_or_damaged(
     cost: Decimal | float | int,
     notes: str = '',
     reduce_copies: bool = False,
-    actor=None,
+    actor: AbstractBaseUser | None = None,
 ) -> Issue:
     """
     Mark an active issue as Lost or Damaged inside an atomic transaction.
@@ -449,6 +479,7 @@ def report_lost_or_damaged(
                 + (f' Notes: {issue.notes}' if issue.notes else '')
             ),
         )
+        invalidate_library_caches()
         return issue
 
 
@@ -501,7 +532,7 @@ def reserve_book(book_id: int, member_id: int) -> Reservation:
         )
 
 
-def cancel_reservation(reservation_id: int, actor) -> Reservation:
+def cancel_reservation(reservation_id: int, actor: AbstractBaseUser) -> Reservation:
     """Cancel a waiting or notified reservation and advance the queue if needed."""
     with transaction.atomic():
         try:
@@ -537,7 +568,7 @@ def cancel_reservation(reservation_id: int, actor) -> Reservation:
         return reservation
 
 
-def expire_overdue_reservations(now=None) -> tuple[int, int]:
+def expire_overdue_reservations(now: datetime | None = None) -> tuple[int, int]:
     """
     Expire notified reservations past their 48-hour window and promote the next
     waiting member in line. Returns (expired_count, promoted_count).
@@ -577,7 +608,7 @@ def expire_overdue_reservations(now=None) -> tuple[int, int]:
     return expired_count, promoted_count
 
 
-def toggle_wishlist(book_id: int, member) -> bool:
+def toggle_wishlist(book_id: int, member: AbstractBaseUser) -> bool:
     """Add or remove a book from the member's wishlist. Returns True if added."""
     try:
         book = Book.objects.get(pk=book_id)
@@ -779,10 +810,13 @@ def confirm_blind_date_pick(pick_id: int, member: User) -> BlindDatePick:
         raise CirculationError('This Blind Date has already been confirmed.')
     if pick.book.available_copies <= 0:
         raise CirculationError('That mystery book was just checked out — please draw another!')
+    if member.is_membership_expired():
+        raise CirculationError('Your membership plan has expired. Please ask an admin to renew it.')
+    max_books = member.max_borrowing_limit()
     active_count = Issue.objects.filter(member=member, return_date__isnull=True).count()
-    if active_count >= MAX_ACTIVE_ISSUES:
+    if active_count >= max_books:
         raise CirculationError(
-            f'You already have {MAX_ACTIVE_ISSUES} active books checked out.'
+            f'You already have {max_books} active books checked out.'
         )
 
     pick.status = BlindDatePick.Status.PENDING_PICKUP
@@ -848,8 +882,8 @@ def create_time_capsule(
     raw_message: str,
     deliver_on: date | None = None,
 ) -> TimeCapsule:
-    """Save a sealed Time Capsule message to the member's future self (+6 months)."""
-    cleaned = (raw_message or '').strip()
+    """Save a sanitized sealed Time Capsule message to the member's future self (+6 months)."""
+    cleaned = sanitize_plain_text(raw_message)
     if not cleaned:
         raise CirculationError('Time capsule message cannot be empty.')
     if len(cleaned) > 1000:

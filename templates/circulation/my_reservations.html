@@ -107,6 +107,7 @@
                 </tbody>
             </table>
         </div>
+        {% include 'includes/_pagination.html' with page_obj=past_page_obj aria_label='Past reservations pagination' %}
     {% else %}
         {% include 'includes/_empty_state.html' with variant='inbox' title='No past reservations yet' subtitle='Fulfilled and cancelled holds will appear here for reference.' compact=True %}
     {% endif %}

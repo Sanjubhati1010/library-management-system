@@ -13,7 +13,7 @@
             <h1 class="h2 font-serif fw-bold mb-2">This page seems to be checked out</h1>
             <p class="small lms-mono text-body-secondary mb-3">Page Not Found (404)</p>
             <p class="text-body-secondary mb-4">
-                We searched the stacks, but the page you requested isn't on this shelf. Let's bring you back to the reading room.
+                We searched the stacks, but the page you requested isn't on this shelf. Let's bring you back to the archive desk.
             </p>
             <div class="d-flex flex-wrap justify-content-center gap-2">
                 <a href="{% if user.is_authenticated %}{% url 'accounts:home' %}{% else %}{% url 'accounts:login' %}{% endif %}" class="btn btn-lms-primary px-4">

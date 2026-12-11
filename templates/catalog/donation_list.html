@@ -89,10 +89,10 @@
                                     #{{ forloop.counter }}
                                 </span>
                                 <span class="lms-avatar-circle" style="width: 32px; height: 32px; font-size: 0.78rem;">
-                                    {{ donor.first_name|default:donor.username|slice:":1"|upper }}{{ donor.last_name|slice:":1"|upper }}
+                                    {{ donor.public_avatar }}
                                 </span>
                                 <div class="min-w-0">
-                                    <div class="fw-semibold small text-truncate">{{ donor.get_full_name|default:donor.username }}</div>
+                                    <div class="fw-semibold small text-truncate">{{ donor.public_name }}</div>
                                     <div class="text-body-secondary lms-mono" style="font-size: 0.7rem;">
                                         {{ donor.approved_donations }} book{{ donor.approved_donations|pluralize }}
                                     </div>
@@ -148,11 +148,9 @@
                         </div>
                     {% endfor %}
                 </div>
+                {% include 'includes/_pagination.html' with page_obj=page_obj aria_label='Donations pagination' %}
             {% else %}
-                <div class="text-center py-5 text-body-secondary">
-                    <i class="bi bi-gift fs-2 d-block mb-2"></i>
-                    <p class="mb-0">{% trans "You haven't submitted any book donations yet." %}</p>
-                </div>
+                {% include 'includes/_empty_state.html' with variant='inbox' title='No donation submissions yet' subtitle='Submit a book you wish to donate using the form on the left to earn archive points.' compact=True %}
             {% endif %}
         </div>
     </div>

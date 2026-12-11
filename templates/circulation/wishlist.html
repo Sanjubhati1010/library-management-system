@@ -48,6 +48,7 @@
             </div>
         {% endfor %}
     </div>
+    {% include 'includes/_pagination.html' with page_obj=page_obj aria_label='Wishlist pagination' %}
 {% else %}
     {% url 'catalog:book_list' as catalog_url %}
     {% include 'includes/_empty_state.html' with variant='wishlist' title='Your wishlist is empty' subtitle='Save books from the catalog to get notified when they become available.' cta_url=catalog_url cta_label='Explore Books' cta_icon='bi-compass' %}

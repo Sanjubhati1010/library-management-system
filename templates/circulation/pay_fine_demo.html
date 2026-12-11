@@ -1,0 +1,104 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "Online Fine Payment (Demo)" %} - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+    <a href="{% url 'accounts:my_history' %}" class="text-decoration-none small fw-medium">
+        <i class="bi bi-arrow-left me-1"></i>{% trans "Back to Borrowing History" %}
+    </a>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="alert alert-warning border mb-4 d-flex align-items-center gap-3">
+            <i class="bi bi-info-circle-fill fs-4 flex-shrink-0"></i>
+            <div class="small">
+                <strong>DEMO MODE ONLY:</strong> This simulated UPI payment screen is for demonstration and testing purposes. No real money is transferred.
+            </div>
+        </div>
+
+        <div class="lms-card lms-card-accent-top p-4 p-md-5">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4">
+                <div>
+                    <div class="lms-eyebrow mb-1">{% trans "Simulated UPI Checkout &middot; Demo Mode" %}</div>
+                    <h1 class="h2 font-serif fw-bold mb-1">{% trans "Settle Overdue Fine" %}</h1>
+                    <p class="small text-body-secondary mb-0">
+                        Loan #{{ issue.pk }} &middot; {{ issue.member.get_full_name|default:issue.member.username }}
+                        (<span class="lms-mono">{{ issue.member.member_code|default:issue.member.username }}</span>)
+                    </p>
+                </div>
+                {% if issue.fine_paid %}
+                    <span class="lms-stamp lms-stamp-available">PAID (DEMO)</span>
+                {% else %}
+                    <span class="lms-stamp lms-stamp-overdue">UNPAID &middot; RS {{ issue.fine_amount }}</span>
+                {% endif %}
+            </div>
+
+            <div class="row g-4 align-items-center">
+                <div class="col-md-5 text-center">
+                    <div class="p-3 rounded-3 border bg-white d-inline-block">
+                        <img
+                            src="{{ upi_qr_uri }}"
+                            alt="Demo UPI QR code for Rs {{ issue.fine_amount }}"
+                            width="200"
+                            height="200"
+                            loading="lazy"
+                            decoding="async"
+                        >
+                    </div>
+                    <div class="small lms-mono text-body-secondary mt-2">
+                        UPI ID: libraryhub.demo@upi
+                    </div>
+                    <span class="lms-pill lms-pill-warning mt-1">DEMO QR &middot; NO REAL CHARGE</span>
+                </div>
+
+                <div class="col-md-7">
+                    <div class="p-3 rounded-3 border bg-body-tertiary mb-3">
+                        <div class="small text-body-secondary mb-1">Book Volume</div>
+                        <div class="fw-semibold font-serif">{{ issue.book.title }}</div>
+                        <div class="small text-body-secondary lms-mono mb-3">ISBN {{ issue.book.isbn }}</div>
+
+                        <div class="row g-2 small">
+                            <div class="col-6">
+                                <span class="text-body-secondary d-block">Due Date</span>
+                                <span class="lms-mono fw-semibold">{{ issue.due_date|date:"M d, Y" }}</span>
+                            </div>
+                            <div class="col-6">
+                                <span class="text-body-secondary d-block">Returned</span>
+                                <span class="lms-mono fw-semibold">{{ issue.return_date|date:"M d, Y"|default:"Active" }}</span>
+                            </div>
+                        </div>
+                        <hr class="my-3">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span class="fw-semibold">Amount Due</span>
+                            <span class="h4 font-serif fw-bold mb-0 lms-mono text-nowrap text-danger">Rs {{ issue.fine_amount }}</span>
+                        </div>
+                    </div>
+
+                    {% if issue.fine_paid %}
+                        <div class="alert alert-success border small mb-3">
+                            <i class="bi bi-check-circle-fill me-1"></i>
+                            Demo payment completed! Your fine receipt is ready below.
+                        </div>
+                        <a href="{% url 'circulation:fine_receipt_pdf' issue.pk %}" class="btn btn-lms-primary w-100">
+                            <i class="bi bi-printer me-1"></i>{% trans "Print / Download Receipt PDF" %}
+                        </a>
+                    {% else %}
+                        <form method="post" class="d-grid gap-2">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-lms-primary py-2">
+                                <i class="bi bi-check2-circle me-1"></i>{% trans "Confirm Mock Payment" %} (Rs {{ issue.fine_amount }})
+                            </button>
+                            <a href="{% url 'circulation:fine_receipt_pdf' issue.pk %}" class="btn btn-lms-brass btn-sm">
+                                <i class="bi bi-file-earmark-pdf me-1"></i>{% trans "Preview Pro-Forma PDF Receipt" %}
+                            </a>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

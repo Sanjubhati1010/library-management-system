@@ -2,6 +2,8 @@ import re
 
 from django import forms
 
+from config.security import sanitize_plain_text, validate_safe_http_url
+
 from .models import Book, BookDonation, BookNote, BookRequest, BookReview, Category
 
 
@@ -100,6 +102,21 @@ class BookForm(forms.ModelForm):
             ),
         }
 
+    def clean_title(self) -> str:
+        return sanitize_plain_text(self.cleaned_data.get('title'), allow_newlines=False)
+
+    def clean_author(self) -> str:
+        return sanitize_plain_text(self.cleaned_data.get('author'), allow_newlines=False)
+
+    def clean_publisher(self) -> str:
+        return sanitize_plain_text(self.cleaned_data.get('publisher'), allow_newlines=False)
+
+    def clean_description(self) -> str:
+        return sanitize_plain_text(self.cleaned_data.get('description'))
+
+    def clean_cover_url(self) -> str:
+        return validate_safe_http_url(self.cleaned_data.get('cover_url'))
+
     def clean_isbn(self) -> str:
         raw_isbn = self.cleaned_data.get('isbn', '')
         cleaned = re.sub(r'[\s-]+', '', raw_isbn).upper()
@@ -149,6 +166,9 @@ class BookReviewForm(forms.ModelForm):
             )
         }
 
+    def clean_comment(self) -> str:
+        return sanitize_plain_text(self.cleaned_data.get('comment'))
+
 
 class BookRequestForm(forms.ModelForm):
     """Form for members to request acquisition of a new book."""
@@ -178,6 +198,21 @@ class BookRequestForm(forms.ModelForm):
             ),
         }
 
+    def clean_title(self) -> str:
+        cleaned = sanitize_plain_text(self.cleaned_data.get('title'), allow_newlines=False)
+        if not cleaned:
+            raise forms.ValidationError('Please enter a valid book title.')
+        return cleaned
+
+    def clean_author(self) -> str:
+        cleaned = sanitize_plain_text(self.cleaned_data.get('author'), allow_newlines=False)
+        if not cleaned:
+            raise forms.ValidationError('Please enter a valid author name.')
+        return cleaned
+
+    def clean_reason(self) -> str:
+        return sanitize_plain_text(self.cleaned_data.get('reason'))
+
 
 class BookRequestReviewForm(forms.ModelForm):
     """Form for staff to approve or reject a book request with an optional note."""
@@ -202,6 +237,9 @@ class BookRequestReviewForm(forms.ModelForm):
                 }
             )
         }
+
+    def clean_admin_note(self) -> str:
+        return sanitize_plain_text(self.cleaned_data.get('admin_note'))
 
 
 class BookDonationForm(forms.ModelForm):
@@ -244,6 +282,30 @@ class BookDonationForm(forms.ModelForm):
             ),
         }
 
+    def clean_title(self) -> str:
+        cleaned = sanitize_plain_text(self.cleaned_data.get('title'), allow_newlines=False)
+        if not cleaned:
+            raise forms.ValidationError('Please enter a valid book title.')
+        return cleaned
+
+    def clean_author(self) -> str:
+        cleaned = sanitize_plain_text(self.cleaned_data.get('author'), allow_newlines=False)
+        if not cleaned:
+            raise forms.ValidationError('Please enter a valid author name.')
+        return cleaned
+
+    def clean_notes(self) -> str:
+        return sanitize_plain_text(self.cleaned_data.get('notes'))
+
+    def clean_publisher(self) -> str:
+        return sanitize_plain_text(self.cleaned_data.get('publisher'), allow_newlines=False)
+
+    def clean_description(self) -> str:
+        return sanitize_plain_text(self.cleaned_data.get('description'))
+
+    def clean_cover_url(self) -> str:
+        return validate_safe_http_url(self.cleaned_data.get('cover_url'))
+
     def clean_isbn(self) -> str:
         raw_isbn = (self.cleaned_data.get('isbn') or '').strip()
         if not raw_isbn:
@@ -272,3 +334,9 @@ class BookNoteForm(forms.ModelForm):
                 }
             )
         }
+
+    def clean_text(self) -> str:
+        cleaned = sanitize_plain_text(self.cleaned_data.get('text'), allow_newlines=False)
+        if not cleaned:
+            raise forms.ValidationError('Please enter a note without HTML or script tags.')
+        return cleaned

@@ -43,7 +43,7 @@
         <div class="lms-card p-4">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h2 class="h5 font-serif fw-bold mb-0">My Requests</h2>
-                <span class="lms-pill lms-pill-neutral lms-mono">{{ my_requests|length }} total</span>
+                <span class="lms-pill lms-pill-neutral lms-mono">{{ my_requests_total|default:my_requests|length }} total</span>
             </div>
 
             {% if my_requests %}
@@ -77,11 +77,9 @@
                         </div>
                     {% endfor %}
                 </div>
+                {% include 'includes/_pagination.html' with page_obj=page_obj aria_label='Book requests pagination' %}
             {% else %}
-                <div class="text-center py-5 text-body-secondary">
-                    <i class="bi bi-journal-plus fs-2 d-block mb-2"></i>
-                    <p class="mb-0 small">You haven't requested any titles yet. Use the form on the left to suggest one.</p>
-                </div>
+                {% include 'includes/_empty_state.html' with variant='inbox' title='No book requests yet' subtitle="Haven't seen a title you need? Suggest a book using the form on the left." compact=True %}
             {% endif %}
         </div>
     </div>

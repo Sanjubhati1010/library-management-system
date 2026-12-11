@@ -1,0 +1,125 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "Printable Barcode & QR Labels" %} - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+    <div>
+        <div class="lms-eyebrow mb-1">{% trans "Catalog Spine & Shelving Labels" %}</div>
+        <h1 class="h2 font-serif fw-bold mb-1">
+            <i class="bi bi-upc-scan text-warning me-2"></i>{% trans "Printable Barcode / QR Labels" %}
+        </h1>
+        <p class="text-body-secondary small mb-0">
+            {% trans "Select books to generate a printable A4 PDF sheet with QR codes, titles, ISBNs, and shelf locations." %}
+        </p>
+    </div>
+    <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-brass btn-sm px-3">
+        <i class="bi bi-arrow-left me-1"></i>{% trans "Back to Catalog" %}
+    </a>
+</div>
+
+<form method="get" class="lms-card p-3 mb-4">
+    <div class="row g-2 align-items-center">
+        <div class="col-md-10">
+            <label for="labelSearchQuery" class="visually-hidden">Filter books for labels</label>
+            <input
+                type="text"
+                id="labelSearchQuery"
+                name="q"
+                value="{{ query }}"
+                class="form-control"
+                placeholder="Filter by title, author, ISBN, or shelf location..."
+            >
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-lms-primary flex-grow-1">Filter</button>
+            {% if query %}
+                <a href="{% url 'catalog:barcode_labels' %}" class="btn btn-lms-brass" aria-label="Reset label filter">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            {% endif %}
+        </div>
+    </div>
+</form>
+
+<form method="post" class="lms-card p-4" data-allow-resubmit>
+    {% csrf_token %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-lms-brass btn-sm" id="selectAllLabelsBtn">Select All Shown</button>
+            <button type="button" class="btn btn-lms-brass btn-sm" id="clearAllLabelsBtn">Clear</button>
+        </div>
+        <button type="submit" class="btn btn-lms-primary px-4">
+            <i class="bi bi-file-earmark-pdf me-1"></i>{% trans "Generate Labels PDF" %}
+        </button>
+    </div>
+
+    {% if page_obj.object_list %}
+        <div class="lms-table-wrap">
+            <table class="table table-striped table-hover align-middle lms-table lms-table-compact">
+                <thead>
+                    <tr>
+                        <th style="width: 42px;">Pick</th>
+                        <th>Title &amp; Author</th>
+                        <th>ISBN</th>
+                        <th>Shelf Location</th>
+                        <th>Category</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for book in page_obj %}
+                        <tr>
+                            <td>
+                                <input
+                                    type="checkbox"
+                                    name="book_ids"
+                                    value="{{ book.pk }}"
+                                    class="form-check-input label-book-checkbox"
+                                    aria-label="Select {{ book.title }}"
+                                >
+                            </td>
+                            <td>
+                                <div class="fw-semibold small">{{ book.title }}</div>
+                                <div class="small text-body-secondary">{{ book.author }}</div>
+                            </td>
+                            <td class="lms-mono small">{{ book.isbn }}</td>
+                            <td class="lms-mono small">{{ book.shelf_location|default:"—" }}</td>
+                            <td>
+                                {% if book.category %}
+                                    <span class="lms-pill lms-pill-neutral">{{ book.category.name }}</span>
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% include 'includes/_pagination.html' with page_obj=page_obj filter_querystring=filter_querystring aria_label='Labels pagination' %}
+    {% else %}
+        {% include 'includes/_empty_state.html' with variant='shelf' title='No books found' subtitle='Try clearing the filter or add books first.' compact=True %}
+    {% endif %}
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const checkboxes = Array.from(document.querySelectorAll('.label-book-checkbox'));
+    const selectAll = document.getElementById('selectAllLabelsBtn');
+    const clearAll = document.getElementById('clearAllLabelsBtn');
+    if (selectAll) {
+        selectAll.addEventListener('click', function () {
+            checkboxes.forEach((cb) => { cb.checked = true; });
+        });
+    }
+    if (clearAll) {
+        clearAll.addEventListener('click', function () {
+            checkboxes.forEach((cb) => { cb.checked = false; });
+        });
+    }
+})();
+</script>
+{% endblock %}

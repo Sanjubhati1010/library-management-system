@@ -21,7 +21,7 @@
                     <path d="M16 6.5V25.1" stroke="#D4A024" stroke-width="2" stroke-linecap="round"/>
                 </svg>
                 <div>
-                    <div class="font-serif fw-bold lh-sm">LibraryHub &middot; The Reading Room</div>
+                    <div class="font-serif fw-bold lh-sm">LibraryHub &middot; The Living Archive</div>
                     <div class="lms-mono" style="font-size: 0.68rem; letter-spacing: 0.12em; opacity: 0.85;">OFFICIAL BORROWER CARD</div>
                 </div>
             </div>
@@ -75,6 +75,8 @@
                             alt="QR code for {{ member.member_code }}"
                             width="148"
                             height="148"
+                            loading="lazy"
+                            decoding="async"
                         >
                     </div>
                     <div class="small lms-mono fw-semibold" style="color: #1F1B16;">{{ member.member_code }}</div>

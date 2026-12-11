@@ -78,7 +78,15 @@
                         <td class="small">{{ review.comment|default:"—" }}</td>
                         <td class="small text-body-secondary text-nowrap">{{ review.updated_at|date:"M d, Y" }}</td>
                         <td class="text-end">
-                            <form method="post" action="{% url 'catalog:review_delete' review.pk %}" class="d-inline">
+                            <form
+                                method="post"
+                                action="{% url 'catalog:review_delete' review.pk %}"
+                                class="d-inline"
+                                data-lms-confirm="Permanently delete this review on '{{ review.book.title }}'?"
+                                data-lms-confirm-title="Delete Review"
+                                data-lms-confirm-label="Delete Review"
+                                data-lms-confirm-variant="danger"
+                            >
                                 {% csrf_token %}
                                 <input type="hidden" name="next" value="{{ request.get_full_path }}">
                                 <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3">
@@ -89,7 +97,9 @@
                     </tr>
                 {% empty %}
                     <tr>
-                        <td colspan="6" class="text-center text-body-secondary py-5">No reviews found.</td>
+                        <td colspan="6" class="p-4 border-0">
+                            {% include 'includes/_empty_state.html' with variant='reviews' title='No reviews found' subtitle='Reader reviews matching your filters will appear here for moderation.' compact=True %}
+                        </td>
                     </tr>
                 {% endfor %}
             </tbody>

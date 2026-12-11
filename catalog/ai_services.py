@@ -1,8 +1,10 @@
 import json
 import re
+from typing import Any
 
 import requests
 from django.conf import settings
+from django.contrib.auth.models import AbstractBaseUser
 from django.utils import timezone
 
 from .models import Book, BookInsight, BookQuestionLog
@@ -14,7 +16,8 @@ DAILY_BOOK_QUESTION_LIMIT = 10
 class BookAIError(Exception):
     """Friendly error raised when Claude AI cannot fulfill a book request."""
 
-    def __init__(self, message: str, status_code: int = 503, is_rate_limit: bool = False):
+    def __init__(self, message: str, status_code: int = 503, is_rate_limit: bool = False) -> None:
+        """Initialize BookAIError with an HTTP-friendly status code and rate-limit flag."""
         super().__init__(message)
         self.status_code = status_code
         self.is_rate_limit = is_rate_limit
@@ -174,7 +177,7 @@ def get_or_generate_book_insight(book: Book, force_refresh: bool = False) -> Boo
     return insight
 
 
-def get_remaining_questions_today(member) -> int:
+def get_remaining_questions_today(member: AbstractBaseUser | None) -> int:
     """Return how many 'Ask about this book' questions the user still has today."""
     if not member or not getattr(member, 'is_authenticated', False):
         return 0
@@ -185,7 +188,11 @@ def get_remaining_questions_today(member) -> int:
     return max(0, DAILY_BOOK_QUESTION_LIMIT - used)
 
 
-def ask_about_book(book: Book, member, raw_question: str) -> dict:
+def ask_about_book(
+    book: Book,
+    member: AbstractBaseUser | None,
+    raw_question: str,
+) -> dict[str, Any]:
     """Answer a reader question about a book using metadata only, with daily rate limiting."""
     if not is_book_ai_enabled():
         raise BookAIError(

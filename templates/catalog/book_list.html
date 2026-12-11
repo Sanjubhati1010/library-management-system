@@ -7,7 +7,7 @@
 <section class="lms-catalog-hero p-4 p-md-5 mb-4">
     <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-start gap-3 mb-4">
         <div>
-            <div class="lms-eyebrow mb-1">{% trans "The Reading Room Catalog" %}</div>
+            <div class="lms-eyebrow mb-1">{% trans "The Living Archive Catalog" %}</div>
             <h1 class="display-6 fw-bold mb-1">{% trans "Find your next read" %}</h1>
             <p class="text-body-secondary mb-0">
                 Browse {{ page_obj.paginator.count }} volume{{ page_obj.paginator.count|pluralize }} across our collection
@@ -15,6 +15,14 @@
         </div>
         {% if user.is_superuser or user.role == 'admin' or user.role == 'librarian' %}
             <div class="d-flex flex-wrap gap-2">
+                <a href="{% url 'catalog:barcode_labels' %}" class="btn btn-lms-brass btn-sm px-3">
+                    <i class="bi bi-upc-scan me-1"></i>{% trans "Labels PDF" %}
+                </a>
+                {% if user.is_superuser or user.role == 'admin' %}
+                    <a href="{% url 'catalog:bulk_import' %}" class="btn btn-lms-brass btn-sm px-3">
+                        <i class="bi bi-file-earmark-arrow-up me-1"></i>{% trans "Bulk Import" %}
+                    </a>
+                {% endif %}
                 <a href="{% url 'catalog:book_request_manage' %}" class="btn btn-lms-brass btn-sm px-3">
                     <i class="bi bi-inbox me-1"></i>{% trans "Book Requests" %}
                 </a>
@@ -44,6 +52,7 @@
                     <span class="input-group-text border-end-0 bg-transparent">
                         <i class="bi bi-search text-body-secondary"></i>
                     </span>
+                    <label for="searchQuery" class="visually-hidden">{% trans "Search catalog" %}</label>
                     <input
                         type="text"
                         id="searchQuery"
@@ -148,7 +157,10 @@
                                 <img
                                     src="{{ item.cover_image_url }}"
                                     alt="{{ item.title }}"
+                                    width="124"
+                                    height="176"
                                     loading="lazy"
+                                    decoding="async"
                                     class="w-100 h-100 object-fit-cover"
                                     onload="this.parentElement.classList.remove('lms-skeleton-img')"
                                     onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none'); this.parentElement.classList.remove('lms-skeleton-img');"
@@ -185,7 +197,10 @@
                                 <img
                                     src="{{ item.cover_image_url }}"
                                     alt="{{ item.title }}"
+                                    width="124"
+                                    height="176"
                                     loading="lazy"
+                                    decoding="async"
                                     class="w-100 h-100 object-fit-cover"
                                     onload="this.parentElement.classList.remove('lms-skeleton-img')"
                                     onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none'); this.parentElement.classList.remove('lms-skeleton-img');"
@@ -219,7 +234,10 @@
                             <img
                                 src="{{ book.cover_image_url }}"
                                 alt="{{ book.title }}"
+                                width="240"
+                                height="235"
                                 loading="lazy"
+                                decoding="async"
                                 class="w-100 h-100 object-fit-cover"
                                 onload="this.parentElement.classList.remove('lms-skeleton-img')"
                                 onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none'); this.parentElement.classList.remove('lms-skeleton-img');"

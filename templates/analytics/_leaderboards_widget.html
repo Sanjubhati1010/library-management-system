@@ -21,11 +21,11 @@
                                     #{{ forloop.counter }}
                                 </span>
                                 <span class="lms-avatar-circle" style="width: 32px; height: 32px; font-size: 0.78rem;">
-                                    {{ reader.first_name|default:reader.username|slice:":1"|upper }}{{ reader.last_name|slice:":1"|upper }}
+                                    {{ reader.public_avatar }}
                                 </span>
                                 <div class="min-w-0">
-                                    <div class="fw-semibold small text-truncate">{{ reader.get_full_name|default:reader.username }}</div>
-                                    <div class="text-body-secondary lms-mono" style="font-size: 0.7rem;">{{ reader.member_code|default:reader.username }}</div>
+                                    <div class="fw-semibold small text-truncate">{{ reader.public_display_name }}</div>
+                                    <div class="text-body-secondary lms-mono" style="font-size: 0.7rem;">{{ reader.public_sublabel }}</div>
                                 </div>
                             </div>
                             <span class="lms-pill lms-pill-success lms-mono text-nowrap">
@@ -61,11 +61,11 @@
                                     #{{ forloop.counter }}
                                 </span>
                                 <span class="lms-avatar-circle" style="width: 32px; height: 32px; font-size: 0.78rem;">
-                                    {{ reader.first_name|default:reader.username|slice:":1"|upper }}{{ reader.last_name|slice:":1"|upper }}
+                                    {{ reader.public_avatar }}
                                 </span>
                                 <div class="min-w-0">
-                                    <div class="fw-semibold small text-truncate">{{ reader.get_full_name|default:reader.username }}</div>
-                                    <div class="text-body-secondary lms-mono" style="font-size: 0.7rem;">{{ reader.member_code|default:reader.username }}</div>
+                                    <div class="fw-semibold small text-truncate">{{ reader.public_display_name }}</div>
+                                    <div class="text-body-secondary lms-mono" style="font-size: 0.7rem;">{{ reader.public_sublabel }}</div>
                                 </div>
                             </div>
                             <span class="lms-pill lms-pill-warning lms-mono text-nowrap">
@@ -101,11 +101,11 @@
                                     #{{ forloop.counter }}
                                 </span>
                                 <span class="lms-avatar-circle" style="width: 32px; height: 32px; font-size: 0.78rem;">
-                                    {{ donor.first_name|default:donor.username|slice:":1"|upper }}{{ donor.last_name|slice:":1"|upper }}
+                                    {{ donor.public_avatar }}
                                 </span>
                                 <div class="min-w-0">
-                                    <div class="fw-semibold small text-truncate">{{ donor.get_full_name|default:donor.username }}</div>
-                                    <div class="text-body-secondary lms-mono" style="font-size: 0.7rem;">{{ donor.member_code|default:donor.username }}</div>
+                                    <div class="fw-semibold small text-truncate">{{ donor.public_display_name }}</div>
+                                    <div class="text-body-secondary lms-mono" style="font-size: 0.7rem;">{{ donor.public_sublabel }}</div>
                                 </div>
                             </div>
                             <span class="lms-pill lms-pill-success lms-mono text-nowrap">

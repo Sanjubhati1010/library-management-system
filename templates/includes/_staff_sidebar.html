@@ -153,6 +153,24 @@
                 <i class="bi bi-plus-square"></i>
                 <span class="lms-sidebar-label">{% trans "Add Book" %}</span>
             </a>
+            {% if user.is_superuser or user.role == 'admin' %}
+                <a
+                    href="{% url 'catalog:bulk_import' %}"
+                    class="lms-drawer-link {% if request.resolver_match.url_name == 'bulk_import' %}is-active{% endif %}"
+                    title="{% trans 'Bulk Import' %}"
+                >
+                    <i class="bi bi-file-earmark-arrow-up"></i>
+                    <span class="lms-sidebar-label">{% trans "Bulk Import" %}</span>
+                </a>
+            {% endif %}
+            <a
+                href="{% url 'catalog:barcode_labels' %}"
+                class="lms-drawer-link {% if request.resolver_match.url_name == 'barcode_labels' %}is-active{% endif %}"
+                title="{% trans 'Barcode Labels' %}"
+            >
+                <i class="bi bi-upc-scan"></i>
+                <span class="lms-sidebar-label">{% trans "Barcode Labels" %}</span>
+            </a>
             <a
                 href="{% url 'catalog:category_list' %}"
                 class="lms-drawer-link {% if 'category' in request.resolver_match.url_name %}is-active{% endif %}"
@@ -255,6 +273,14 @@
                     <span class="lms-sidebar-label">{% trans "Django Admin" %}</span>
                 </a>
             {% endif %}
+            <a
+                href="{% url 'help_faq' %}"
+                class="lms-drawer-link {% if request.resolver_match.url_name == 'help_faq' or request.resolver_match.url_name == 'help' %}is-active{% endif %}"
+                title="{% trans 'Help & FAQ' %}"
+            >
+                <i class="bi bi-question-circle"></i>
+                <span class="lms-sidebar-label">{% trans "Help & FAQ" %}</span>
+            </a>
         </div>
     </div>
 </nav>

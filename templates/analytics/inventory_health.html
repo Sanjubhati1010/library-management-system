@@ -96,6 +96,7 @@
                 </tbody>
             </table>
         </div>
+        {% include 'includes/_pagination.html' with page_obj=never_borrowed param_name='nb_page' aria_label='Never borrowed pagination' %}
     {% else %}
         <p class="small text-body-secondary mb-0">Every book in the catalog has been borrowed at least once.</p>
     {% endif %}
@@ -146,6 +147,7 @@
                 </tbody>
             </table>
         </div>
+        {% include 'includes/_pagination.html' with page_obj=stale_books param_name='stale_page' aria_label='Dormant books pagination' %}
     {% else %}
         <p class="small text-body-secondary mb-0">No dormant books found older than 6 months.</p>
     {% endif %}
@@ -200,6 +202,7 @@
                 </tbody>
             </table>
         </div>
+        {% include 'includes/_pagination.html' with page_obj=low_availability param_name='low_page' aria_label='Low availability pagination' %}
     {% else %}
         <p class="small text-body-secondary mb-0">All books currently have healthy copy availability.</p>
     {% endif %}

@@ -251,6 +251,10 @@
                                             <img
                                                 src="{{ pick.book.cover_image_url }}"
                                                 alt="{{ pick.book.title }}"
+                                                width="210"
+                                                height="295"
+                                                loading="lazy"
+                                                decoding="async"
                                                 class="w-100 h-100 object-fit-cover"
                                                 onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');"
                                             >

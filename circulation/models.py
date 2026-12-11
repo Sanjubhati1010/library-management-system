@@ -30,7 +30,7 @@ class Issue(models.Model):
     )
     issue_date = models.DateField(auto_now_add=True)
     due_date = models.DateField()
-    return_date = models.DateField(null=True, blank=True)
+    return_date = models.DateField(null=True, blank=True, db_index=True)
     fine_amount = models.DecimalField(
         max_digits=8,
         decimal_places=2,
@@ -53,6 +53,12 @@ class Issue(models.Model):
 
     class Meta:
         ordering = ['-issue_date', '-id']
+        indexes = [
+            models.Index(fields=['member'], name='circ_issue_member_idx'),
+            models.Index(fields=['book'], name='circ_issue_book_idx'),
+            models.Index(fields=['return_date'], name='circ_issue_ret_idx'),
+            models.Index(fields=['member', 'return_date'], name='circ_issue_mem_ret_idx'),
+        ]
 
     @property
     def is_returned(self) -> bool:
@@ -107,12 +113,17 @@ class Reservation(models.Model):
         max_length=20,
         choices=Status.choices,
         default=Status.WAITING,
+        db_index=True,
     )
     notified_at = models.DateTimeField(null=True, blank=True)
     expires_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ['reserved_on', 'id']
+        indexes = [
+            models.Index(fields=['status'], name='circ_res_status_idx'),
+            models.Index(fields=['book', 'status'], name='circ_res_book_status_idx'),
+        ]
 
     @property
     def queue_position(self) -> int | None:

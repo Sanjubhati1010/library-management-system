@@ -3,7 +3,9 @@ from decimal import Decimal
 from django import forms
 from django.utils import timezone
 
-from .models import BlindDatePick, Issue, Room, RoomBooking
+from config.security import sanitize_plain_text
+
+from .models import BlindDatePick, Issue, Room
 
 
 class IssueBookForm(forms.Form):
@@ -47,6 +49,12 @@ class ReturnBookForm(forms.Form):
         ),
     )
 
+    def clean_reader_note(self) -> str:
+        return sanitize_plain_text(self.cleaned_data.get('reader_note'), allow_newlines=False)[:200]
+
+    def clean_time_capsule_message(self) -> str:
+        return sanitize_plain_text(self.cleaned_data.get('time_capsule_message'))[:1000]
+
 
 class LostDamagedForm(forms.Form):
     """Form for marking an active issue as Lost or Damaged with charges and notes."""
@@ -82,6 +90,9 @@ class LostDamagedForm(forms.Form):
             }
         ),
     )
+
+    def clean_notes(self) -> str:
+        return sanitize_plain_text(self.cleaned_data.get('notes'))
 
 
 class RoomForm(forms.ModelForm):
@@ -123,6 +134,9 @@ class RoomBookingForm(forms.Form):
             attrs={'class': 'form-control', 'placeholder': 'Solo study, exam prep, group review (optional)'}
         ),
     )
+
+    def clean_purpose(self) -> str:
+        return sanitize_plain_text(self.cleaned_data.get('purpose'), allow_newlines=False)[:200]
 
 
 class BlindDateRequestForm(forms.Form):

@@ -17,7 +17,10 @@
                 <img
                     src="{{ book.cover_image_url }}"
                     alt="{{ book.title }}"
+                    width="260"
+                    height="360"
                     loading="lazy"
+                    decoding="async"
                     class="w-100 h-100 object-fit-cover"
                     onload="this.parentElement.classList.remove('lms-skeleton-img')"
                     onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none'); this.parentElement.classList.remove('lms-skeleton-img');"
@@ -582,10 +585,10 @@
                                             <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                                                 <div class="d-flex align-items-center gap-2">
                                                     <span class="lms-avatar-circle">
-                                                        {{ review.member.first_name|default:review.member.username|slice:":1"|upper }}{{ review.member.last_name|slice:":1"|upper }}
+                                                        {{ review.public_avatar }}
                                                     </span>
                                                     <div>
-                                                        <div class="fw-semibold small">{{ review.member.get_full_name|default:review.member.username }}</div>
+                                                        <div class="fw-semibold small">{{ review.public_author }}</div>
                                                         <div class="text-body-secondary lms-mono" style="font-size: 0.72rem;">
                                                             {{ review.updated_at|date:"M d, Y" }}
                                                         </div>
@@ -599,7 +602,7 @@
                                                         <form method="post" action="{% url 'catalog:review_delete' review.pk %}" class="d-inline">
                                                             {% csrf_token %}
                                                             <input type="hidden" name="next" value="{% url 'catalog:book_detail' book.pk %}?tab=reviews">
-                                                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill" title="Delete review" aria-label="Delete review by {{ review.member.username }}">
+                                                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill" title="Delete review" aria-label="Delete review by {{ review.public_author }}">
                                                                 <i class="bi bi-trash"></i>
                                                             </button>
                                                         </form>
@@ -843,7 +846,10 @@
                         <img
                             src="{{ item.cover_image_url }}"
                             alt="{{ item.title }}"
+                            width="124"
+                            height="176"
                             loading="lazy"
+                            decoding="async"
                             class="w-100 h-100 object-fit-cover"
                             onload="this.parentElement.classList.remove('lms-skeleton-img')"
                             onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none'); this.parentElement.classList.remove('lms-skeleton-img');"
@@ -871,7 +877,10 @@
                         <img
                             src="{{ item.cover_image_url }}"
                             alt="{{ item.title }}"
+                            width="124"
+                            height="176"
                             loading="lazy"
+                            decoding="async"
                             class="w-100 h-100 object-fit-cover"
                             onload="this.parentElement.classList.remove('lms-skeleton-img')"
                             onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none'); this.parentElement.classList.remove('lms-skeleton-img');"
@@ -901,7 +910,10 @@
                         <img
                             src="{{ item.cover_image_url }}"
                             alt="{{ item.title }}"
+                            width="124"
+                            height="176"
                             loading="lazy"
+                            decoding="async"
                             class="w-100 h-100 object-fit-cover"
                             onload="this.parentElement.classList.remove('lms-skeleton-img')"
                             onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none'); this.parentElement.classList.remove('lms-skeleton-img');"

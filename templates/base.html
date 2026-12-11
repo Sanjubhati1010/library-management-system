@@ -145,13 +145,19 @@
                             <span>&middot;</span>
                             <span>The Living Archive</span>
                         </div>
-                        <div>
-                            {% if user.is_authenticated %}
-                                Signed in as <span class="fw-medium text-body">{{ user.username }}</span>
-                                <span class="lms-mono">({% if user.is_superuser %}Admin{% else %}{{ user.get_role_display }}{% endif %})</span>
-                            {% else %}
-                                Living Archive Guest Session
-                            {% endif %}
+                        <div class="d-flex align-items-center gap-3 small">
+                            <a href="{% url 'help_faq' %}" class="text-decoration-none">
+                                <i class="bi bi-question-circle me-1"></i>{% trans "Help & FAQ" %}
+                            </a>
+                            <span aria-hidden="true">&middot;</span>
+                            <div>
+                                {% if user.is_authenticated %}
+                                    Signed in as <span class="fw-medium text-body">{{ user.username }}</span>
+                                    <span class="lms-mono">({% if user.is_superuser %}Admin{% else %}{{ user.get_role_display }}{% endif %})</span>
+                                {% else %}
+                                    Living Archive Guest Session
+                                {% endif %}
+                            </div>
                         </div>
                     </div>
                 </footer>
@@ -161,42 +167,73 @@
         </div>
     {% endif %}
 
-    {% if messages or stamp_slip %}
-        <div class="toast-container position-fixed bottom-0 end-0 p-3 d-print-none" style="z-index: 1080;" aria-live="polite" aria-atomic="true">
-            {% if stamp_slip %}
-                <div class="toast show lms-stamp-slip-card mb-2" id="lmsStampSlipToast" role="status" aria-live="polite" data-bs-delay="5500">
-                    <div class="d-flex justify-content-between align-items-center gap-3">
-                        <div>
-                            <div class="lms-mono fw-bold" style="font-size: 0.65rem; letter-spacing: 0.1em;">ARCHIVE SLIP</div>
-                            <div class="lms-mono text-truncate" style="font-size: 0.72rem; max-width: 210px;">{{ stamp_slip.meta }}</div>
-                        </div>
-                        <span class="lms-stamp lms-stamp-{{ stamp_slip.variant }} lms-stamp-thump">{{ stamp_slip.label }}</span>
+    <div
+        id="lmsToastContainer"
+        class="toast-container position-fixed bottom-0 end-0 p-3 d-print-none"
+        style="z-index: 1085;"
+        aria-live="polite"
+        aria-atomic="true"
+    >
+        {% if stamp_slip %}
+            <div class="toast show lms-stamp-slip-card mb-2" id="lmsStampSlipToast" role="status" aria-live="polite" data-bs-delay="5500">
+                <div class="d-flex justify-content-between align-items-center gap-3">
+                    <div>
+                        <div class="lms-mono fw-bold" style="font-size: 0.65rem; letter-spacing: 0.1em;">ARCHIVE SLIP</div>
+                        <div class="lms-mono text-truncate" style="font-size: 0.72rem; max-width: 210px;">{{ stamp_slip.meta }}</div>
+                    </div>
+                    <span class="lms-stamp lms-stamp-{{ stamp_slip.variant }} lms-stamp-thump">{{ stamp_slip.label }}</span>
+                </div>
+            </div>
+        {% endif %}
+        {% for message in messages %}
+            {% with tag=message.tags|default:'info' %}
+                <div
+                    class="toast show lms-toast lms-toast-{% if tag == 'error' %}danger{% else %}{{ tag }}{% endif %}"
+                    role="alert"
+                    aria-live="assertive"
+                    aria-atomic="true"
+                    data-bs-delay="5500"
+                >
+                    <div class="toast-header bg-transparent border-bottom">
+                        <i class="bi {% if tag == 'error' or tag == 'danger' %}bi-exclamation-triangle-fill text-danger{% elif tag == 'warning' %}bi-exclamation-circle-fill text-warning{% elif tag == 'success' %}bi-check-circle-fill text-success{% else %}bi-info-circle-fill text-primary{% endif %} me-2"></i>
+                        <strong class="me-auto font-serif small">LibraryHub</strong>
+                        <small class="lms-mono text-body-secondary">now</small>
+                        <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+                    </div>
+                    <div class="toast-body small">
+                        {{ message }}
                     </div>
                 </div>
-            {% endif %}
-            {% for message in messages %}
-                {% with tag=message.tags|default:'info' %}
-                    <div
-                        class="toast show lms-toast lms-toast-{% if tag == 'error' %}danger{% else %}{{ tag }}{% endif %}"
-                        role="alert"
-                        aria-live="assertive"
-                        aria-atomic="true"
-                        data-bs-delay="5500"
-                    >
-                        <div class="toast-header bg-transparent border-bottom">
-                            <i class="bi {% if tag == 'error' or tag == 'danger' %}bi-exclamation-triangle-fill text-danger{% elif tag == 'warning' %}bi-exclamation-circle-fill text-warning{% elif tag == 'success' %}bi-check-circle-fill text-success{% else %}bi-info-circle-fill text-primary{% endif %} me-2"></i>
-                            <strong class="me-auto font-serif small">LibraryHub</strong>
-                            <small class="lms-mono text-body-secondary">now</small>
-                            <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
-                        </div>
-                        <div class="toast-body small">
-                            {{ message }}
-                        </div>
-                    </div>
-                {% endwith %}
-            {% endfor %}
+            {% endwith %}
+        {% endfor %}
+    </div>
+
+    <!-- Reusable Confirmation Dialog for Destructive / High-Impact Actions -->
+    <div
+        class="modal fade d-print-none"
+        id="lmsConfirmModal"
+        tabindex="-1"
+        aria-labelledby="lmsConfirmTitle"
+        aria-hidden="true"
+    >
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content lms-card border">
+                <div class="modal-header border-bottom">
+                    <h2 class="h5 modal-title font-serif fw-bold mb-0" id="lmsConfirmTitle">
+                        <i class="bi bi-exclamation-triangle text-warning me-2"></i>{% trans "Confirm Action" %}
+                    </h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Close' %}"></button>
+                </div>
+                <div class="modal-body small text-body-secondary" id="lmsConfirmMessage">
+                    {% trans "Are you sure you want to continue?" %}
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-lms-brass btn-sm px-3" data-bs-dismiss="modal">{% trans "Cancel" %}</button>
+                    <button type="button" class="btn btn-danger btn-sm px-4" id="lmsConfirmAcceptBtn">{% trans "Confirm" %}</button>
+                </div>
+            </div>
         </div>
-    {% endif %}
+    </div>
 
     <script
         src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
@@ -296,6 +333,9 @@
     <script src="{% static 'js/motion.js' %}" defer></script>
     {% if user.is_authenticated %}
         {% include 'includes/_command_palette.html' %}
+        {% if user.role == 'member' and not user.is_superuser %}
+            {% include 'includes/_member_onboarding.html' %}
+        {% endif %}
     {% endif %}
     {% include 'chatbot/_widget.html' %}
     {% block extra_js %}{% endblock %}

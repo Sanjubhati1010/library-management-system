@@ -12,6 +12,8 @@ urlpatterns = [
     path('history/', views.issue_history_view, name='issue_history'),
     path('issues/<int:pk>/renew/', views.renew_issue_view, name='renew_issue'),
     path('issues/<int:pk>/pay-fine/', views.mark_fine_paid_view, name='mark_fine_paid'),
+    path('issues/<int:pk>/pay-demo/', views.pay_fine_demo_view, name='pay_fine_demo'),
+    path('issues/<int:pk>/receipt/', views.fine_receipt_pdf_view, name='fine_receipt_pdf'),
     path('issues/<int:pk>/waive-fine/', views.waive_fine_view, name='waive_fine'),
     path('issues/<int:pk>/condition/', views.report_lost_damaged_view, name='report_lost_damaged'),
     # Reservations, Wishlist & Notifications

@@ -71,6 +71,7 @@
             html += `
                 <button
                     type="button"
+                    id="lmsCmdOpt-${idx}"
                     class="lms-cmd-item ${idx === activeIndex ? 'is-selected' : ''}"
                     role="option"
                     aria-selected="${idx === activeIndex ? 'true' : 'false'}"
@@ -137,6 +138,11 @@
         html += renderGroup('Workspace', matchedUtilities, cursor);
 
         resultsEl.innerHTML = html;
+        if (currentItems.length) {
+            inputEl.setAttribute('aria-activedescendant', `lmsCmdOpt-${activeIndex}`);
+        } else {
+            inputEl.removeAttribute('aria-activedescendant');
+        }
         bindRowEvents();
     }
 
@@ -161,8 +167,11 @@
             const selected = idx === activeIndex;
             el.classList.toggle('is-selected', selected);
             el.setAttribute('aria-selected', selected ? 'true' : 'false');
-            if (selected && scrollIntoView) {
-                el.scrollIntoView({ block: 'nearest' });
+            if (selected) {
+                inputEl.setAttribute('aria-activedescendant', el.id);
+                if (scrollIntoView) {
+                    el.scrollIntoView({ block: 'nearest' });
+                }
             }
         });
     }
@@ -237,6 +246,12 @@
         } else if (e.key === 'ArrowUp') {
             e.preventDefault();
             setActiveIndex(activeIndex - 1, true);
+        } else if (e.key === 'Home') {
+            e.preventDefault();
+            setActiveIndex(0, true);
+        } else if (e.key === 'End') {
+            e.preventDefault();
+            setActiveIndex(currentItems.length - 1, true);
         } else if (e.key === 'Enter') {
             if (currentItems.length) {
                 e.preventDefault();

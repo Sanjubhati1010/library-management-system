@@ -26,6 +26,7 @@ class BookListAPIView(generics.ListAPIView):
 
     serializer_class = BookSerializer
     permission_classes = [IsAuthenticatedReadOnly]
+    throttle_scope = 'search'
 
     def get_queryset(self):
         qs = (

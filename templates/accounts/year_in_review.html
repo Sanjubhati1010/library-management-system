@@ -1,0 +1,168 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "Your Reading Year" %} · {{ review.year }} - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <div class="lms-eyebrow">{% trans "Personal Archive Digest" %}</div>
+        <h1 class="h3 font-serif fw-bold mb-1">
+            {% trans "Your Reading Year" %} <span class="lms-mono text-warning">{{ review.year }}</span>
+        </h1>
+        <p class="text-body-secondary mb-0 small">
+            {% trans "A shareable summary of everything you borrowed, finished, and unlocked." %}
+        </p>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        {% if review.available_years|length > 1 %}
+            <form method="get" class="d-flex align-items-center gap-2">
+                <label for="yearSelect" class="small text-body-secondary lms-mono mb-0">{% trans "Year" %}</label>
+                <select id="yearSelect" name="year" class="form-select form-select-sm lms-mono" onchange="this.form.submit()">
+                    {% for yr in review.available_years %}
+                        <option value="{{ yr }}" {% if yr == review.year %}selected{% endif %}>{{ yr }}</option>
+                    {% endfor %}
+                </select>
+            </form>
+        {% endif %}
+        <a
+            href="{% url 'accounts:year_in_review_download' %}?year={{ review.year }}"
+            class="btn btn-lms-primary btn-sm"
+            download="libraryhub-reading-year-{{ review.year }}.png"
+        >
+            <i class="bi bi-download me-1"></i> {% trans "Download PNG Card" %}
+        </a>
+        <a href="{% url 'accounts:member_dashboard' %}" class="btn btn-lms-brass btn-sm">
+            <i class="bi bi-arrow-left me-1"></i> {% trans "My Shelf" %}
+        </a>
+    </div>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-xl-9">
+        <article class="lms-card p-4 p-md-5 position-relative" aria-label="{% trans 'Shareable reading year card' %}">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 pb-4 mb-4 border-bottom">
+                <div>
+                    <div class="lms-mono text-warning small fw-semibold mb-2">
+                        LIBRARYHUB · THE LIVING ARCHIVE · {{ review.year }}
+                    </div>
+                    <h2 class="display-6 font-serif fw-bold mb-1">{{ review.member_name }}</h2>
+                    <div class="d-flex flex-wrap align-items-center gap-2 small text-body-secondary lms-mono">
+                        <span>{{ review.member_code }}</span>
+                        <span>&middot;</span>
+                        <span class="lms-pill {% if user.membership_plan == 'premium' %}lms-pill-warning{% else %}lms-pill-neutral{% endif %}">
+                            {{ review.plan_label }} {% trans "Plan" %}
+                        </span>
+                    </div>
+                </div>
+                <span class="lms-stamp lms-stamp-available">
+                    {{ review.year }} {% trans "DIGEST" %}
+                </span>
+            </div>
+
+            <div class="row g-3 mb-4">
+                <div class="col-sm-6">
+                    <div class="p-4 rounded-3 border bg-body-tertiary h-100">
+                        <div class="lms-eyebrow text-warning">{% trans "Books Read" %}</div>
+                        <div class="display-5 fw-bold lms-mono my-1">{{ review.books_read }}</div>
+                        <div class="small text-body-secondary lms-mono">
+                            {{ review.pages_read }} {% trans "pages" %} &middot; {{ review.ontime_rate }}% {% trans "on time" %}
+                        </div>
+                    </div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="p-4 rounded-3 border bg-body-tertiary h-100">
+                        <div class="lms-eyebrow text-info">{% trans "Favourite Category" %}</div>
+                        <div class="h3 font-serif fw-bold my-2 text-truncate">{{ review.favourite_category }}</div>
+                        <div class="small text-body-secondary lms-mono">
+                            {{ review.favourite_category_count }} {% trans "volume(s) borrowed" %}
+                        </div>
+                    </div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="p-4 rounded-3 border bg-body-tertiary h-100">
+                        <div class="lms-eyebrow text-danger">{% trans "Longest Streak" %}</div>
+                        <div class="display-5 fw-bold lms-mono my-1">
+                            {{ review.longest_streak_days }} <span class="fs-5 fw-normal">{% trans "days" %}</span>
+                        </div>
+                        <div class="small text-body-secondary lms-mono">
+                            {% trans "Longest contiguous active reading span" %}
+                        </div>
+                    </div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="p-4 rounded-3 border bg-body-tertiary h-100">
+                        <div class="lms-eyebrow text-warning">{% trans "Top Badge" %}</div>
+                        <div class="h3 font-serif fw-bold my-2">{{ review.top_badge }}</div>
+                        <div class="small text-body-secondary lms-mono">
+                            {{ review.top_badge_desc }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-4 rounded-3 border bg-body-tertiary">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h3 class="h6 lms-eyebrow mb-0">{% trans "Highlighted Returns" %}</h3>
+                    <span class="lms-mono small text-body-secondary">
+                        {{ review.earned_badges_count }} {% trans "badge(s) earned" %}
+                    </span>
+                </div>
+                {% if review.top_books %}
+                    <div class="row g-2">
+                        {% for book in review.top_books %}
+                            <div class="col-md-6">
+                                <a href="{% url 'catalog:book_detail' book.pk %}" class="d-flex align-items-center gap-3 p-2 rounded-3 border bg-body text-decoration-none">
+                                    <span class="lms-mono text-warning fw-bold">0{{ forloop.counter }}</span>
+                                    <div class="min-w-0">
+                                        <div class="fw-semibold small text-body text-truncate">{{ book.title }}</div>
+                                        <div class="text-body-secondary text-truncate" style="font-size: 0.76rem;">{{ book.author }}</div>
+                                    </div>
+                                </a>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    {% include 'includes/_empty_state.html' with variant='books' title='No finished books recorded yet' subtitle='Borrow and return books to populate your Year in Review highlights.' cta_url=catalog_url cta_label='Browse Catalog' compact=True %}
+                {% endif %}
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-4 mt-4 border-top">
+                <span class="lms-mono small text-body-secondary">
+                    {% trans "Downloadable PNG card ready for sharing (1080×1350px)" %}
+                </span>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="copyYearSummaryBtn">
+                        <i class="bi bi-clipboard me-1"></i> {% trans "Copy Summary" %}
+                    </button>
+                    <a
+                        href="{% url 'accounts:year_in_review_download' %}?year={{ review.year }}"
+                        class="btn btn-lms-primary btn-sm"
+                        download="libraryhub-reading-year-{{ review.year }}.png"
+                    >
+                        <i class="bi bi-image me-1"></i> {% trans "Download Image" %}
+                    </a>
+                </div>
+            </div>
+        </article>
+    </div>
+</div>
+
+<script>
+(function () {
+    const btn = document.getElementById('copyYearSummaryBtn');
+    if (!btn) return;
+    btn.addEventListener('click', async function () {
+        const text = "My {{ review.year }} Reading Year at LibraryHub: {{ review.books_read }} book(s) read, top category {{ review.favourite_category|escapejs }}, {{ review.longest_streak_days }}-day reading streak, Top Badge: {{ review.top_badge|escapejs }}!";
+        try {
+            await navigator.clipboard.writeText(text);
+            if (typeof window.showLmsToast === 'function') {
+                window.showLmsToast('Reading Year summary copied to clipboard!', 'success');
+            }
+        } catch (err) {
+            // Clipboard unavailable
+        }
+    });
+})();
+</script>
+{% endblock %}

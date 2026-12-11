@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'libraryhub-reading-room-v1';
+const CACHE_VERSION = '{{ sw_cache_version|default:"libraryhub-archive-v2"|escapejs }}';
 const OFFLINE_URL = '/offline/';
 const PRECACHE_ASSETS = [
   OFFLINE_URL,
@@ -39,29 +39,28 @@ self.addEventListener('fetch', function (event) {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Navigation requests: network first with offline fallback page
-  if (req.mode === 'navigate') {
+  // Navigation / HTML pages: always bypass HTTP cache to avoid serving stale pages after updates
+  if (req.mode === 'navigate' || (req.headers.get('accept') || '').includes('text/html')) {
     event.respondWith(
-      fetch(req).catch(function () {
+      fetch(new Request(req, { cache: 'no-store' })).catch(function () {
         return caches.match(OFFLINE_URL);
       })
     );
     return;
   }
 
-  // Static files & manifest: cache first, updating from network when available
+  // Versioned static assets & manifest: stale-while-revalidate within current CACHE_VERSION
   if (url.pathname.startsWith('/static/') || url.pathname === '/manifest.json') {
     event.respondWith(
-      caches.match(req).then(function (cached) {
-        if (cached) return cached;
-        return fetch(req).then(function (networkResp) {
-          if (networkResp && networkResp.ok) {
-            const clone = networkResp.clone();
-            caches.open(CACHE_VERSION).then(function (cache) {
-              cache.put(req, clone);
-            });
-          }
-          return networkResp;
+      caches.open(CACHE_VERSION).then(function (cache) {
+        return cache.match(req).then(function (cached) {
+          const networkFetch = fetch(req).then(function (networkResp) {
+            if (networkResp && networkResp.ok) {
+              cache.put(req, networkResp.clone());
+            }
+            return networkResp;
+          });
+          return cached || networkFetch;
         });
       })
     );

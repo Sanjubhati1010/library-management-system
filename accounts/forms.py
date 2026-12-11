@@ -5,6 +5,8 @@ from django.contrib.auth.forms import (
     UserCreationForm,
 )
 
+from config.security import sanitize_plain_text
+
 from .models import ReadingGoal, User
 
 
@@ -33,6 +35,14 @@ class CustomAuthenticationForm(AuthenticationForm):
             },
         )
         self.fields['username'].widget.attrs['autofocus'] = True
+
+    def confirm_login_allowed(self, user):
+        super().confirm_login_allowed(user)
+        if getattr(user, 'role', '') == User.Role.MEMBER and not getattr(user, 'is_active_member', True):
+            raise forms.ValidationError(
+                'Your library membership is deactivated. Please contact a librarian to reactivate it.',
+                code='inactive_member',
+            )
 
 
 class MemberRegistrationForm(UserCreationForm):
@@ -251,7 +261,8 @@ class ReadingTwinSettingsForm(forms.ModelForm):
         }
 
     def clean_reading_twin_nickname(self) -> str:
-        return (self.cleaned_data.get('reading_twin_nickname') or '').strip()
+        raw = self.cleaned_data.get('reading_twin_nickname') or ''
+        return sanitize_plain_text(raw, allow_newlines=False)[:40]
 
     def clean(self):
         cleaned = super().clean()
@@ -263,3 +274,21 @@ class ReadingTwinSettingsForm(forms.ModelForm):
                 'Please choose an anonymous nickname to turn on Reading Twins.',
             )
         return cleaned
+
+
+class MemberPlanForm(forms.ModelForm):
+    """Admin-only form to switch a member between Basic and Premium plans and set expiry date."""
+
+    class Meta:
+        model = User
+        fields = ('membership_plan', 'membership_expires_at')
+        labels = {
+            'membership_plan': 'Membership Plan',
+            'membership_expires_at': 'Plan Expiry Date (optional)',
+        }
+        widgets = {
+            'membership_plan': forms.Select(attrs={'class': 'form-select form-select-sm'}),
+            'membership_expires_at': forms.DateInput(
+                attrs={'class': 'form-control form-control-sm', 'type': 'date'}
+            ),
+        }

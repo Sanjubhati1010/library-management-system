@@ -20,6 +20,7 @@
                 name="q"
                 value="{{ query }}"
                 class="form-control"
+                aria-label="Search overdue loans"
                 placeholder="Search overdue loans by book, ISBN, member, or code..."
             >
         </div>
@@ -72,7 +73,7 @@
                                     <input type="hidden" name="next" value="{{ request.get_full_path }}">
                                     <button
                                         type="submit"
-                                        class="btn btn-outline-dark btn-sm rounded-pill px-3"
+                                        class="btn btn-lms-brass btn-sm rounded-pill px-3"
                                         {% if issue.renewed or issue.has_active_reservation %}disabled{% endif %}
                                     >
                                         Renew

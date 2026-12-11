@@ -6,6 +6,9 @@ app_name = 'catalog'
 
 urlpatterns = [
     path('', views.book_list_view, name='book_list'),
+    path('import/', views.bulk_import_books_view, name='bulk_import'),
+    path('import/sample/', views.bulk_import_sample_view, name='bulk_import_sample'),
+    path('labels/', views.barcode_labels_view, name='barcode_labels'),
     path('books/add/', views.book_create_view, name='book_create'),
     path('books/<int:pk>/', views.book_detail_view, name='book_detail'),
     path('books/<int:pk>/review/', views.book_review_submit_view, name='book_review'),

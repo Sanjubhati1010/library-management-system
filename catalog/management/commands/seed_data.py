@@ -340,7 +340,7 @@ class Command(BaseCommand):
             rating_pool = rating_pool[:total_reviews]
             rng.shuffle(rating_pool)
 
-            for (book, member), rating in zip(selected_review_pairs, rating_pool):
+            for (book, member), rating in zip(selected_review_pairs, rating_pool, strict=True):
                 comment = rng.choice(REVIEW_COMMENTS[rating])
                 review = BookReview.objects.create(
                     book=book,

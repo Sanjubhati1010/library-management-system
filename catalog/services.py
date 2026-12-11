@@ -1,11 +1,14 @@
 import re
 from dataclasses import dataclass
+from typing import Any
 
+from django.contrib.auth.models import AbstractBaseUser
 from django.core.exceptions import ValidationError
-from django.db.models import Count
+from django.db.models import Count, QuerySet
 from django.utils import timezone
 
 from circulation.models import Issue
+from config.security import sanitize_plain_text
 
 from .models import Book, BookNote
 
@@ -364,7 +367,7 @@ def _score_book(book: Book, parsed: ParsedSmartQuery) -> tuple[int, list[str]]:
     return score, chips[:4]
 
 
-def smart_search_books(queryset, query: str) -> tuple[list[Book], ParsedSmartQuery]:
+def smart_search_books(queryset: QuerySet[Book], query: str) -> tuple[list[Book], ParsedSmartQuery]:
     """
     Filter and rank `queryset` using natural-language keyword, synonym, and attribute scoring.
     Each matching Book receives `book.match_chips` and `book.search_score`.
@@ -392,7 +395,7 @@ def smart_search_books(queryset, query: str) -> tuple[list[Book], ParsedSmartQue
     return [item[1] for item in scored], parsed
 
 
-def _format_passport_reader(member, can_see_full_names: bool) -> str:
+def _format_passport_reader(member: AbstractBaseUser, can_see_full_names: bool) -> str:
     """Return full reader name for staff, or privacy-preserving initials like 'R.V.' for members."""
     if can_see_full_names:
         return member.get_full_name() or member.username
@@ -414,10 +417,10 @@ def _format_passport_reader(member, can_see_full_names: bool) -> str:
 
 def get_book_passport(
     book: Book,
-    viewer_user,
+    viewer_user: AbstractBaseUser | None,
     avg_rating: float | None = None,
     review_count: int = 0,
-) -> dict:
+) -> dict[str, Any]:
     """Build Book Passport statistics, auto-generated story lines, and privacy-scoped journey timeline."""
     today = timezone.localdate()
     can_see_full_names = bool(
@@ -536,8 +539,9 @@ _PROFANITY_RE = re.compile(
 
 
 def validate_book_note_text(raw_text: str) -> str:
-    """Validate Pass-It-On note length (1-200 chars) and basic profanity rules."""
-    cleaned = ' '.join((raw_text or '').strip().split())
+    """Validate and sanitize Pass-It-On note text (1-200 chars, plain text only, basic profanity rules)."""
+    sanitized = sanitize_plain_text(raw_text, allow_newlines=False)
+    cleaned = ' '.join(sanitized.strip().split())
     if not cleaned:
         raise ValidationError('Please enter a short note for the next reader.')
     if len(cleaned) > 200:
@@ -549,7 +553,7 @@ def validate_book_note_text(raw_text: str) -> str:
     return cleaned
 
 
-def create_book_note(book: Book, author, raw_text: str) -> BookNote:
+def create_book_note(book: Book, author: AbstractBaseUser, raw_text: str) -> BookNote:
     """Validate and quietly save an anonymous Pass-It-On note without notifying anyone."""
     cleaned = validate_book_note_text(raw_text)
     return BookNote.objects.create(

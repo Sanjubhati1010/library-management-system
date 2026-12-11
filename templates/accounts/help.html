@@ -1,0 +1,137 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "Help & FAQ" %} - LibraryHub{% endblock %}
+
+{% block content %}
+<section class="lms-card lms-card-accent-top p-4 mb-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <div class="lms-eyebrow mb-1">{% trans "Archive Desk Guide" %}</div>
+            <h1 class="h2 font-serif fw-bold mb-1">
+                <i class="bi bi-question-circle text-warning me-2"></i>{% trans "Help & Frequently Asked Questions" %}
+            </h1>
+            <p class="text-body-secondary small mb-0">
+                {% trans "Everything you need to borrow books, manage reservations, earn badges, and navigate LibraryHub effortlessly." %}
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            {% if user.is_authenticated and user.role == 'member' and not user.is_superuser %}
+                <button type="button" class="btn btn-lms-primary btn-sm px-3" data-open-onboarding-tour>
+                    <i class="bi bi-compass me-1"></i>{% trans "Replay Member Tour" %}
+                </button>
+            {% endif %}
+            <a href="{% if user.is_authenticated %}{% url 'accounts:home' %}{% else %}{% url 'accounts:login' %}{% endif %}" class="btn btn-lms-brass btn-sm px-3">
+                <i class="bi bi-arrow-left me-1"></i>{% trans "Back" %}
+            </a>
+        </div>
+    </div>
+</section>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="lms-card p-4">
+            <h2 class="h5 font-serif fw-bold mb-3">{% trans "Borrowing, Holds & Fines" %}</h2>
+            <div class="accordion accordion-flush" id="lmsFaqAccordion">
+                <div class="accordion-item bg-transparent">
+                    <h3 class="accordion-header">
+                        <button class="accordion-button bg-transparent text-body fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faqOne" aria-expanded="true" aria-controls="faqOne">
+                            {% trans "How many books can I borrow at once, and for how long?" %}
+                        </button>
+                    </h3>
+                    <div id="faqOne" class="accordion-collapse collapse show" data-bs-parent="#lmsFaqAccordion">
+                        <div class="accordion-body small text-body-secondary">
+                            Active members can check out up to <strong>3 books</strong> at a time (one copy per title) for a standard <strong>14-day</strong> loan period. You may renew an active loan <strong>once</strong> for an extra <strong>7 days</strong> as long as another reader hasn't reserved that book.
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-item bg-transparent">
+                    <h3 class="accordion-header">
+                        <button class="accordion-button collapsed bg-transparent text-body fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faqTwo" aria-expanded="false" aria-controls="faqTwo">
+                            {% trans "How are overdue fines calculated?" %}
+                        </button>
+                    </h3>
+                    <div id="faqTwo" class="accordion-collapse collapse" data-bs-parent="#lmsFaqAccordion">
+                        <div class="accordion-body small text-body-secondary">
+                            Overdue charges accrue at <strong>Rs 2 per day</strong> for the first 7 days past the due date and <strong>Rs 5 per day</strong> from day 8 onward, capped at a maximum of <strong>Rs 200 per loan</strong>.
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-item bg-transparent">
+                    <h3 class="accordion-header">
+                        <button class="accordion-button collapsed bg-transparent text-body fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faqThree" aria-expanded="false" aria-controls="faqThree">
+                            {% trans "How does the reservation queue work?" %}
+                        </button>
+                    </h3>
+                    <div id="faqThree" class="accordion-collapse collapse" data-bs-parent="#lmsFaqAccordion">
+                        <div class="accordion-body small text-body-secondary">
+                            When all copies of a book are issued out, click <strong>Reserve Book</strong> to join the FIFO queue. You will see your live queue position (e.g., #2 in the queue). As soon as a copy is returned, the next person in line receives an alert and has <strong>48 hours</strong> to collect it.
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-item bg-transparent">
+                    <h3 class="accordion-header">
+                        <button class="accordion-button collapsed bg-transparent text-body fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faqFour" aria-expanded="false" aria-controls="faqFour">
+                            {% trans "What are Blind Date Picks, Time Capsules, and Reading Twins?" %}
+                        </button>
+                    </h3>
+                    <div id="faqFour" class="accordion-collapse collapse" data-bs-parent="#lmsFaqAccordion">
+                        <div class="accordion-body small text-body-secondary">
+                            <ul class="mb-0 ps-3 d-grid gap-1">
+                                <li><strong>Mystery Pick:</strong> Pick a genre and mood to draw a wrapped book with 3 hint words — its title stays hidden until pickup.</li>
+                                <li><strong>Time Capsule:</strong> Leave a note to your future self upon returning a book; it unlocks 6 months later.</li>
+                                <li><strong>Reading Twin:</strong> Opt in with an anonymous nickname to discover anonymized reading matches after borrowing 5+ books.</li>
+                                <li><strong>Pass-It-On Notes:</strong> Slip a brief anonymous note inside returned books for future readers.</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="lms-card p-4 mb-4">
+            <h2 class="h5 font-serif fw-bold mb-3">{% trans "Keyboard Shortcuts" %}</h2>
+            <ul class="list-unstyled small d-grid gap-2 mb-0">
+                <li class="d-flex justify-content-between align-items-center border-bottom pb-2">
+                    <span>{% trans "Open Command Palette" %}</span>
+                    <kbd class="lms-kbd">Ctrl+K</kbd>
+                </li>
+                <li class="d-flex justify-content-between align-items-center border-bottom pb-2">
+                    <span>{% trans "Move through palette / drawers" %}</span>
+                    <span><kbd class="lms-kbd">&uarr;</kbd> <kbd class="lms-kbd">&darr;</kbd></span>
+                </li>
+                <li class="d-flex justify-content-between align-items-center border-bottom pb-2">
+                    <span>{% trans "Select highlighted result" %}</span>
+                    <kbd class="lms-kbd">Enter</kbd>
+                </li>
+                <li class="d-flex justify-content-between align-items-center">
+                    <span>{% trans "Close dialog / modal" %}</span>
+                    <kbd class="lms-kbd">Esc</kbd>
+                </li>
+            </ul>
+        </div>
+
+        <div class="lms-card p-4">
+            <h2 class="h5 font-serif fw-bold mb-2">{% trans "Need Staff Assistance?" %}</h2>
+            <p class="small text-body-secondary mb-3">
+                {% trans "Can't find a title in the catalog or need to reactivate your QR library card? Submit a book request or visit the circulation desk." %}
+            </p>
+            {% if user.is_authenticated %}
+                <div class="d-grid gap-2">
+                    <a href="{% url 'catalog:book_request_list' %}" class="btn btn-lms-primary btn-sm">
+                        <i class="bi bi-journal-plus me-1"></i>{% trans "Request a New Book" %}
+                    </a>
+                    <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-brass btn-sm">
+                        <i class="bi bi-compass me-1"></i>{% trans "Browse Catalog" %}
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -185,5 +185,213 @@
 
             requestAnimationFrame(step);
         });
+
+        // 4. Accessible client-side Toast helper (aria-live container)
+        window.lmsToast = function (message, variant) {
+            const container = document.getElementById('lmsToastContainer');
+            if (!container || !message) return;
+            const kind = variant === 'error' ? 'danger' : (variant || 'info');
+            const iconClass = kind === 'danger'
+                ? 'bi-exclamation-triangle-fill text-danger'
+                : (kind === 'warning'
+                    ? 'bi-exclamation-circle-fill text-warning'
+                    : (kind === 'success'
+                        ? 'bi-check-circle-fill text-success'
+                        : 'bi-info-circle-fill text-primary'));
+            const toastEl = document.createElement('div');
+            toastEl.className = `toast lms-toast lms-toast-${kind}`;
+            toastEl.setAttribute('role', kind === 'danger' ? 'alert' : 'status');
+            toastEl.setAttribute('aria-live', kind === 'danger' ? 'assertive' : 'polite');
+            toastEl.setAttribute('aria-atomic', 'true');
+            toastEl.setAttribute('data-bs-delay', '4500');
+            toastEl.innerHTML = `
+                <div class="toast-header bg-transparent border-bottom">
+                    <i class="bi ${iconClass} me-2"></i>
+                    <strong class="me-auto font-serif small">LibraryHub</strong>
+                    <small class="lms-mono text-body-secondary">now</small>
+                    <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+                </div>
+                <div class="toast-body small"></div>
+            `;
+            toastEl.querySelector('.toast-body').textContent = message;
+            container.appendChild(toastEl);
+            if (typeof bootstrap !== 'undefined' && bootstrap.Toast) {
+                bootstrap.Toast.getOrCreateInstance(toastEl).show();
+            } else {
+                toastEl.classList.add('show');
+            }
+            toastEl.addEventListener('hidden.bs.toast', function () {
+                toastEl.remove();
+            });
+        };
+
+        // 5. Auto-populate data-label attributes on responsive tables for mobile card rendering
+        document.querySelectorAll('.lms-table:not(.lms-schedule-grid)').forEach(function (table) {
+            const headers = Array.from(table.querySelectorAll('thead th')).map(function (th) {
+                return (th.textContent || '').trim();
+            });
+            if (!headers.length) return;
+            table.querySelectorAll('tbody tr').forEach(function (row) {
+                const cells = Array.from(row.children).filter(function (el) {
+                    return el.tagName === 'TD' || el.tagName === 'TH';
+                });
+                cells.forEach(function (cell, idx) {
+                    if (!cell.hasAttribute('colspan') && !cell.hasAttribute('data-label') && headers[idx]) {
+                        cell.setAttribute('data-label', headers[idx]);
+                    }
+                });
+            });
+        });
+
+        // 6. Keyboard arrow navigation inside staff sidebar drawers
+        const sidebarNav = document.querySelector('#lmsSidebar .lms-drawer-nav');
+        if (sidebarNav) {
+            sidebarNav.addEventListener('keydown', function (e) {
+                const links = Array.from(sidebarNav.querySelectorAll('.lms-drawer-link'));
+                const currentIdx = links.indexOf(document.activeElement);
+                if (currentIdx === -1) return;
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    links[(currentIdx + 1) % links.length].focus();
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    links[(currentIdx - 1 + links.length) % links.length].focus();
+                } else if (e.key === 'Home') {
+                    e.preventDefault();
+                    links[0].focus();
+                } else if (e.key === 'End') {
+                    e.preventDefault();
+                    links[links.length - 1].focus();
+                }
+            });
+        }
+
+        // 7. Confirmation modal for destructive / high-impact actions
+        const confirmModalEl = document.getElementById('lmsConfirmModal');
+        const confirmTitleEl = document.getElementById('lmsConfirmTitle');
+        const confirmMsgEl = document.getElementById('lmsConfirmMessage');
+        const confirmAcceptBtn = document.getElementById('lmsConfirmAcceptBtn');
+        let pendingConfirmForm = null;
+        let pendingConfirmHref = null;
+
+        function openConfirmModal(options, onConfirm) {
+            const message = options.message || 'Are you sure you want to continue?';
+            const title = options.title || 'Confirm Action';
+            const label = options.label || 'Confirm';
+            const variant = options.variant || 'danger';
+
+            if (!confirmModalEl || typeof bootstrap === 'undefined' || !bootstrap.Modal) {
+                if (window.confirm(message)) onConfirm();
+                return;
+            }
+            if (confirmTitleEl) {
+                confirmTitleEl.innerHTML = `<i class="bi bi-exclamation-triangle text-${variant === 'warning' ? 'warning' : 'danger'} me-2"></i>`;
+                confirmTitleEl.appendChild(document.createTextNode(title));
+            }
+            if (confirmMsgEl) confirmMsgEl.textContent = message;
+            if (confirmAcceptBtn) {
+                confirmAcceptBtn.textContent = label;
+                confirmAcceptBtn.className = `btn btn-${variant} btn-sm px-4`;
+            }
+            pendingConfirmForm = options.form || null;
+            pendingConfirmHref = options.href || null;
+            bootstrap.Modal.getOrCreateInstance(confirmModalEl).show();
+        }
+
+        if (confirmAcceptBtn) {
+            confirmAcceptBtn.addEventListener('click', function () {
+                const form = pendingConfirmForm;
+                const href = pendingConfirmHref;
+                pendingConfirmForm = null;
+                pendingConfirmHref = null;
+                const inst = confirmModalEl ? bootstrap.Modal.getInstance(confirmModalEl) : null;
+                if (inst) inst.hide();
+                if (form) {
+                    form.dataset.lmsConfirmed = '1';
+                    if (typeof form.requestSubmit === 'function') {
+                        form.requestSubmit();
+                    } else {
+                        form.submit();
+                    }
+                } else if (href) {
+                    window.location.href = href;
+                }
+            });
+        }
+
+        document.addEventListener('click', function (e) {
+            const link = e.target.closest('a[data-lms-confirm]');
+            if (!link) return;
+            e.preventDefault();
+            openConfirmModal({
+                title: link.getAttribute('data-lms-confirm-title') || 'Confirm Action',
+                message: link.getAttribute('data-lms-confirm'),
+                label: link.getAttribute('data-lms-confirm-label') || 'Confirm',
+                variant: link.getAttribute('data-lms-confirm-variant') || 'danger',
+                href: link.getAttribute('href'),
+            });
+        });
+
+        // 8. Double-submit + loading spinner + confirmation guard on POST forms
+        function resetSubmittingForms() {
+            document.querySelectorAll('form[data-submitting="1"]').forEach(function (form) {
+                delete form.dataset.submitting;
+                form.querySelectorAll('[data-submit-locked="1"]').forEach(function (btn) {
+                    btn.disabled = false;
+                    if (btn.dataset.originalHtml) {
+                        btn.innerHTML = btn.dataset.originalHtml;
+                        delete btn.dataset.originalHtml;
+                    }
+                    delete btn.dataset.submitLocked;
+                });
+            });
+        }
+
+        window.addEventListener('pageshow', resetSubmittingForms);
+
+        document.addEventListener('submit', function (e) {
+            const form = e.target;
+            if (!form || form.tagName !== 'FORM') return;
+            const confirmMsg = form.getAttribute('data-lms-confirm');
+            if (confirmMsg && form.dataset.lmsConfirmed !== '1') {
+                e.preventDefault();
+                openConfirmModal({
+                    title: form.getAttribute('data-lms-confirm-title') || 'Confirm Action',
+                    message: confirmMsg,
+                    label: form.getAttribute('data-lms-confirm-label') || 'Confirm',
+                    variant: form.getAttribute('data-lms-confirm-variant') || 'danger',
+                    form: form,
+                });
+                return;
+            }
+            delete form.dataset.lmsConfirmed;
+
+            const method = (form.getAttribute('method') || 'GET').toUpperCase();
+            if (method !== 'POST') return;
+            if (e.defaultPrevented) return;
+            if (form.hasAttribute('data-allow-resubmit')) return;
+            if (form.id === 'askBookForm' || form.id === 'generateInsightForm' || form.id === 'lmsChatbotForm') return;
+
+            if (form.dataset.submitting === '1') {
+                e.preventDefault();
+                return;
+            }
+            form.dataset.submitting = '1';
+
+            const submitter = e.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
+            if (submitter && !submitter.disabled) {
+                // Defer disabling until after browser serializes submitter name/value
+                setTimeout(function () {
+                    if (form.dataset.submitting === '1') {
+                        submitter.dataset.submitLocked = '1';
+                        if (submitter.tagName === 'BUTTON' && !submitter.dataset.originalHtml) {
+                            submitter.dataset.originalHtml = submitter.innerHTML;
+                            submitter.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Working...';
+                        }
+                        submitter.disabled = true;
+                    }
+                }, 0);
+            }
+        });
     });
 })();

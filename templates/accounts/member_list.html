@@ -100,7 +100,17 @@
                                 <a href="{% url 'accounts:member_edit' member.pk %}" class="btn btn-lms-brass btn-sm px-2" title="Edit Member" aria-label="Edit {{ member.username }}">
                                     <i class="bi bi-pencil"></i>
                                 </a>
-                                <form method="post" action="{% url 'accounts:member_toggle_active' member.pk %}" class="d-inline">
+                                <form
+                                    method="post"
+                                    action="{% url 'accounts:member_toggle_active' member.pk %}"
+                                    class="d-inline"
+                                    {% if member.is_active_member %}
+                                        data-lms-confirm="Deactivate member '{{ member.username }}'? They will not be able to log in or borrow books until reactivated."
+                                        data-lms-confirm-title="Deactivate Member"
+                                        data-lms-confirm-label="Deactivate"
+                                        data-lms-confirm-variant="danger"
+                                    {% endif %}
+                                >
                                     {% csrf_token %}
                                     <input type="hidden" name="next" value="{{ request.get_full_path }}">
                                     {% if member.is_active_member %}

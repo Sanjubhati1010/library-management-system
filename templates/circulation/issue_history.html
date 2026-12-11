@@ -117,10 +117,18 @@
                                         </button>
                                     </form>
                                     {% if is_admin_user %}
-                                        <form method="post" action="{% url 'circulation:waive_fine' issue.pk %}" class="d-inline">
+                                        <form
+                                            method="post"
+                                            action="{% url 'circulation:waive_fine' issue.pk %}"
+                                            class="d-inline"
+                                            data-lms-confirm="Waive the unpaid fine of Rs {{ issue.fine_amount }} for {{ issue.book.title }}? This action will be recorded in the audit log."
+                                            data-lms-confirm-title="Waive Fine"
+                                            data-lms-confirm-label="Waive Fine"
+                                            data-lms-confirm-variant="warning"
+                                        >
                                             {% csrf_token %}
                                             <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                                            <button type="submit" class="btn btn-outline-info btn-sm rounded-pill px-3">
+                                            <button type="submit" class="btn btn-lms-brass btn-sm rounded-pill px-3">
                                                 Waive
                                             </button>
                                         </form>

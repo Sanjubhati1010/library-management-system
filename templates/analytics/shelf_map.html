@@ -27,34 +27,34 @@
     }
 
     .lms-aisle-title {
-        fill: var(--bs-body-color, #1f1b16);
-        font-family: 'Fraunces', Georgia, serif;
+        fill: var(--la-text, #ECE7DD);
+        font-family: var(--la-font-display, 'Space Grotesk', sans-serif);
         font-size: 13px;
         font-weight: 700;
     }
 
     .lms-entrance-bar {
-        fill: rgba(31, 77, 58, 0.14);
-        stroke: #1f4d3a;
+        fill: rgba(255, 176, 32, 0.14);
+        stroke: var(--la-amber, #FFB020);
         stroke-width: 1.5;
         stroke-dasharray: 4 3;
     }
 
-    [data-bs-theme="dark"] .lms-entrance-bar {
-        fill: rgba(74, 158, 121, 0.16);
-        stroke: #66b892;
+    [data-bs-theme="light"] .lms-entrance-bar {
+        fill: rgba(180, 83, 9, 0.12);
+        stroke: #B45309;
     }
 
     .lms-entrance-text {
-        fill: #1f4d3a;
-        font-family: 'JetBrains Mono', monospace;
+        fill: var(--la-amber, #FFB020);
+        font-family: var(--la-font-mono, 'IBM Plex Mono', monospace);
         font-size: 10px;
         font-weight: 700;
         letter-spacing: 0.08em;
     }
 
-    [data-bs-theme="dark"] .lms-entrance-text {
-        fill: #84d3ae;
+    [data-bs-theme="light"] .lms-entrance-text {
+        fill: #9A4106;
     }
 
     .lms-shelf-block {
@@ -75,65 +75,65 @@
     }
 
     .lms-shelf-label {
-        font-family: 'JetBrains Mono', monospace;
+        font-family: var(--la-font-mono, 'IBM Plex Mono', monospace);
         font-size: 11px;
         font-weight: 700;
         pointer-events: none;
     }
 
     .lms-shelf-sub {
-        font-family: 'DM Sans', sans-serif;
+        font-family: var(--la-font-body, 'Inter', sans-serif);
         font-size: 10px;
         pointer-events: none;
     }
 
-    /* Heatmap palette (Light Paper theme) */
-    .heat-0 .lms-shelf-rect { fill: #e6dfd1; stroke: #c4b8a2; }
-    .heat-0 .lms-shelf-label, .heat-0 .lms-shelf-sub { fill: #4a4238; }
+    /* Heatmap palette (Light Index Card theme) */
+    .heat-0 .lms-shelf-rect { fill: #E4DDD0; stroke: #B8B0A2; }
+    .heat-0 .lms-shelf-label, .heat-0 .lms-shelf-sub { fill: #3E3A32; }
 
-    .heat-1 .lms-shelf-rect { fill: #cfe2d5; stroke: #76a686; }
-    .heat-1 .lms-shelf-label, .heat-1 .lms-shelf-sub { fill: #163726; }
+    .heat-1 .lms-shelf-rect { fill: #CBEFE9; stroke: #0D9488; }
+    .heat-1 .lms-shelf-label, .heat-1 .lms-shelf-sub { fill: #0E4D45; }
 
-    .heat-2 .lms-shelf-rect { fill: #ead496; stroke: #b8860b; }
-    .heat-2 .lms-shelf-label, .heat-2 .lms-shelf-sub { fill: #3f2b04; }
+    .heat-2 .lms-shelf-rect { fill: #FDE7AD; stroke: #D97706; }
+    .heat-2 .lms-shelf-label, .heat-2 .lms-shelf-sub { fill: #5C3504; }
 
-    .heat-3 .lms-shelf-rect { fill: #1f4d3a; stroke: #143628; }
-    .heat-3 .lms-shelf-label, .heat-3 .lms-shelf-sub { fill: #f7f1e5; }
+    .heat-3 .lms-shelf-rect { fill: #D97706; stroke: #9A4106; }
+    .heat-3 .lms-shelf-label, .heat-3 .lms-shelf-sub { fill: #FBF8F1; }
 
-    .heat-4 .lms-shelf-rect { fill: #c2562f; stroke: #8f3a1c; }
-    .heat-4 .lms-shelf-label, .heat-4 .lms-shelf-sub { fill: #fff8f2; }
+    .heat-4 .lms-shelf-rect { fill: #C8372D; stroke: #8F221A; }
+    .heat-4 .lms-shelf-label, .heat-4 .lms-shelf-sub { fill: #FFF8F5; }
 
-    /* Heatmap palette (Dark Midnight Library theme) */
-    [data-bs-theme="dark"] .heat-0 .lms-shelf-rect { fill: #2a241e; stroke: #4b4137; }
-    [data-bs-theme="dark"] .heat-0 .lms-shelf-label, [data-bs-theme="dark"] .heat-0 .lms-shelf-sub { fill: #c9bfb0; }
+    /* Heatmap palette (Dark Archive Night theme) */
+    [data-bs-theme="dark"] .heat-0 .lms-shelf-rect { fill: #1F2430; stroke: #363E4F; }
+    [data-bs-theme="dark"] .heat-0 .lms-shelf-label, [data-bs-theme="dark"] .heat-0 .lms-shelf-sub { fill: #C7C2B6; }
 
-    [data-bs-theme="dark"] .heat-1 .lms-shelf-rect { fill: #264738; stroke: #498769; }
-    [data-bs-theme="dark"] .heat-1 .lms-shelf-label, [data-bs-theme="dark"] .heat-1 .lms-shelf-sub { fill: #e3f3eb; }
+    [data-bs-theme="dark"] .heat-1 .lms-shelf-rect { fill: rgba(45, 212, 191, 0.22); stroke: #2DD4BF; }
+    [data-bs-theme="dark"] .heat-1 .lms-shelf-label, [data-bs-theme="dark"] .heat-1 .lms-shelf-sub { fill: #D9FBF6; }
 
-    [data-bs-theme="dark"] .heat-2 .lms-shelf-rect { fill: #8a6412; stroke: #d4a634; }
-    [data-bs-theme="dark"] .heat-2 .lms-shelf-label, [data-bs-theme="dark"] .heat-2 .lms-shelf-sub { fill: #fff7e0; }
+    [data-bs-theme="dark"] .heat-2 .lms-shelf-rect { fill: rgba(255, 176, 32, 0.24); stroke: #FFB020; }
+    [data-bs-theme="dark"] .heat-2 .lms-shelf-label, [data-bs-theme="dark"] .heat-2 .lms-shelf-sub { fill: #FFF0CC; }
 
-    [data-bs-theme="dark"] .heat-3 .lms-shelf-rect { fill: #2c6d52; stroke: #64b491; }
-    [data-bs-theme="dark"] .heat-3 .lms-shelf-label, [data-bs-theme="dark"] .heat-3 .lms-shelf-sub { fill: #f4f1ea; }
+    [data-bs-theme="dark"] .heat-3 .lms-shelf-rect { fill: #B46A08; stroke: #FFB020; }
+    [data-bs-theme="dark"] .heat-3 .lms-shelf-label, [data-bs-theme="dark"] .heat-3 .lms-shelf-sub { fill: #FFF8EC; }
 
-    [data-bs-theme="dark"] .heat-4 .lms-shelf-rect { fill: #c2562f; stroke: #ef8a63; }
-    [data-bs-theme="dark"] .heat-4 .lms-shelf-label, [data-bs-theme="dark"] .heat-4 .lms-shelf-sub { fill: #fff8f2; }
+    [data-bs-theme="dark"] .heat-4 .lms-shelf-rect { fill: #9E342A; stroke: #FF6B57; }
+    [data-bs-theme="dark"] .heat-4 .lms-shelf-label, [data-bs-theme="dark"] .heat-4 .lms-shelf-sub { fill: #FFF5F3; }
 
     /* Layout mode neutral override */
     .lms-floorplan-svg.is-layout-mode .lms-shelf-rect {
-        fill: var(--bs-body-bg, #f7f1e5) !important;
-        stroke: #1f4d3a !important;
+        fill: var(--la-surface, #171A21) !important;
+        stroke: var(--la-teal, #2DD4BF) !important;
     }
     .lms-floorplan-svg.is-layout-mode .lms-shelf-label,
     .lms-floorplan-svg.is-layout-mode .lms-shelf-sub {
-        fill: var(--bs-body-color, #1f1b16) !important;
+        fill: var(--la-text, #ECE7DD) !important;
     }
     [data-bs-theme="dark"] .lms-floorplan-svg.is-layout-mode .lms-shelf-rect {
-        stroke: #b8860b !important;
+        stroke: var(--la-amber, #FFB020) !important;
     }
 
     .lms-shelf-block.is-selected .lms-shelf-rect {
-        stroke: #b8860b !important;
+        stroke: var(--la-amber, #FFB020) !important;
         stroke-width: 3 !important;
     }
 
@@ -159,7 +159,7 @@
 <section class="lms-card lms-card-accent-top p-4 p-md-5 mb-4">
     <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
         <div>
-            <div class="lms-eyebrow mb-1">{% trans "Reading Room Floor Plan" %}</div>
+            <div class="lms-eyebrow mb-1">{% trans "Living Archive Floor Plan" %}</div>
             <h1 class="h2 font-serif fw-bold mb-1">
                 <i class="bi bi-map me-2 text-primary"></i>{% trans "Visual Shelf Map" %}
             </h1>
@@ -228,11 +228,11 @@
                 </h2>
                 <div class="d-flex flex-wrap align-items-center gap-2 small">
                     <span class="text-body-secondary">Cool</span>
-                    <span class="lms-legend-swatch" style="background: #e6dfd1;"></span>
-                    <span class="lms-legend-swatch" style="background: #cfe2d5;"></span>
-                    <span class="lms-legend-swatch" style="background: #ead496;"></span>
-                    <span class="lms-legend-swatch" style="background: #1f4d3a;"></span>
-                    <span class="lms-legend-swatch" style="background: #c2562f;"></span>
+                    <span class="lms-legend-swatch" style="background: #E4DDD0;"></span>
+                    <span class="lms-legend-swatch" style="background: #2DD4BF;"></span>
+                    <span class="lms-legend-swatch" style="background: #FDE7AD;"></span>
+                    <span class="lms-legend-swatch" style="background: #FFB020;"></span>
+                    <span class="lms-legend-swatch" style="background: #FF6B57;"></span>
                     <span class="text-body-secondary">Hot</span>
                 </div>
             </div>

@@ -31,13 +31,21 @@ from analytics.services import (
     get_reading_twins,
     get_staff_dashboard_context,
 )
-
 from circulation.services import attach_queue_positions
+from config.security import (
+    LOGIN_MAX_ATTEMPTS,
+    check_rate_limit,
+    clear_login_failures,
+    get_rate_limit_identity,
+    is_login_locked,
+    record_failed_login,
+)
 
 from .forms import (
     CustomAuthenticationForm,
     CustomPasswordChangeForm,
     MemberCreateForm,
+    MemberPlanForm,
     MemberRegistrationForm,
     MemberSelfProfileForm,
     MemberUpdateForm,
@@ -51,10 +59,12 @@ from .permissions import (
     MemberRequiredMixin,
     RoleRequiredMixin,
     StaffRequiredMixin,
+    admin_required,
     safe_redirect,
     staff_required,
     user_has_role,
 )
+from .year_review import get_year_in_review_context, render_year_in_review_png
 
 
 def _can_view_member(request_user, target_member) -> bool:
@@ -148,8 +158,38 @@ class CustomLoginView(LoginView):
     authentication_form = CustomAuthenticationForm
     redirect_authenticated_user = True
 
+    def post(self, request, *args, **kwargs):
+        posted_username = (request.POST.get('username') or '').strip()
+        if is_login_locked(request, posted_username, scope='login'):
+            form = self.get_form()
+            form.add_error(
+                None,
+                'Too many failed login attempts. Your login is temporarily locked for 15 minutes.',
+            )
+            return self.render_to_response(self.get_context_data(form=form), status=429)
+        return super().post(request, *args, **kwargs)
+
+    def form_invalid(self, form):
+        posted_username = (self.request.POST.get('username') or '').strip()
+        attempts, locked = record_failed_login(self.request, posted_username, scope='login')
+        if locked:
+            form.add_error(
+                None,
+                'Too many failed login attempts. Your login is temporarily locked for 15 minutes.',
+            )
+            return self.render_to_response(self.get_context_data(form=form), status=429)
+        remaining = max(0, LOGIN_MAX_ATTEMPTS - attempts)
+        if remaining <= 2:
+            form.add_error(
+                None,
+                f'Warning: {remaining} attempt(s) remaining before temporary lockout.',
+            )
+        return super().form_invalid(form)
+
     def form_valid(self, form):
         user = form.get_user()
+        clear_login_failures(self.request, user.username, scope='login')
+        clear_login_failures(self.request, self.request.POST.get('username', ''), scope='login')
         if user.requires_two_factor():
             self.request.session['_2fa_user_id'] = user.pk
             self.request.session['_2fa_backend'] = getattr(
@@ -194,6 +234,16 @@ def two_factor_verify_view(request):
     user = get_object_or_404(User, pk=user_id, is_active=True)
 
     if request.method == 'POST':
+        if is_login_locked(request, user.username, scope='2fa'):
+            request.session.pop('_2fa_user_id', None)
+            request.session.pop('_2fa_backend', None)
+            request.session.pop('_2fa_next', None)
+            messages.error(
+                request,
+                'Too many failed 2FA verification attempts. Please try logging in again later.',
+            )
+            return redirect('accounts:login')
+
         form = TwoFactorCodeForm(request.POST)
         if form.is_valid():
             raw_code = form.cleaned_data['code']
@@ -204,6 +254,7 @@ def two_factor_verify_view(request):
                 used_backup = valid
 
             if valid:
+                clear_login_failures(request, user.username, scope='2fa')
                 backend = request.session.pop(
                     '_2fa_backend',
                     'django.contrib.auth.backends.ModelBackend',
@@ -229,6 +280,18 @@ def two_factor_verify_view(request):
                     return redirect(next_url)
                 return redirect('accounts:home')
 
+            _, locked = record_failed_login(request, user.username, scope='2fa')
+            if locked:
+                request.session.pop('_2fa_user_id', None)
+                request.session.pop('_2fa_backend', None)
+                request.session.pop('_2fa_next', None)
+                form.add_error(None, 'Too many invalid verification attempts. Please wait and sign in again.')
+                return render(
+                    request,
+                    'accounts/two_factor_verify.html',
+                    {'form': form, 'pending_user': user},
+                    status=429,
+                )
             form.add_error('code', 'Invalid authenticator code or backup code.')
     else:
         form = TwoFactorCodeForm()
@@ -381,6 +444,11 @@ def home_redirect_view(request):
     return redirect('accounts:member_dashboard')
 
 
+def help_faq_view(request):
+    """Render Help, borrowing/fine rules FAQ, keyboard shortcuts, and tour replay."""
+    return render(request, 'accounts/help.html')
+
+
 class AdminDashboardView(AdminRequiredMixin, TemplateView):
     """Landing dashboard for administrators with analytics widgets."""
 
@@ -388,7 +456,7 @@ class AdminDashboardView(AdminRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context.update(get_staff_dashboard_context())
+        context.update(get_staff_dashboard_context(viewer=self.request.user))
         return context
 
 
@@ -399,7 +467,7 @@ class LibrarianDashboardView(StaffRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context.update(get_staff_dashboard_context())
+        context.update(get_staff_dashboard_context(viewer=self.request.user))
         return context
 
 
@@ -455,13 +523,17 @@ class MemberSectionPlaceholderView(MemberRequiredMixin, BaseSectionPlaceholderVi
 
 
 class MemberHistoryView(MemberRequiredMixin, TemplateView):
-    """Show the logged-in member's borrowing history."""
+    """Show the logged-in member's paginated borrowing history."""
 
     template_name = 'accounts/member_history.html'
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['borrowing_history'] = _get_member_borrowing_history(self.request.user)
+        history_qs = _get_member_borrowing_history(self.request.user)
+        paginator = Paginator(history_qs, 15)
+        page_obj = paginator.get_page(self.request.GET.get('page'))
+        context['borrowing_history'] = page_obj
+        context['page_obj'] = page_obj
         return context
 
 
@@ -482,10 +554,14 @@ class MemberReservationsView(MemberRequiredMixin, TemplateView):
             r for r in reservations
             if r.status in ('waiting', 'notified')
         ])
-        context['past_reservations'] = [
+        past_list = [
             r for r in reservations
             if r.status in ('fulfilled', 'cancelled')
         ]
+        past_paginator = Paginator(past_list, 12)
+        past_page_obj = past_paginator.get_page(self.request.GET.get('page'))
+        context['past_reservations'] = past_page_obj
+        context['past_page_obj'] = past_page_obj
         return context
 
 
@@ -601,6 +677,9 @@ def member_detail_view(request, pk):
     is_staff_viewer = user_has_role(
         request.user, (User.Role.ADMIN, User.Role.LIBRARIAN)
     )
+    is_admin_viewer = bool(
+        request.user.is_superuser or request.user.role == User.Role.ADMIN
+    )
     reading_goal = get_member_reading_goal_progress(member)
     community_goal = get_community_goal_context(member=member)
     return render(
@@ -611,12 +690,39 @@ def member_detail_view(request, pk):
             'borrowing_history': borrowing_history,
             'reading_timeline': reading_timeline,
             'is_staff_viewer': is_staff_viewer,
+            'is_admin_viewer': is_admin_viewer,
+            'plan_form': MemberPlanForm(instance=member) if is_admin_viewer else None,
+            'plan_max_books': member.max_borrowing_limit(),
+            'plan_loan_days': member.loan_duration_days(),
+            'plan_is_expired': member.is_membership_expired(),
             'is_own_profile': request.user.pk == member.pk,
             'badges': get_member_badges(member),
             'reading_goal': reading_goal,
             'community_badges': community_goal['earned_community_badges'],
         },
     )
+
+
+@admin_required
+@require_POST
+def member_plan_update_view(request, pk):
+    """Allow admins to change a member's plan (Basic/Premium) and expiry date."""
+    member = get_object_or_404(User, pk=pk, role=User.Role.MEMBER)
+    form = MemberPlanForm(request.POST, instance=member)
+    if form.is_valid():
+        updated = form.save()
+        exp_text = (
+            f' (expires {updated.membership_expires_at:%b %d, %Y})'
+            if updated.membership_expires_at
+            else ' (no expiry set)'
+        )
+        messages.success(
+            request,
+            f'Updated {updated.username} to {updated.get_membership_plan_display()} plan{exp_text}.',
+        )
+    else:
+        messages.error(request, 'Please select a valid membership plan and expiry date.')
+    return safe_redirect(request, reverse('accounts:member_detail', args=[member.pk]))
 
 
 @login_required
@@ -743,6 +849,18 @@ def member_qr_image_view(request, pk):
 @require_GET
 def command_palette_search_view(request):
     """Role-aware JSON search for the Ctrl+K command palette (books, members for staff, pages & actions)."""
+    allowed, _ = check_rate_limit(
+        'command_search',
+        get_rate_limit_identity(request),
+        limit=45,
+        window_seconds=60,
+    )
+    if not allowed:
+        return JsonResponse(
+            {'error': 'Too many search requests. Please wait a minute and try again.'},
+            status=429,
+        )
+
     q = (request.GET.get('q') or '').strip()
     q_lower = q.lower()
     user = request.user
@@ -798,14 +916,17 @@ def command_palette_search_view(request):
             {'label': 'Lost & Damaged', 'hint': 'Incident report & replacement fines', 'icon': 'bi-exclamation-octagon', 'url': reverse('analytics:lost_damaged_report')},
             {'label': 'Visual Shelf Map', 'hint': 'SVG floor plan & heatmap', 'icon': 'bi-map', 'url': reverse('analytics:shelf_map')},
             {'label': 'Review Moderation', 'hint': 'Moderate reader reviews', 'icon': 'bi-chat-square-quote', 'url': reverse('catalog:review_list')},
+            {'label': 'Help & FAQ', 'hint': 'Rules, shortcuts & documentation', 'icon': 'bi-question-circle', 'url': reverse('help_faq')},
         ]
         if is_admin:
             pages.extend([
+                {'label': 'Bulk Import Books', 'hint': 'CSV or Excel batch import with preview', 'icon': 'bi-file-earmark-arrow-up', 'url': reverse('catalog:bulk_import')},
                 {'label': 'Inventory Health', 'hint': 'Stale & low-stock holdings', 'icon': 'bi-heart-pulse', 'url': reverse('analytics:inventory_health')},
                 {'label': 'Audit Logs', 'hint': 'System audit trail', 'icon': 'bi-journal-text', 'url': reverse('analytics:audit_logs')},
                 {'label': 'Manage Rooms', 'hint': 'Configure study rooms', 'icon': 'bi-sliders', 'url': reverse('circulation:room_manage')},
                 {'label': 'Django Admin', 'hint': 'Database administration', 'icon': 'bi-shield-lock', 'url': '/admin/'},
             ])
+        pages.insert(2, {'label': 'Barcode & QR Labels', 'hint': 'Printable A4 shelf sticker sheet', 'icon': 'bi-upc-scan', 'url': reverse('catalog:barcode_labels')})
     else:
         actions = [
             {
@@ -844,9 +965,11 @@ def command_palette_search_view(request):
             {'label': 'Wishlist', 'hint': 'Saved titles & stock alerts', 'icon': 'bi-heart', 'url': reverse('circulation:wishlist')},
             {'label': 'My History', 'hint': 'Returned books & pass-it-on notes', 'icon': 'bi-clock-history', 'url': reverse('accounts:my_history')},
             {'label': 'Time Capsules', 'hint': 'Sealed & delivered notes', 'icon': 'bi-hourglass-split', 'url': reverse('circulation:my_capsules')},
+            {'label': 'Year in Review', 'hint': 'Shareable reading year PNG card', 'icon': 'bi-stars', 'url': reverse('accounts:year_in_review')},
             {'label': 'Reading Twin', 'hint': 'Opt-in literary matches', 'icon': 'bi-people-fill', 'url': reverse('accounts:reading_twin')},
             {'label': 'Study Rooms', 'hint': 'Reserve a quiet study room', 'icon': 'bi-door-open', 'url': reverse('circulation:room_schedule')},
             {'label': 'Donate a Book', 'hint': 'Submit book donation for points', 'icon': 'bi-gift-fill', 'url': reverse('catalog:donation_list')},
+            {'label': 'Help & FAQ', 'hint': 'Borrowing rules, shortcuts & onboarding tour', 'icon': 'bi-question-circle', 'url': reverse('help_faq')},
             {'label': 'My Profile', 'hint': 'Timeline, badges & reading goal', 'icon': 'bi-person-vcard', 'url': reverse('accounts:my_profile')},
         ]
 
@@ -914,3 +1037,40 @@ def command_palette_search_view(request):
         'books': books,
         'members': members,
     })
+
+
+def _parse_review_year(raw_year: str | None) -> int:
+    current_year = timezone.localdate().year
+    try:
+        parsed = int((raw_year or '').strip() or current_year)
+    except (TypeError, ValueError):
+        return current_year
+    if parsed < 2000 or parsed > current_year + 1:
+        return current_year
+    return parsed
+
+
+@login_required
+def year_in_review_view(request):
+    """Display the member's shareable Year in Review summary card."""
+    target_year = _parse_review_year(request.GET.get('year'))
+    review = get_year_in_review_context(request.user, year=target_year)
+    return render(
+        request,
+        'accounts/year_in_review.html',
+        {
+            'review': review,
+            'catalog_url': reverse('catalog:book_list'),
+        },
+    )
+
+
+@login_required
+def year_in_review_download_view(request):
+    """Download the Year in Review summary card rendered as a PNG image."""
+    target_year = _parse_review_year(request.GET.get('year'))
+    review = get_year_in_review_context(request.user, year=target_year)
+    png_bytes = render_year_in_review_png(review)
+    response = HttpResponse(png_bytes, content_type='image/png')
+    response['Content-Disposition'] = f'attachment; filename="libraryhub-reading-year-{target_year}.png"'
+    return response

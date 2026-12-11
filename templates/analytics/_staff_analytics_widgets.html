@@ -239,12 +239,12 @@
                                     <span class="lms-pill {{ item.pill_class }}" style="font-size: 0.66rem; padding: 0.1rem 0.42rem;">
                                         {{ item.action_label }}
                                     </span>
-                                    <span class="lms-mono text-body-secondary text-nowrap" style="font-size: 0.68rem;">
-                                        {{ item.timestamp|date:"M d, H:i" }}
+                                    <span class="lms-mono text-body-secondary text-nowrap" style="font-size: 0.68rem;" title="{{ item.timestamp|date:'M d, H:i' }}">
+                                        {{ item.relative_time|default:item.timestamp|default:'' }}
                                     </span>
                                 </div>
-                                <div class="small fw-semibold text-truncate mt-1" title="{{ item.target }}">{{ item.target }}</div>
-                                <div class="text-body-secondary lms-mono" style="font-size: 0.7rem;">by {{ item.actor }}</div>
+                                <div class="small fw-semibold text-truncate mt-1" title="{{ item.summary }}">{{ item.summary }}</div>
+                                <div class="text-body-secondary lms-mono text-truncate" style="font-size: 0.7rem;">by {{ item.actor }}</div>
                             </div>
                         </div>
                     {% endfor %}
@@ -467,12 +467,12 @@
                                 <span class="lms-pill ${esc(ev.pill_class)}" style="font-size: 0.66rem; padding: 0.1rem 0.42rem;">
                                     ${esc(ev.action_label)}
                                 </span>
-                                <span class="lms-mono text-body-secondary text-nowrap" style="font-size: 0.68rem;">
-                                    ${esc(ev.timestamp)}
+                                <span class="lms-mono text-body-secondary text-nowrap" style="font-size: 0.68rem;" title="${esc(ev.timestamp)}">
+                                    ${esc(ev.relative_time || ev.timestamp)}
                                 </span>
                             </div>
-                            <div class="small fw-semibold text-truncate mt-1">${esc(ev.target)}</div>
-                            <div class="text-body-secondary lms-mono" style="font-size: 0.7rem;">by ${esc(ev.actor)}</div>
+                            <div class="small fw-semibold text-truncate mt-1" title="${esc(ev.summary || ev.target)}">${esc(ev.summary || ev.target)}</div>
+                            <div class="text-body-secondary lms-mono text-truncate" style="font-size: 0.7rem;">by ${esc(ev.actor)}</div>
                         </div>
                     </div>
                 `;
@@ -485,6 +485,6 @@
     if (refreshBtn) {
         refreshBtn.addEventListener('click', loadFeed);
     }
-    setInterval(loadFeed, 30000);
+    setInterval(loadFeed, 20000);
 })();
 </script>

@@ -266,7 +266,7 @@ class AnalyticsTests(TestCase):
         )
 
         # Punctual returns this month for m2 (2 on-time) vs self.member (1 on-time)
-        for idx, bk in enumerate((self.borrowed_book, low_book)):
+        for _idx, bk in enumerate((self.borrowed_book, low_book)):
             Issue.objects.create(
                 book=bk,
                 member=m2,
@@ -289,13 +289,15 @@ class AnalyticsTests(TestCase):
         )
         Issue.objects.filter(pk=stale_issue.pk).update(issue_date=old_date)
 
-        # Leaderboards render on both member and admin dashboards
+        # Leaderboards render on both member and admin dashboards (members never see other names)
         self.client.force_login(self.member)
         m_dash = self.client.get(reverse('accounts:member_dashboard'))
         self.assertEqual(m_dash.status_code, 200)
         self.assertContains(m_dash, 'Most Punctual Readers This Month')
         self.assertContains(m_dash, 'Top Readers')
-        self.assertContains(m_dash, 'Maya Lin')
+        self.assertContains(m_dash, 'Reader M.L.')
+        self.assertNotContains(m_dash, 'Maya Lin')
+        self.assertNotContains(m_dash, 'leader_two')
 
         # Inventory health is admin-only
         self.assertEqual(self.client.get(reverse('analytics:inventory_health')).status_code, 403)
@@ -306,6 +308,7 @@ class AnalyticsTests(TestCase):
         a_dash = self.client.get(reverse('accounts:admin_dashboard'))
         self.assertContains(a_dash, 'Most Punctual Readers This Month')
         self.assertContains(a_dash, 'Top Readers')
+        self.assertContains(a_dash, 'Maya Lin')
 
         health = self.client.get(reverse('analytics:inventory_health'))
         self.assertEqual(health.status_code, 200)
@@ -586,7 +589,7 @@ class AnalyticsTests(TestCase):
         self.assertEqual(goal.target_books, 4)
 
         # 2 returned books -> 50% milestone celebration
-        for idx in range(2):
+        for _idx in range(2):
             i = Issue.objects.create(book=book, member=self.member, due_date=today, return_date=today)
             Issue.objects.filter(pk=i.pk).update(issue_date=today)
         self.client.force_login(self.member)
@@ -600,7 +603,7 @@ class AnalyticsTests(TestCase):
         Issue.objects.filter(pk=prev_issue.pk).update(issue_date=prev_m)
 
         # 2 more returns this month -> 4/4 (100%) -> unlocks "Community Reader" badge for active members
-        for idx in range(2):
+        for _idx in range(2):
             Issue.objects.create(book=book, member=self.member, due_date=today, return_date=today)
 
         dash_100 = self.client.get(reverse('accounts:member_dashboard'))
@@ -645,7 +648,7 @@ class AnalyticsTests(TestCase):
             category=cat,
             shelf_location='Aisle 2 - Shelf A',
         )
-        cold_book = Book.objects.create(
+        Book.objects.create(
             title='Dusty Classic',
             author='O. Quiet',
             isbn='9780555111003',
@@ -655,7 +658,7 @@ class AnalyticsTests(TestCase):
 
         today = timezone.localdate()
         # 3 recent borrows on Aisle 3 - Shelf D (within last 30 days)
-        for idx in range(3):
+        for _idx in range(3):
             Issue.objects.create(
                 book=hot_book,
                 member=self.member,

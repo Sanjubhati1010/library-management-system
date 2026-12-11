@@ -1,18 +1,26 @@
+import base64
 import json
 import re
 from datetime import date, timedelta
+from io import BytesIO
 
+import qrcode
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Count, Exists, OuterRef, Q, Value
 from django.db.models.functions import Concat
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.units import mm
+from reportlab.pdfgen import canvas
 
 from accounts.permissions import admin_required, safe_redirect, staff_required
 from catalog.models import Book, BookNote, Category
@@ -236,16 +244,22 @@ def return_book_view(request):
             messages.error(request, 'Invalid return submission.')
 
     query = request.GET.get('q', '').strip()
-    active_issues = _filter_issues_by_query(
+    active_issues_qs = _filter_issues_by_query(
         Issue.objects.filter(return_date__isnull=True).select_related('book', 'member'),
         query,
     ).order_by('due_date', '-id')
+    paginator = Paginator(active_issues_qs, 15)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    params = request.GET.copy()
+    params.pop('page', None)
 
     return render(
         request,
         'circulation/return_book.html',
         {
-            'active_issues': active_issues,
+            'active_issues': page_obj,
+            'page_obj': page_obj,
+            'filter_querystring': params.urlencode(),
             'query': query,
             'today': timezone.localdate(),
         },
@@ -287,6 +301,145 @@ def mark_fine_paid_view(request, pk):
             f'Fine of Rs {issue.fine_amount} marked as paid for "{issue.book.title}".',
         )
     return safe_redirect(request, 'circulation:issue_history')
+
+
+def _can_access_issue_billing(user, issue: Issue) -> bool:
+    return bool(
+        user.is_authenticated
+        and (
+            issue.member_id == user.pk
+            or user.is_superuser
+            or user.role in ('admin', 'librarian')
+        )
+    )
+
+
+def _build_upi_demo_qr_uri(issue: Issue) -> str:
+    payload = (
+        f'upi://pay?pa=libraryhub.demo@upi&pn=LibraryHub'
+        f'&am={issue.fine_amount:.2f}&cu=INR&tn=Fine-Issue-{issue.pk}'
+    )
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=7,
+        border=2,
+    )
+    qr.add_data(payload)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color='#1B1A17', back_color='#FFFFFF')
+    buf = BytesIO()
+    img.save(buf, format='PNG')
+    b64 = base64.b64encode(buf.getvalue()).decode('ascii')
+    return f'data:image/png;base64,{b64}'
+
+
+@login_required
+def pay_fine_demo_view(request, pk):
+    """Simulated UPI-style fine payment demo flow with mock confirmation."""
+    issue = get_object_or_404(Issue.objects.select_related('book', 'member'), pk=pk)
+    if not _can_access_issue_billing(request.user, issue):
+        raise PermissionDenied
+    if issue.fine_amount <= 0:
+        messages.info(request, 'This loan has no fine balance to settle.')
+        return redirect('accounts:my_history')
+
+    if request.method == 'POST':
+        if not issue.fine_paid:
+            try:
+                issue = services.mark_fine_paid(issue.pk)
+            except CirculationError as exc:
+                messages.error(request, str(exc))
+                return redirect('circulation:pay_fine_demo', pk=issue.pk)
+            Notification.objects.create(
+                member=issue.member,
+                message=f'Demo online payment confirmed: Rs {issue.fine_amount} settled for "{issue.book.title}".',
+                link=reverse('circulation:fine_receipt_pdf', args=[issue.pk]),
+            )
+            request.session['lms_stamp_slip'] = {
+                'label': 'FINE PAID',
+                'meta': f'DEMO UPI · RS {issue.fine_amount}'.upper(),
+                'variant': 'available',
+            }
+            messages.success(
+                request,
+                f'Demo payment confirmed! Fine of Rs {issue.fine_amount} settled.',
+            )
+        return redirect('circulation:pay_fine_demo', pk=issue.pk)
+
+    return render(
+        request,
+        'circulation/pay_fine_demo.html',
+        {
+            'issue': issue,
+            'upi_qr_uri': _build_upi_demo_qr_uri(issue),
+        },
+    )
+
+
+@login_required
+def fine_receipt_pdf_view(request, pk):
+    """Generate a printable PDF fine receipt for an issue."""
+    issue = get_object_or_404(Issue.objects.select_related('book', 'member'), pk=pk)
+    if not _can_access_issue_billing(request.user, issue):
+        raise PermissionDenied
+
+    buf = BytesIO()
+    pdf = canvas.Canvas(buf, pagesize=A4)
+    page_w, page_h = A4
+    margin = 20 * mm
+
+    pdf.setTitle(f'LibraryHub Fine Receipt #{issue.pk}')
+    pdf.setFillColor(colors.HexColor('#171A21'))
+    pdf.rect(margin, page_h - 46 * mm, page_w - 2 * margin, 26 * mm, stroke=0, fill=1)
+
+    pdf.setFillColor(colors.HexColor('#FFB020'))
+    pdf.setFont('Helvetica-Bold', 16)
+    pdf.drawString(margin + 8 * mm, page_h - 30 * mm, 'LibraryHub — Fine Payment Receipt')
+    pdf.setFillColor(colors.HexColor('#ECE7DD'))
+    pdf.setFont('Helvetica', 9)
+    pdf.drawString(
+        margin + 8 * mm,
+        page_h - 38 * mm,
+        f'Receipt #LH-DEMO-{issue.pk} · Generated {timezone.localtime():%b %d, %Y %H:%M} · DEMO MODE RECEIPT',
+    )
+
+    y = page_h - 62 * mm
+    status_text = 'WAIVED' if issue.fine_waived else ('PAID (DEMO UPI)' if issue.fine_paid else 'UNPAID (PRO-FORMA)')
+    rows = [
+        ('Member Name', issue.member.get_full_name() or issue.member.username),
+        ('Member Code', issue.member.member_code or issue.member.username),
+        ('Book Title', issue.book.title),
+        ('ISBN', issue.book.isbn),
+        ('Issue Date', issue.issue_date.strftime('%b %d, %Y')),
+        ('Due Date', issue.due_date.strftime('%b %d, %Y')),
+        ('Return Date', issue.return_date.strftime('%b %d, %Y') if issue.return_date else 'Active Loan'),
+        ('Fine Amount', f'Rs {issue.fine_amount:.2f}'),
+        ('Payment Status', status_text),
+    ]
+    for label, val in rows:
+        pdf.setFont('Helvetica-Bold', 10)
+        pdf.setFillColor(colors.HexColor('#444444'))
+        pdf.drawString(margin, y, f'{label}:')
+        pdf.setFont('Helvetica', 10)
+        pdf.setFillColor(colors.HexColor('#111111'))
+        pdf.drawString(margin + 48 * mm, y, str(val)[:68])
+        y -= 9 * mm
+
+    pdf.setStrokeColor(colors.HexColor('#CCCCCC'))
+    pdf.line(margin, y - 4 * mm, page_w - margin, y - 4 * mm)
+    pdf.setFont('Helvetica-Oblique', 8.5)
+    pdf.setFillColor(colors.HexColor('#666666'))
+    pdf.drawString(
+        margin,
+        y - 12 * mm,
+        'Note: This receipt was generated by LibraryHub Demo Mode. No real financial transaction occurred.',
+    )
+    pdf.save()
+
+    resp = HttpResponse(buf.getvalue(), content_type='application/pdf')
+    resp['Content-Disposition'] = f'inline; filename="fine_receipt_{issue.pk}.pdf"'
+    return resp
 
 
 @staff_required
@@ -347,50 +500,6 @@ def waive_fine_view(request, pk):
             f'Fine of Rs {issue.fine_amount} waived for "{issue.book.title}".',
         )
     return safe_redirect(request, 'circulation:issue_history')
-
-
-@staff_required
-def report_lost_damaged_view(request, pk):
-    """Allow staff to mark an active issue as Lost or Damaged with replacement/damage fine."""
-    issue = get_object_or_404(
-        Issue.objects.select_related('book', 'member'),
-        pk=pk,
-    )
-    if issue.is_returned:
-        messages.error(request, 'This issue is already closed.')
-        return redirect('circulation:issue_history')
-
-    if request.method == 'POST':
-        form = LostDamagedForm(request.POST)
-        if form.is_valid():
-            try:
-                updated = services.report_lost_or_damaged(
-                    issue_id=issue.pk,
-                    condition_status=form.cleaned_data['condition_status'],
-                    cost=form.cleaned_data['replacement_cost'],
-                    notes=form.cleaned_data['notes'],
-                    reduce_copies=form.cleaned_data['reduce_copies'],
-                    actor=request.user,
-                )
-            except CirculationError as exc:
-                messages.error(request, str(exc))
-            else:
-                messages.warning(
-                    request,
-                    f'Marked "{updated.book.title}" as {updated.get_condition_status_display()} '
-                    f'with fine Rs {updated.fine_amount}.',
-                )
-                return redirect('analytics:lost_damaged_report')
-        else:
-            messages.error(request, 'Please correct the form errors below.')
-    else:
-        form = LostDamagedForm()
-
-    return render(
-        request,
-        'circulation/report_lost_damaged.html',
-        {'issue': issue, 'form': form},
-    )
 
 
 @staff_required
@@ -553,29 +662,38 @@ def my_reservations_view(request):
         r for r in reservations
         if r.status in (Reservation.Status.WAITING, Reservation.Status.NOTIFIED)
     ])
-    past_reservations = [
+    past_list = [
         r for r in reservations
         if r.status in (Reservation.Status.FULFILLED, Reservation.Status.CANCELLED)
     ]
+    past_paginator = Paginator(past_list, 12)
+    past_page_obj = past_paginator.get_page(request.GET.get('page'))
     return render(
         request,
         'circulation/my_reservations.html',
         {
             'active_reservations': active_reservations,
-            'past_reservations': past_reservations,
+            'past_reservations': past_page_obj,
+            'past_page_obj': past_page_obj,
         },
     )
 
 
 @login_required
 def wishlist_view(request):
-    """Display the logged-in member's wishlisted books."""
-    items = (
+    """Display the logged-in member's paginated wishlisted books."""
+    items_qs = (
         Wishlist.objects.filter(member=request.user)
         .select_related('book', 'book__category')
         .order_by('-created_at', '-id')
     )
-    return render(request, 'circulation/wishlist.html', {'wishlist_items': items})
+    paginator = Paginator(items_qs, 12)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    return render(
+        request,
+        'circulation/wishlist.html',
+        {'wishlist_items': page_obj, 'page_obj': page_obj},
+    )
 
 
 @login_required
@@ -956,19 +1074,25 @@ def my_capsules_view(request):
         .order_by('-delivered', 'deliver_on', '-created_at')
     )
     today = timezone.localdate()
-    opened_capsules = [c for c in capsules if c.delivered]
-    sealed_capsules = []
+    opened_list = [c for c in capsules if c.delivered]
+    sealed_list = []
     for c in capsules:
         if not c.delivered:
             c.days_until_open = max(0, (c.deliver_on - today).days)
-            sealed_capsules.append(c)
+            sealed_list.append(c)
+
+    opened_page_obj = Paginator(opened_list, 12).get_page(request.GET.get('opened_page'))
+    sealed_page_obj = Paginator(sealed_list, 12).get_page(request.GET.get('sealed_page'))
 
     return render(
         request,
         'circulation/my_capsules.html',
         {
-            'opened_capsules': opened_capsules,
-            'sealed_capsules': sealed_capsules,
+            'opened_capsules': opened_page_obj,
+            'opened_page_obj': opened_page_obj,
+            'sealed_capsules': sealed_page_obj,
+            'sealed_page_obj': sealed_page_obj,
+            'sealed_total': len(sealed_list),
             'returned_books': returned_books,
             'default_deliver_on': services.add_six_months(today),
         },

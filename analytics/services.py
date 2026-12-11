@@ -1,22 +1,32 @@
+import copy
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import AbstractBaseUser
 from django.db.models import Count, F, Max, Q, Sum
 from django.db.models.functions import TruncMonth
 from django.utils import timezone
+from django.utils.timesince import timesince
 
 from accounts.models import ReadingGoal
 from catalog.models import Book, BookReview, Category
 from circulation.models import BlindDatePick, Issue, Reservation, TimeCapsule, Wishlist
+from config.cache_utils import get_or_set_library_cache
 
 from .models import AuditLog, CommunityGoal
 
 User = get_user_model()
 
 
-def record_audit_log(user, action: str, target: str = '', details: str = '') -> AuditLog:
+def record_audit_log(
+    user: AbstractBaseUser | None,
+    action: str,
+    target: str = '',
+    details: str = '',
+) -> AuditLog:
     """Persist an audit log entry for staff/system actions."""
     actor = user if (user is not None and getattr(user, 'is_authenticated', False)) else None
     return AuditLog.objects.create(
@@ -36,113 +46,125 @@ def _subtract_months(ref_date: date, months_ago: int) -> date:
 
 
 def get_issues_per_month_data(months: int = 12) -> dict:
-    """Return labels and monthly issue counts for the last `months` calendar months."""
+    """Return cached labels and monthly issue counts for the last `months` calendar months."""
     today = timezone.localdate()
-    start_month = _subtract_months(today, months - 1)
 
-    monthly_qs = (
-        Issue.objects.filter(issue_date__gte=start_month)
-        .annotate(month=TruncMonth('issue_date'))
-        .values('month')
-        .annotate(total=Count('id'))
-    )
-    counts_by_month = {}
-    for row in monthly_qs:
-        m = row['month']
-        if m is not None:
-            counts_by_month[(m.year, m.month)] = row['total']
+    def _build():
+        start_month = _subtract_months(today, months - 1)
+        monthly_qs = (
+            Issue.objects.filter(issue_date__gte=start_month)
+            .annotate(month=TruncMonth('issue_date'))
+            .values('month')
+            .annotate(total=Count('id'))
+        )
+        counts_by_month = {}
+        for row in monthly_qs:
+            m = row['month']
+            if m is not None:
+                counts_by_month[(m.year, m.month)] = row['total']
 
-    labels = []
-    data = []
-    for offset in range(months - 1, -1, -1):
-        dt = _subtract_months(today, offset)
-        labels.append(dt.strftime('%b %Y'))
-        data.append(counts_by_month.get((dt.year, dt.month), 0))
+        labels = []
+        data = []
+        for offset in range(months - 1, -1, -1):
+            dt = _subtract_months(today, offset)
+            labels.append(dt.strftime('%b %Y'))
+            data.append(counts_by_month.get((dt.year, dt.month), 0))
+        return {'labels': labels, 'data': data}
 
-    return {'labels': labels, 'data': data}
+    return get_or_set_library_cache(f'chart_issues_month:{months}:{today}', _build, timeout=300)
 
 
 def get_top_categories_data(limit: int = 5) -> dict:
-    """Return top `limit` categories by number of book issues."""
-    rows = (
-        Issue.objects.values('book__category__name')
-        .annotate(total=Count('id'))
-        .order_by('-total', 'book__category__name')[:limit]
-    )
-    labels = []
-    data = []
-    for row in rows:
-        labels.append(row['book__category__name'] or 'Uncategorized')
-        data.append(row['total'])
-    return {'labels': labels, 'data': data}
+    """Return cached top `limit` categories by number of book issues."""
+    def _build():
+        rows = (
+            Issue.objects.values('book__category__name')
+            .annotate(total=Count('id'))
+            .order_by('-total', 'book__category__name')[:limit]
+        )
+        labels = []
+        data = []
+        for row in rows:
+            labels.append(row['book__category__name'] or 'Uncategorized')
+            data.append(row['total'])
+        return {'labels': labels, 'data': data}
+
+    return get_or_set_library_cache(f'chart_top_categories:{limit}', _build, timeout=300)
 
 
 def get_most_borrowed_books_data(limit: int = 8) -> dict:
-    """Return top `limit` most borrowed books."""
-    books = (
-        Book.objects.annotate(borrow_count=Count('issues'))
-        .filter(borrow_count__gt=0)
-        .order_by('-borrow_count', 'title')[:limit]
-    )
-    return {
-        'labels': [book.title for book in books],
-        'data': [book.borrow_count for book in books],
-    }
+    """Return cached top `limit` most borrowed books."""
+    def _build():
+        books = (
+            Book.objects.annotate(borrow_count=Count('issues'))
+            .filter(borrow_count__gt=0)
+            .order_by('-borrow_count', 'title')[:limit]
+        )
+        return {
+            'labels': [book.title for book in books],
+            'data': [book.borrow_count for book in books],
+        }
+
+    return get_or_set_library_cache(f'chart_most_borrowed:{limit}', _build, timeout=300)
 
 
 def get_rising_categories_data(days: int = 30, limit: int = 6) -> dict:
-    """Compare last `days` issue counts vs previous `days` per category and compute % growth."""
+    """Compare last `days` issue counts vs previous `days` per category and cache results."""
     today = timezone.localdate()
-    recent_start = today - timedelta(days=days - 1)
-    prev_start = recent_start - timedelta(days=days)
 
-    categories = (
-        Category.objects.annotate(
-            recent_issues=Count(
-                'books__issues',
-                filter=Q(
-                    books__issues__issue_date__gte=recent_start,
-                    books__issues__issue_date__lte=today,
+    def _build():
+        recent_start = today - timedelta(days=days - 1)
+        prev_start = recent_start - timedelta(days=days)
+
+        categories = (
+            Category.objects.annotate(
+                recent_issues=Count(
+                    'books__issues',
+                    filter=Q(
+                        books__issues__issue_date__gte=recent_start,
+                        books__issues__issue_date__lte=today,
+                    ),
                 ),
-            ),
-            prev_issues=Count(
-                'books__issues',
-                filter=Q(
-                    books__issues__issue_date__gte=prev_start,
-                    books__issues__issue_date__lt=recent_start,
+                prev_issues=Count(
+                    'books__issues',
+                    filter=Q(
+                        books__issues__issue_date__gte=prev_start,
+                        books__issues__issue_date__lt=recent_start,
+                    ),
                 ),
-            ),
+            )
+            .order_by('name')
         )
-        .order_by('name')
-    )
 
-    items = []
-    for cat in categories:
-        recent = cat.recent_issues or 0
-        prev = cat.prev_issues or 0
-        if recent == 0 and prev == 0:
-            continue
-        if prev > 0:
-            growth = round(((recent - prev) / prev) * 100, 1)
-        else:
-            growth = 100.0
-        items.append({
-            'id': cat.pk,
-            'name': cat.name,
-            'recent': recent,
-            'previous': prev,
-            'growth_pct': growth,
-        })
+        items = []
+        for cat in categories:
+            recent = cat.recent_issues or 0
+            prev = cat.prev_issues or 0
+            if recent == 0 and prev == 0:
+                continue
+            if prev > 0:
+                growth = round(((recent - prev) / prev) * 100, 1)
+            else:
+                growth = 100.0
+            items.append({
+                'id': cat.pk,
+                'name': cat.name,
+                'recent': recent,
+                'previous': prev,
+                'growth_pct': growth,
+            })
 
-    items.sort(key=lambda item: (-item['growth_pct'], -item['recent'], item['name']))
-    top_items = items[:limit]
-    return {
-        'labels': [item['name'] for item in top_items],
-        'growth': [item['growth_pct'] for item in top_items],
-        'recent': [item['recent'] for item in top_items],
-        'previous': [item['previous'] for item in top_items],
-        'items': top_items,
-    }
+        items.sort(key=lambda item: (-item['growth_pct'], -item['recent'], item['name']))
+        top_items = items[:limit]
+        return {
+            'labels': [item['name'] for item in top_items],
+            'growth': [item['growth_pct'] for item in top_items],
+            'recent': [item['recent'] for item in top_items],
+            'previous': [item['previous'] for item in top_items],
+            'items': top_items,
+        }
+
+    return get_or_set_library_cache(f'chart_rising_cats:{days}:{limit}:{today}', _build, timeout=300)
 
 
 def get_suggested_purchases(limit: int = 5) -> dict:
@@ -213,24 +235,17 @@ def build_issue_heatmap(weeks: int = 18) -> dict:
             cursor += timedelta(days=1)
         grid_weeks.append(week_cells)
 
-    last_shown_month = None
     for idx, week in enumerate(grid_weeks):
         first_day_cell = next((c for c in week if c and c['date'].day == 1), None)
         if first_day_cell:
-            m_key = (first_day_cell['date'].year, first_day_cell['date'].month)
             label = first_day_cell['date'].strftime('%b')
-            last_shown_month = m_key
         elif idx == 0:
             first_cell = next((c for c in week if c), None)
             next_has_first = (
                 len(grid_weeks) > 1
                 and any(c and c['date'].day == 1 for c in grid_weeks[1])
             )
-            if first_cell and not next_has_first:
-                label = first_cell['date'].strftime('%b')
-                last_shown_month = (first_cell['date'].year, first_cell['date'].month)
-            else:
-                label = ''
+            label = first_cell['date'].strftime('%b') if (first_cell and not next_has_first) else ''
         else:
             label = ''
         month_labels.append(label)
@@ -266,8 +281,8 @@ def _build_sparkline_points(counts: list[int], width: int = 72, height: int = 22
     return ' '.join(pts)
 
 
-def get_staff_dashboard_context() -> dict:
-    """Compute greeting, stat cards, sparklines, Needs Attention, and heatmap."""
+def get_staff_dashboard_context(viewer: AbstractBaseUser | None = None) -> dict[str, Any]:
+    """Compute greeting, cached stat cards, sparklines, Needs Attention, and heatmap."""
     now_local = timezone.localtime()
     hour = now_local.hour
     if hour < 12:
@@ -279,59 +294,81 @@ def get_staff_dashboard_context() -> dict:
 
     today = timezone.localdate()
 
-    # Single aggregate query for active & overdue counts + unpaid fines
-    issue_stats = Issue.objects.aggregate(
-        currently_issued=Count('id', filter=Q(return_date__isnull=True)),
-        overdue_count=Count('id', filter=Q(return_date__isnull=True, due_date__lt=today)),
-        unpaid_fines_count=Count('id', filter=Q(fine_amount__gt=0, fine_paid=False)),
-        unpaid_total=Sum('fine_amount', filter=Q(fine_amount__gt=0, fine_paid=False)),
-    )
-    unpaid_total = issue_stats['unpaid_total'] or Decimal('0.00')
-    unpaid_count = issue_stats['unpaid_fines_count'] or 0
+    def _build_core():
+        # Single aggregate query for active & overdue counts + unpaid fines
+        issue_stats = Issue.objects.aggregate(
+            currently_issued=Count('id', filter=Q(return_date__isnull=True)),
+            overdue_count=Count('id', filter=Q(return_date__isnull=True, due_date__lt=today)),
+            unpaid_fines_count=Count('id', filter=Q(fine_amount__gt=0, fine_paid=False)),
+            unpaid_total=Sum('fine_amount', filter=Q(fine_amount__gt=0, fine_paid=False)),
+        )
+        unpaid_total = issue_stats['unpaid_total'] or Decimal('0.00')
+        unpaid_count = issue_stats['unpaid_fines_count'] or 0
 
-    unpaid_fines_alerts = list(
-        Issue.objects.filter(fine_amount__gt=0, fine_paid=False)
-        .select_related('book', 'member')
-        .order_by('-fine_amount', '-id')[:6]
-    )
-    overdue_alerts = list(
-        Issue.objects.filter(return_date__isnull=True, due_date__lt=today)
-        .select_related('book', 'member')
-        .order_by('due_date', '-id')[:5]
-    )
-    waiting_qs = Reservation.objects.filter(
-        status__in=[Reservation.Status.WAITING, Reservation.Status.NOTIFIED]
-    ).select_related('book', 'member')
-    waiting_reservations_count = waiting_qs.count()
-    waiting_reservations_alerts = list(waiting_qs.order_by('reserved_on', 'id')[:6])
+        unpaid_fines_alerts = list(
+            Issue.objects.filter(fine_amount__gt=0, fine_paid=False)
+            .select_related('book', 'member')
+            .order_by('-fine_amount', '-id')[:6]
+        )
+        overdue_alerts = list(
+            Issue.objects.filter(return_date__isnull=True, due_date__lt=today)
+            .select_related('book', 'member')
+            .order_by('due_date', '-id')[:5]
+        )
+        waiting_qs = Reservation.objects.filter(
+            status__in=[Reservation.Status.WAITING, Reservation.Status.NOTIFIED]
+        ).select_related('book', 'member')
+        waiting_reservations_count = waiting_qs.count()
+        waiting_reservations_alerts = list(waiting_qs.order_by('reserved_on', 'id')[:6])
 
-    heatmap = build_issue_heatmap()
-    counts_by_date = heatmap['counts_by_date']
-    start_7d = today - timedelta(days=6)
-    spark_issues = [counts_by_date.get(start_7d + timedelta(days=d), 0) for d in range(7)]
+        heatmap = build_issue_heatmap()
+        counts_by_date = heatmap['counts_by_date']
+        start_7d = today - timedelta(days=6)
+        spark_issues = [counts_by_date.get(start_7d + timedelta(days=d), 0) for d in range(7)]
 
-    return {
-        'greeting': greeting,
-        'today': today,
-        'total_books': Book.objects.count(),
-        'total_members': User.objects.filter(role=User.Role.MEMBER).count(),
-        'currently_issued': issue_stats['currently_issued'] or 0,
-        'overdue_count': issue_stats['overdue_count'] or 0,
-        'total_unpaid_fines': unpaid_total,
-        'unpaid_fines_count': unpaid_count,
-        'unpaid_fines_alerts': unpaid_fines_alerts,
-        'waiting_reservations_count': waiting_reservations_count,
-        'waiting_reservations_alerts': waiting_reservations_alerts,
-        'overdue_alerts': overdue_alerts,
-        'heatmap': heatmap,
-        'sparkline_issues': _build_sparkline_points(spark_issues),
-        'sparkline_steady': _build_sparkline_points([3, 4, 4, 5, 5, 6, 7]),
-        'sparkline_fines': _build_sparkline_points([4, 3, 5, 4, 6, 5, max(1, unpaid_count)]),
-        'leaderboards': get_leaderboards(limit=5),
-        'suggested_purchases': get_suggested_purchases(limit=5),
-        'community_goal': get_community_goal_context(),
-        'activity_feed': get_live_activity_feed(limit=8),
-    }
+        return {
+            'total_books': Book.objects.count(),
+            'total_members': User.objects.filter(role=User.Role.MEMBER).count(),
+            'currently_issued': issue_stats['currently_issued'] or 0,
+            'overdue_count': issue_stats['overdue_count'] or 0,
+            'total_unpaid_fines': unpaid_total,
+            'unpaid_fines_count': unpaid_count,
+            'unpaid_fines_alerts': unpaid_fines_alerts,
+            'waiting_reservations_count': waiting_reservations_count,
+            'waiting_reservations_alerts': waiting_reservations_alerts,
+            'overdue_alerts': overdue_alerts,
+            'heatmap': heatmap,
+            'sparkline_issues': _build_sparkline_points(spark_issues),
+            'sparkline_steady': _build_sparkline_points([3, 4, 4, 5, 5, 6, 7]),
+            'sparkline_fines': _build_sparkline_points([4, 3, 5, 4, 6, 5, max(1, unpaid_count)]),
+            'suggested_purchases': get_suggested_purchases(limit=5),
+        }
+
+    core = dict(get_or_set_library_cache(f'staff_dashboard_core:{today}', _build_core, timeout=180))
+    core['greeting'] = greeting
+    core['today'] = today
+    core['leaderboards'] = get_leaderboards(limit=5, viewer=viewer)
+    core['community_goal'] = get_community_goal_context()
+    core['activity_feed'] = get_live_activity_feed(limit=8)
+    return core
+
+
+def _clean_activity_target(raw_target: str) -> str:
+    """Strip trailing ISBN parentheticals so titles read naturally in activity sentences."""
+    if not raw_target:
+        return 'Archive record'
+    return re.sub(r'\s*\(\d{10,13}\)\s*$', '', raw_target).strip() or raw_target
+
+
+def _format_relative_time(ts: datetime | None, now: datetime) -> str:
+    """Return a concise relative timestamp like '5 minutes ago' or 'just now'."""
+    if ts is None:
+        return ''
+    delta = (now - ts).total_seconds()
+    if delta < 60:
+        return 'just now'
+    first_unit = timesince(ts, now).split(',')[0].strip()
+    return f'{first_unit} ago'
 
 
 def get_live_activity_feed(limit: int = 8) -> list[dict]:
@@ -344,27 +381,84 @@ def get_live_activity_feed(limit: int = 8) -> list[dict]:
         AuditLog.Action.FINE_WAIVE: ('bi-cash-coin', 'Fine Waived', 'lms-pill-success'),
         AuditLog.Action.BOOK_LOST: ('bi-exclamation-octagon', 'Marked Lost', 'lms-pill-danger'),
         AuditLog.Action.BOOK_DAMAGED: ('bi-bandaid', 'Marked Damaged', 'lms-pill-danger'),
+        AuditLog.Action.DONATION_APPROVED: ('bi-gift', 'Donation Approved', 'lms-pill-success'),
     }
-    feed = []
+    action_verbs = {
+        AuditLog.Action.ISSUE: 'issued',
+        AuditLog.Action.RETURN: 'returned',
+        AuditLog.Action.RENEW: 'renewed',
+        AuditLog.Action.BOOK_DELETE: 'removed',
+        AuditLog.Action.FINE_WAIVE: 'waived fine on',
+        AuditLog.Action.BOOK_LOST: 'reported lost',
+        AuditLog.Action.BOOK_DAMAGED: 'reported damaged',
+        AuditLog.Action.DONATION_APPROVED: 'approved donation',
+    }
     logs = list(AuditLog.objects.select_related('user').order_by('-timestamp', '-id')[:limit])
+
+    # Pre-resolve member usernames mentioned in circulation details without N+1 queries.
+    detail_usernames = set()
+    detail_pattern = re.compile(r'^(?:Issued to|Returned by|Marked (?:lost|damaged) for)\s+([A-Za-z0-9_.+-]+)', re.IGNORECASE)
+    for log in logs:
+        match = detail_pattern.search(log.details or '')
+        if match:
+            detail_usernames.add(match.group(1))
+
+    member_names_by_username = {}
+    if detail_usernames:
+        for member in User.objects.filter(username__in=detail_usernames).only('username', 'first_name', 'last_name'):
+            full = (member.get_full_name() or '').strip()
+            member_names_by_username[member.username] = full or member.username
+
+    now = timezone.now()
+    feed = []
     for log in logs:
         icon, label, pill_class = action_styles.get(
             log.action,
             ('bi-activity', log.get_action_display(), 'lms-pill-neutral'),
         )
+        actor_name = (
+            (log.user.get_full_name() or '').strip() or log.user.username
+            if log.user
+            else 'System'
+        )
+        clean_target = _clean_activity_target(log.target or log.details or 'Archive record')
+        verb = action_verbs.get(log.action, log.get_action_display().lower())
+
+        subject_name = actor_name
+        match = detail_pattern.search(log.details or '')
+        if match and log.action in (
+            AuditLog.Action.ISSUE,
+            AuditLog.Action.RETURN,
+            AuditLog.Action.BOOK_LOST,
+            AuditLog.Action.BOOK_DAMAGED,
+        ):
+            uname = match.group(1)
+            subject_name = member_names_by_username.get(uname, uname)
+
+        summary = f'{subject_name} {verb} {clean_target}'
+        relative_time = _format_relative_time(log.timestamp, now)
+
         feed.append({
             'icon': icon,
             'action_label': label,
             'pill_class': pill_class,
             'actor': log.user.username if log.user else 'System',
+            'actor_display': actor_name,
             'target': log.target or log.details or 'Archive record',
+            'summary': summary,
+            'relative_time': relative_time,
             'details': log.details,
             'timestamp': log.timestamp,
         })
     return feed
 
 
-def _badges_from_counts(books_read: int, ontime_returns: int, distinct_categories: int) -> list[dict]:
+def _badges_from_counts(
+    books_read: int,
+    ontime_returns: int,
+    distinct_categories: int,
+) -> list[dict[str, Any]]:
+    """Build badge progress dictionaries from aggregate circulation metrics."""
     return [
         {
             'name': 'Bookworm',
@@ -396,7 +490,7 @@ def _badges_from_counts(books_read: int, ontime_returns: int, distinct_categorie
     ]
 
 
-def get_member_badges(member) -> list[dict]:
+def get_member_badges(member: AbstractBaseUser) -> list[dict[str, Any]]:
     """Calculate achievement badges and progress in a single aggregate query."""
     stats = Issue.objects.filter(member=member).aggregate(
         books_read=Count('id', filter=Q(return_date__isnull=False)),
@@ -417,7 +511,7 @@ def get_member_badges(member) -> list[dict]:
     )
 
 
-def get_member_reading_goal_progress(member) -> dict:
+def get_member_reading_goal_progress(member: AbstractBaseUser) -> dict[str, Any]:
     """Return the member's yearly reading goal target and completion percentage."""
     year = timezone.localdate().year
     goal = ReadingGoal.objects.filter(member=member, year=year).first()
@@ -441,7 +535,7 @@ def get_member_reading_goal_progress(member) -> dict:
     }
 
 
-def get_member_dashboard_context(member) -> dict:
+def get_member_dashboard_context(member: AbstractBaseUser) -> dict[str, Any]:
     """Compute current books, due dates, reading history, fines, badges, and goal cleanly."""
     year = timezone.localdate().year
     current_issues = list(
@@ -508,7 +602,7 @@ def get_member_dashboard_context(member) -> dict:
     member_blind_dates = list(
         BlindDatePick.objects.filter(member=member)
         .exclude(status=BlindDatePick.Status.CANCELLED)
-        .select_related('book', 'genre')
+        .select_related('book', 'book__category', 'genre')
         .order_by('-created_at', '-id')[:6]
     )
     member_capsules = list(
@@ -519,6 +613,11 @@ def get_member_dashboard_context(member) -> dict:
 
     return {
         'current_issues': current_issues,
+        'plan_name': member.get_membership_plan_display(),
+        'plan_max_books': member.max_borrowing_limit(),
+        'plan_loan_days': member.loan_duration_days(),
+        'plan_expires_at': member.membership_expires_at,
+        'plan_is_expired': member.is_membership_expired(),
         'reading_history': reading_history,
         'total_unpaid_fines': (total_unpaid_fines + accrued_active_fines).quantize(Decimal('0.01')),
         'total_fines_incurred': total_fines_incurred,
@@ -535,7 +634,7 @@ def get_member_dashboard_context(member) -> dict:
             'books_read_year': books_read_year,
             'progress_percent': percent,
         },
-        'leaderboards': get_leaderboards(limit=5),
+        'leaderboards': get_leaderboards(limit=5, viewer=member),
         'community_goal': get_community_goal_context(member=member),
         'reading_twins': get_reading_twins(member, limit=3),
         'member_reservations': member_reservations,
@@ -545,57 +644,115 @@ def get_member_dashboard_context(member) -> dict:
     }
 
 
-def get_leaderboards(limit: int = 5) -> dict:
-    """Return top punctual readers this month and top overall readers."""
+def _member_initials(user_obj: AbstractBaseUser | None) -> str:
+    """Return privacy-safe initials like 'M.L.' for a user."""
+    first = (getattr(user_obj, 'first_name', '') or '').strip()
+    last = (getattr(user_obj, 'last_name', '') or '').strip()
+    if first and last:
+        return f'{first[0].upper()}.{last[0].upper()}.'
+    if first:
+        return f'{first[0].upper()}.'
+    parts = [p for p in re.split(r'[\s._-]+', (getattr(user_obj, 'username', '') or '').strip()) if p]
+    if len(parts) >= 2:
+        return f'{parts[0][0].upper()}.{parts[1][0].upper()}.'
+    if parts:
+        return f'{parts[0][0].upper()}.'
+    return 'R.'
+
+
+def _attach_leaderboard_privacy(
+    items: list[Any],
+    viewer: AbstractBaseUser | None,
+    noun: str = 'Reader',
+) -> list[Any]:
+    """Attach viewer-appropriate display name, sub-label, and avatar initials."""
+    is_staff_viewer = bool(
+        viewer
+        and getattr(viewer, 'is_authenticated', False)
+        and (getattr(viewer, 'is_superuser', False) or getattr(viewer, 'role', '') in ('admin', 'librarian'))
+    )
+    viewer_pk = getattr(viewer, 'pk', None)
+
+    for obj in items:
+        initials = _member_initials(obj)
+        avatar = initials.replace('.', '')[:2] or 'R'
+        if is_staff_viewer:
+            obj.public_display_name = obj.get_full_name() or obj.username
+            obj.public_sublabel = obj.member_code or obj.username
+            obj.public_avatar = avatar
+        elif viewer_pk is not None and obj.pk == viewer_pk:
+            obj.public_display_name = 'You'
+            obj.public_sublabel = 'Your Profile'
+            obj.public_avatar = 'ME'
+        else:
+            obj.public_display_name = f'{noun} {initials}'
+            obj.public_sublabel = 'Verified Member'
+            obj.public_avatar = avatar
+    return items
+
+
+def get_leaderboards(limit: int = 5, viewer: AbstractBaseUser | None = None) -> dict[str, Any]:
+    """Return cached top punctual readers, top overall readers, and donors with viewer-scoped privacy."""
     today = timezone.localdate()
-    punctual_readers = list(
-        User.objects.filter(role=User.Role.MEMBER)
-        .annotate(
-            ontime_month=Count(
-                'issues',
-                filter=Q(
-                    issues__return_date__isnull=False,
-                    issues__return_date__year=today.year,
-                    issues__return_date__month=today.month,
-                    issues__return_date__lte=F('issues__due_date'),
+
+    def _build_raw():
+        punctual = list(
+            User.objects.filter(role=User.Role.MEMBER)
+            .annotate(
+                ontime_month=Count(
+                    'issues',
+                    filter=Q(
+                        issues__return_date__isnull=False,
+                        issues__return_date__year=today.year,
+                        issues__return_date__month=today.month,
+                        issues__return_date__lte=F('issues__due_date'),
+                    ),
                 ),
-            ),
-            total_returned=Count(
-                'issues',
-                filter=Q(issues__return_date__isnull=False),
-            ),
-        )
-        .filter(ontime_month__gt=0)
-        .order_by('-ontime_month', '-total_returned', 'username')[:limit]
-    )
-    top_readers = list(
-        User.objects.filter(role=User.Role.MEMBER)
-        .annotate(
-            books_returned=Count(
-                'issues',
-                filter=Q(issues__return_date__isnull=False),
-            ),
-            ontime_total=Count(
-                'issues',
-                filter=Q(
-                    issues__return_date__isnull=False,
-                    issues__return_date__lte=F('issues__due_date'),
+                total_returned=Count(
+                    'issues',
+                    filter=Q(issues__return_date__isnull=False),
                 ),
-            ),
-        )
-        .filter(books_returned__gt=0)
-        .order_by('-books_returned', '-ontime_total', 'username')[:limit]
-    )
-    top_donors = list(
-        User.objects.filter(reward_points__gt=0)
-        .annotate(
-            donations_count=Count(
-                'book_donations',
-                filter=Q(book_donations__status='approved'),
             )
+            .filter(ontime_month__gt=0)
+            .order_by('-ontime_month', '-total_returned', 'username')[:limit]
         )
-        .order_by('-reward_points', '-donations_count', 'username')[:limit]
-    )
+        readers = list(
+            User.objects.filter(role=User.Role.MEMBER)
+            .annotate(
+                books_returned=Count(
+                    'issues',
+                    filter=Q(issues__return_date__isnull=False),
+                ),
+                ontime_total=Count(
+                    'issues',
+                    filter=Q(
+                        issues__return_date__isnull=False,
+                        issues__return_date__lte=F('issues__due_date'),
+                    ),
+                ),
+            )
+            .filter(books_returned__gt=0)
+            .order_by('-books_returned', '-ontime_total', 'username')[:limit]
+        )
+        donors = list(
+            User.objects.filter(reward_points__gt=0)
+            .annotate(
+                donations_count=Count(
+                    'book_donations',
+                    filter=Q(book_donations__status='approved'),
+                )
+            )
+            .order_by('-reward_points', '-donations_count', 'username')[:limit]
+        )
+        return {'punctual': punctual, 'readers': readers, 'donors': donors}
+
+    raw = get_or_set_library_cache(f'leaderboards_raw:{limit}:{today}', _build_raw, timeout=180)
+    punctual_readers = [copy.copy(u) for u in raw['punctual']]
+    top_readers = [copy.copy(u) for u in raw['readers']]
+    top_donors = [copy.copy(u) for u in raw['donors']]
+    _attach_leaderboard_privacy(punctual_readers, viewer, noun='Reader')
+    _attach_leaderboard_privacy(top_readers, viewer, noun='Reader')
+    _attach_leaderboard_privacy(top_donors, viewer, noun='Donor')
     return {
         'month_label': today.strftime('%B %Y'),
         'punctual_readers': punctual_readers,
@@ -640,70 +797,88 @@ def get_inventory_health_context(stale_days: int = 180) -> dict:
     }
 
 
-def get_community_goal_context(member=None) -> dict:
-    """Compute monthly library-wide reading target, milestones (25/50/75/100%), badges, and 6-month stamps."""
+def get_community_goal_context(member: AbstractBaseUser | None = None) -> dict[str, Any]:
+    """Compute cached monthly library-wide reading target, milestones (25/50/75/100%), and badges."""
     today = timezone.localdate()
-    month_dates = [_subtract_months(today, offset) for offset in range(5, -1, -1)]
-    start_6m = month_dates[0]
 
-    monthly_reads = {
-        (row['return_date__year'], row['return_date__month']): row['total']
-        for row in (
-            Issue.objects.filter(return_date__isnull=False, return_date__gte=start_6m)
-            .values('return_date__year', 'return_date__month')
-            .annotate(total=Count('id'))
-        )
-    }
+    def _build_base():
+        month_dates = [_subtract_months(today, offset) for offset in range(5, -1, -1)]
+        start_6m = month_dates[0]
 
-    goal_map = {
-        (g.year, g.month): g.target_books
-        for g in CommunityGoal.objects.filter(year__gte=start_6m.year)
-    }
+        monthly_reads = {
+            (row['return_date__year'], row['return_date__month']): row['total']
+            for row in (
+                Issue.objects.filter(return_date__isnull=False, return_date__gte=start_6m)
+                .values('return_date__year', 'return_date__month')
+                .annotate(total=Count('id'))
+            )
+        }
 
-    history_stamps: list[dict] = []
-    for m_date in month_dates:
-        y, m = m_date.year, m_date.month
-        target = goal_map.get((y, m), CommunityGoal.DEFAULT_MONTHLY_TARGET)
-        books_read = monthly_reads.get((y, m), 0)
-        raw_pct = round((books_read / target) * 100) if target > 0 else 0
-        history_stamps.append({
-            'year': y,
-            'month': m,
-            'label': m_date.strftime('%b %Y'),
-            'short_label': m_date.strftime('%b'),
-            'month_name': m_date.strftime('%B'),
-            'books_read': books_read,
-            'target': target,
-            'percent': min(100, raw_pct),
-            'raw_percent': raw_pct,
-            'achieved_100': books_read >= target,
-        })
+        goal_map = {
+            (g.year, g.month): g.target_books
+            for g in CommunityGoal.objects.filter(year__gte=start_6m.year)
+        }
 
-    current = history_stamps[-1]
-    raw_percent = current['raw_percent']
-    milestones = [
-        {'pct': threshold, 'reached': raw_percent >= threshold}
-        for threshold in (25, 50, 75, 100)
-    ]
-    reached_thresholds = [m['pct'] for m in milestones if m['reached']]
-    current_milestone = max(reached_thresholds) if reached_thresholds else None
+        history_stamps: list[dict] = []
+        for m_date in month_dates:
+            y, m = m_date.year, m_date.month
+            target = goal_map.get((y, m), CommunityGoal.DEFAULT_MONTHLY_TARGET)
+            books_read = monthly_reads.get((y, m), 0)
+            raw_pct = round((books_read / target) * 100) if target > 0 else 0
+            history_stamps.append({
+                'year': y,
+                'month': m,
+                'label': m_date.strftime('%b %Y'),
+                'short_label': m_date.strftime('%b'),
+                'month_name': m_date.strftime('%B'),
+                'books_read': books_read,
+                'target': target,
+                'percent': min(100, raw_pct),
+                'raw_percent': raw_pct,
+                'achieved_100': books_read >= target,
+            })
 
-    if raw_percent >= 100:
-        celebration_text = (
-            f"100% Milestone Celebrated! Every active member unlocked the "
-            f"Community Reader badge for {current['month_name']}!"
-        )
-    elif raw_percent >= 75:
-        celebration_text = '75% Milestone Reached! Final stretch to unlock the Community Reader badge!'
-    elif raw_percent >= 50:
-        celebration_text = 'Halfway There (50% Milestone)! Keep the pages turning together!'
-    elif raw_percent >= 25:
-        celebration_text = '25% Milestone Reached! Great community momentum this month!'
-    else:
-        celebration_text = ''
+        current = history_stamps[-1]
+        raw_percent = current['raw_percent']
+        milestones = [
+            {'pct': threshold, 'reached': raw_percent >= threshold}
+            for threshold in (25, 50, 75, 100)
+        ]
+        reached_thresholds = [m['pct'] for m in milestones if m['reached']]
+        current_milestone = max(reached_thresholds) if reached_thresholds else None
 
+        if raw_percent >= 100:
+            celebration_text = (
+                f"100% Milestone Celebrated! Every active member unlocked the "
+                f"Community Reader badge for {current['month_name']}!"
+            )
+        elif raw_percent >= 75:
+            celebration_text = '75% Milestone Reached! Final stretch to unlock the Community Reader badge!'
+        elif raw_percent >= 50:
+            celebration_text = 'Halfway There (50% Milestone)! Keep the pages turning together!'
+        elif raw_percent >= 25:
+            celebration_text = '25% Milestone Reached! Great community momentum this month!'
+        else:
+            celebration_text = ''
+
+        return {
+            'year': current['year'],
+            'month': current['month'],
+            'month_label': f"{current['month_name']} {current['year']}",
+            'books_read': current['books_read'],
+            'target_books': current['target'],
+            'progress_percent': current['percent'],
+            'raw_percent': raw_percent,
+            'milestones': milestones,
+            'current_milestone': current_milestone,
+            'celebration_text': celebration_text,
+            'achieved_100': current['achieved_100'],
+            'history_stamps': history_stamps,
+        }
+
+    base = dict(get_or_set_library_cache(f'community_goal_base:{today.year}:{today.month}', _build_base, timeout=180))
     is_active = bool(member and getattr(member, 'is_active_member', False))
-    earned_community_badges = (
+    base['earned_community_badges'] = (
         [
             {
                 'label': stamp['label'],
@@ -711,31 +886,16 @@ def get_community_goal_context(member=None) -> dict:
                 'books_read': stamp['books_read'],
                 'target': stamp['target'],
             }
-            for stamp in history_stamps
+            for stamp in base['history_stamps']
             if stamp['achieved_100']
         ]
         if is_active
         else []
     )
-
-    return {
-        'year': current['year'],
-        'month': current['month'],
-        'month_label': f"{current['month_name']} {current['year']}",
-        'books_read': current['books_read'],
-        'target_books': current['target'],
-        'progress_percent': current['percent'],
-        'raw_percent': raw_percent,
-        'milestones': milestones,
-        'current_milestone': current_milestone,
-        'celebration_text': celebration_text,
-        'achieved_100': current['achieved_100'],
-        'history_stamps': history_stamps,
-        'earned_community_badges': earned_community_badges,
-    }
+    return base
 
 
-def get_reading_twins(member, limit: int = 3) -> dict:
+def get_reading_twins(member: AbstractBaseUser, limit: int = 3) -> dict[str, Any]:
     """
     Compute top Reading Twins via Jaccard overlap of borrowed books & categories.
     Strictly opt-in (`reading_twin_opt_in=True`), requires >= 5 distinct borrowed books each,
@@ -880,6 +1040,7 @@ def parse_shelf_location(value: str) -> tuple[int, str] | None:
 
 
 def _heat_level_for(count: int, max_count: int) -> int:
+    """Map a borrow count into a discrete 0-4 heatmap intensity bucket."""
     if count <= 0 or max_count <= 0:
         return 0
     ratio = count / max_count
@@ -893,9 +1054,18 @@ def _heat_level_for(count: int, max_count: int) -> int:
 
 
 def get_shelf_map_context(days: int = 30) -> dict:
-    """Build SVG floor plan coordinates, 30/90d borrow heatmap counts, hover data, and suggestions."""
+    """Build cached SVG floor plan coordinates, 30/90d borrow heatmap counts, and suggestions."""
     days = 90 if days == 90 else 30
     today = timezone.localdate()
+    return get_or_set_library_cache(
+        f'shelf_map:{days}:{today}',
+        lambda: _build_shelf_map_context(days, today),
+        timeout=300,
+    )
+
+
+def _build_shelf_map_context(days: int, today: date) -> dict[str, Any]:
+    """Assemble SVG floor coordinates, shelf heat buckets, and placement suggestions."""
     cutoff_window = today - timedelta(days=days)
     cutoff_90 = today - timedelta(days=90)
 
@@ -1082,8 +1252,14 @@ def get_book_mini_map_context(book: Book) -> dict | None:
         return None
     target_aisle, target_shelf = parsed
 
-    existing_locations = Book.objects.exclude(shelf_location='').values_list(
-        'shelf_location', flat=True
+    existing_locations = get_or_set_library_cache(
+        'book_shelf_locations_all',
+        lambda: list(
+            Book.objects.exclude(shelf_location='')
+            .values_list('shelf_location', flat=True)
+            .distinct()
+        ),
+        timeout=300,
     )
     aisles_found = [target_aisle]
     shelves_found = {target_shelf}

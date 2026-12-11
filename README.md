@@ -1,115 +1,170 @@
-# LibraryHub — The Living Archive Library Management System
+<p align="center">
+  <img src="docs/banner.svg" alt="LibraryHub — The Living Archive Banner" width="100%" />
+</p>
 
-A full-featured Django Library Management System styled as **The Living Archive** — a dark-first, tactile card-catalog archive with a collapsible staff sidebar and bento dashboard, a horizontal **"My Shelf"** member home and mobile bottom tab bar, a keyboard-navigable `Ctrl+K` Command Palette, a 5-tab Book Detail workspace, GPU-friendly motion (<400ms), role-based access control, optional TOTP two-factor authentication, Open Library ISBN auto-fill, natural-language smart & voice search, QR membership cards, transactional circulation, Book Passport, Pass-It-On Notes, Blind Date With a Book, Time Capsules, Reading Twin, Community Reading Goal, SVG Shelf Map Heatmap, AI "Ask this book" companion, a floating Library Assistant Chatbot, DRF REST API + Swagger docs, English/Hindi i18n, PWA support, and Docker deployment.
+<p align="center">
+  <a href="https://github.com/Sanjubhati1010/library-management-system/actions/workflows/tests.yml">
+    <img src="https://github.com/Sanjubhati1010/library-management-system/actions/workflows/tests.yml/badge.svg" alt="Django CI" />
+  </a>
+  <img src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" alt="Python 3.12" />
+  <img src="https://img.shields.io/badge/Django-6.x-092E20?logo=django&logoColor=white" alt="Django" />
+  <img src="https://img.shields.io/badge/DRF-OpenAPI_3.0-A30000" alt="DRF OpenAPI" />
+  <img src="https://img.shields.io/badge/Lint-Ruff-D7FF64?logo=ruff&logoColor=black" alt="Ruff" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-MIT-FFB020" alt="MIT License" />
+  </a>
+</p>
+
+# LibraryHub — The Living Archive
+
+A full-featured Django Library Management System styled as **The Living Archive** — combining transactional circulation, bulk `.csv`/`.xlsx` catalog imports, printable QR/ISBN shelf label PDFs, tiered Basic/Premium membership plans, simulated UPI fine payments with PDF receipts, shareable Year in Review PNG cards, opt-in Reading Twins, Book Passports, Blind Date With a Book, interactive SVG Shelf Maps, DRF REST API + Swagger docs, Docker deployment, and installable PWA support.
+
+> **Documentation Suite:** [Entity-Relationship Diagram](docs/er-diagram.md) &middot; [Architecture Overview](docs/architecture.md) &middot; [Full Feature Reference](docs/features.md) &middot; [Admin, Librarian & Member Guide](docs/user-guide.md) &middot; [Changelog](CHANGELOG.md)
 
 ---
 
 ## Features
 
-### Interface, Navigation & Motion System ("The Living Archive")
-- **Dual Theme Palette**: **Archive Night** dark default (`#0F1115`, electric amber `#FFB020`, teal `#2DD4BF`, coral `#FF6B57`) and **Index Card** light theme (`#EFEAE0`, `#FBF8F1`, ink `#1B1A17`), using `Space Grotesk`, `Inter`, `IBM Plex Mono`, `Caveat` (for Pass-It-On Notes), and `Atkinson Hyperlegible` (Accessibility Mode).
-- **Staff Left Sidebar & Bento Dashboard**: Collapsible card-catalog drawer sidebar (`Insights`, `Circulation`, `Catalog`, `People`, `System`), sticky topbar with breadcrumbs and global search, asymmetric 12-column Bento dashboard grid, and a **Live Activity Feed** card (`/analytics/api/activity-feed/`).
-- **Member "My Shelf" Home & Mobile Bottom Tabs**: Horizontal scroll shelves (`Currently Reading` with stamped due-date slips, `Reserved`, `Wishlist`, `Mystery Pick`, `Reading Twin`, `Community Goal`, `Capsules`) plus a responsive mobile bottom tab bar (`Home`, `Discover`, `My Shelf`, `Alerts`, `Me`) with an Alerts drawer.
-- **Command Palette (`Ctrl+K`)**: Role-scoped quick navigation, book search, member lookup (staff only), and quick actions via `/accounts/command-search/` with full keyboard navigation.
-- **Tactile GPU Motion (<400ms)**: View Transitions API page turns (with CSS fallback), circulation **Stamp Slip** thumps (`ISSUED`, `RETURNED`, `RESERVED`, `PAID`), 3D book hover & hinged cover-open click animation, Blind Date kraft paper-tear unwrap, staggered shelf reveals, KPI count-ups, once-only Chart.js animations, index-card skeletons, and milestone confetti bursts — completely disabled under `prefers-reduced-motion` and the Accessibility Mode toggle.
+### Interface, Navigation & Motion ("The Living Archive")
+- **Dual Theme Palette**: Dark-first **Archive Night** (`#0F1115`, electric amber `#FFB020`, teal `#2DD4BF`, coral `#FF6B57`) and light **Index Card** (`#EFEAE0`, `#FBF8F1`, ink `#1B1A17`), saved in `localStorage`.
+- **Role-Based Shells**: Collapsible left drawer sidebar + Bento analytics dashboard for Staff; desktop top bar + mobile bottom tab bar (`Home`, `Discover`, `My Shelf`, `Alerts`, `Me`) with an Alerts drawer for Members.
+- **Command Palette (`Ctrl+K`) & Accessibility**: Keyboard-navigable archive search across pages, actions, books, and members; plus high-contrast / large-text / `Atkinson Hyperlegible` / reduced-motion Accessibility Mode, 4-step member onboarding tour, Help & FAQ, and custom `403`/`404`/`500` pages.
+- **GPU-Friendly Motion (<400ms) & Multi-Language i18n**: View Transitions page turns, stamped due slips, 3D cover tilt, Blind Date paper-tear unwrap, milestone confetti, and switchable **English / Hindi** locales.
 
-### Core Modules (`accounts`, `catalog`, `circulation`, `analytics`)
-- **Authentication, Roles & 2FA (`accounts`)**: Custom `User` model (`admin`, `librarian`, `member`), registration, role decorators/mixins, optional TOTP 2FA setup QR (`pyotp` + `qrcode`), 8 single-use backup codes, optional `REQUIRE_ADMIN_2FA`, English/Hindi `i18n`, Accessibility Mode, Reading History timeline, achievement badges (*Bookworm*, *Early Bird*, *Explorer*), yearly reading goal ring, and printable QR Library ID Card.
-- **Catalog, Reviews, Requests & Donations (`catalog`)**: 12-per-page book grid, Open Library covers with CSS typographic fallback covers, Open Library ISBN auto-fill, category CRUD, borrower-only 1–5 star reviews + staff moderation, member `BookRequest` workflow, and `BookDonation` rewards (*Top Donors* leaderboard).
-- **Circulation, Queues & Study Rooms (`circulation`)**: Atomic (`transaction.atomic()`) issue/return/renewal, tiered fines (`Rs 2/day` first 7 days, `Rs 5/day` after, capped at `Rs 200`), fine payment & admin waiving, **Lost / Damaged** workflow, live search + `html5-qrcode` camera scanner, FIFO reservation queues (`expire_reservations` command after 48h), wishlist alerts, due reminders (`send_due_reminders`), and conflict-free **Study Room** booking (max 2h/slot).
-- **Analytics, Demand Prediction & Exports (`analytics`)**: KPI sparklines, Needs Attention queue, Chart.js visualizations (monthly issues, top categories, most borrowed, 30-day **Rising Categories**), Suggested Purchases, 18-week issue heatmap, Inventory Health report, admin-only searchable `AuditLog`, weekly email summary (`send_weekly_summary`), and **CSV, Excel (`.xlsx`), and PDF** exports.
+### Accounts, Membership Plans & Security
+- **Custom Role System**: `Admin`, `Librarian`, and `Member` access guarded by dedicated decorators/mixins.
+- **Basic & Premium Membership Plans**: `Basic` (3 active loans / 14 days) and `Premium` (7 active loans / 30 days) with expiration checks enforced on issue and admin plan management.
+- **Two-Factor Auth & QR Library Cards**: Optional TOTP 2FA QR setup (`pyotp` + `qrcode`), 8 SHA-256 hashed backup codes, optional `REQUIRE_ADMIN_2FA`, login attempt lockout, and vintage printable QR Library ID Cards.
 
-### Smart & Unique Features (`U1–U4`, Chatbot & AI)
-- **Smart Search, Voice Search & Recommendations**: Synonym/modifier query parsing (`"short sci-fi books about space"`) with match-reason chips, Web Speech API voice input, and `"Readers also borrowed"` co-occurrence recommendations.
-- **Book Passport & Pass-It-On Notes**: 5-tab Book Detail workspace (`Overview`, `Passport`, `Reviews`, `Notes`, `Ask this book`) featuring volume lifetime travel logs (initials-only privacy for members, full names for staff) and anonymous handwritten reader notes with profanity check & staff moderation.
-- **Blind Date With a Book ("Mystery Pick") & Time Capsules**: Genre/mood mystery match in brown kraft paper with 3 clue words, paper-tear reveal after checkout, surprise rating, and 6-month sealed future-self Time Capsules (`deliver_capsules` command).
-- **Reading Twin (Opt-In) & Community Reading Goal**: Jaccard taste overlap shown strictly by user-chosen nickname, plus a library-wide monthly reading target with 25/50/75/100% milestone celebrations and `Community Reader` badges.
-- **Visual Shelf Map & Heatmap**: SVG library floor plan by `Aisle N - Shelf X` with 30/90-day borrow heatmap, hover details, optimization suggestions, and Book Detail `"You are here -> Book"` mini-map.
-- **Ask This Book (Claude AI Companion)**: Optional metadata-only `BookInsight` summary, target audience, 3 pre-reading discussion questions, daily per-member Q&A rate limiting (`BookQuestionLog`), and batch `generate_book_insights` command (auto-hidden when `ANTHROPIC_API_KEY` is unset).
-- **Floating Assistant Chatbot (`chatbot`)**: Rule-based availability/loan/fine/author intent matcher using `difflib` fuzzy matching with optional `ANTHROPIC_API_KEY` fallback.
-- **REST API & PWA (`api`, `pwa`)**: Read-only DRF endpoints with Token/Session auth + Swagger UI (`/api/docs/`) and OpenAPI schema (`/api/schema/`), installable `manifest.json`, service worker caching, and offline fallback (`/offline/`).
+### Catalog, Bulk Import & Shelf Labels
+- **Rich Catalog & Cover System**: 12-per-page paginated cards, Open Library cover art + CSS typographic spine fallback covers, and Open Library ISBN metadata auto-fill.
+- **Admin Bulk Import**: Two-step `.csv` / `.xlsx` import with row-by-row validation preview and downloadable sample CSV/Excel templates.
+- **Printable Barcode / QR Labels PDF**: Staff select books to export A4 3×6 QR + ISBN shelf sticker sheets.
+- **Borrower Reviews, Requests & Donations**: Verified borrower 1–5 star ratings + staff moderation, member `BookRequest` queue, and `BookDonation` reward points + *Top Donors* leaderboard.
 
----
+### Circulation, Billing & Study Rooms
+- **Transactional Issue / Return / Renewal**: `transaction.atomic()` + `select_for_update()`, `html5-qrcode` camera scanner, tiered late fines (`Rs 2/day` days 1–7, `Rs 5/day` after, capped at `Rs 200`), and **Lost / Damaged** workflows.
+- **Online Fine Payment Demo & PDF Receipt**: Clearly labelled Demo Mode UPI QR checkout, instant mock fine settlement + notification, and printable PDF payment receipts.
+- **FIFO Reservations, Wishlists & Study Rooms**: 48-hour hold windows (`expire_reservations`), wishlist restock alerts, conflict-free 2-hour Study Room booking, due-date reminders (`send_due_reminders`), and weekly admin email digests (`send_weekly_summary`).
 
-## Tech Stack
-
-- **Backend:** Python 3.12, Django (`6.x`), Django REST Framework, `drf-spectacular`, SQLite, Gunicorn, WhiteNoise
-- **Frontend:** Django Templates, Bootstrap 5 (CDN), Bootstrap Icons (CDN), Chart.js (CDN), `html5-qrcode` (CDN), View Transitions API + CSS/Canvas motion (`static/js/motion.js`), Google Fonts (`Space Grotesk`, `Inter`, `IBM Plex Mono`, `Caveat`, `Atkinson Hyperlegible`), PWA Service Worker
-- **Security & Utilities:** `pyotp` (TOTP 2FA), `python-dotenv` (`.env` configuration), `qrcode` & `Pillow` (QR library card & 2FA QR), `openpyxl` (Excel `.xlsx`), `reportlab` (PDF), `requests` (Open Library & optional Anthropic Messages API)
+### Analytics, Smart Discovery & Unique Features
+- **Bento Insights & Exports**: KPI sparklines, Needs Attention queue, **Live Activity Feed** (20s polling), Chart.js series (monthly issues, top categories, most borrowed, **Rising Categories**), 18-week issue heatmap, Inventory Health, admin `AuditLog`, and **CSV / Excel (`.xlsx`) / PDF** exports.
+- **Smart & Voice Search + Recommendations**: Natural-language query parsing (`"short sci-fi books about space"`), Web Speech API voice search, and co-occurrence `"Readers also borrowed"` shelves.
+- **Book Passport & Year in Review**: Lifetime book travel timeline (initials-only privacy for members, full names for staff), anonymous `Caveat` Pass-It-On Notes, and shareable **Year in Review** metrics downloadable as a 1080×1350 PNG card.
+- **Blind Date, Time Capsules, Reading Twin, Community Goal, Shelf Map & AI**: Mystery kraft-paper picks, 6-month Time Capsules (`deliver_capsules`), opt-in nickname-only Reading Twin matching, monthly Community Goal milestones, SVG aisle/shelf heatmap, floating difflib Chatbot, and optional metadata-only Claude **"Ask this book"** (`ANTHROPIC_API_KEY`).
 
 ---
 
 ## Screenshots
 
-**"The Living Archive" Design System** — **Archive Night** dark default (`#0F1115`, `#171A21`, `#FFB020`, `#2DD4BF`, `#FF6B57`) and **Index Card** light mode (`#EFEAE0`, `#FBF8F1`, `#1B1A17`).
+Store captured application screenshots in [`docs/screenshots/`](docs/screenshots/) and link them below:
 
-> Add captured PNGs to `docs/screenshots/` and link them here:
->
-> | View | Description |
-> | --- | --- |
-> | **Sign In / Register** | Index-card auth panel with drawer catalog mark and `DUE 23 DEC` stamped slip specimen. |
-> | **Staff Sidebar & Bento Dashboard** | Collapsible drawer-label left sidebar, breadcrumb + search topbar, bento grid charts, Live Activity Feed, and 18-week heatmap. |
-> | **Member "My Shelf" Home & Bottom Bar** | Horizontal scroll shelves (*Currently Reading* with due slips, *Reserved*, *Wishlist*, *Mystery Pick*, *Reading Twin*, *Community Goal*, *Capsules*) plus mobile bottom tab bar. |
-> | **5-Tab Book Detail & Shelf Mini-Map** | *Overview* (with `"You are here"` SVG mini-map), *Passport*, *Reviews*, *Notes* (`Caveat`), and *Ask this book* AI tab. |
-> | **Command Palette (`Ctrl+K`) & Blind Date** | Keyboard-navigable archive switcher and kraft-paper Blind Date tear reveal. |
+| View | Suggested Capture | Preview Notes |
+| --- | --- | --- |
+| **Auth & Due Slip** | `docs/screenshots/login-archive.png` | Index-card login panel with catalog drawer emblem and due-slip specimen. |
+| **Staff Bento Dashboard** | `docs/screenshots/staff-dashboard.png` | Collapsible drawer sidebar, Live Activity Feed, Chart.js graphs, and 18-week heatmap. |
+| **Member "My Shelf" Home** | `docs/screenshots/member-shelf.png` | Horizontal scroll shelves (*Currently Reading*, *Reserved*, *Blind Date*, *Community Goal*) + mobile bottom bar. |
+| **Book Detail & Shelf Map** | `docs/screenshots/book-detail.png` | 5-tab detail workspace (*Overview*, *Passport*, *Reviews*, *Notes*, *Ask this book*) and `"You are here"` SVG mini-map. |
+| **Year in Review & Fine Demo** | `docs/screenshots/year-review-pay.png` | Downloadable 1080×1350 Year in Review PNG card and UPI Demo fine checkout. |
 
 ---
 
-## Setup Steps
+## Quick Start
 
-1. **Clone the repository**
-   ```powershell
-   git clone <your-repo-url>
-   cd "libary management systems"
-   ```
+### 1. Clone & Set Up Environment
+```powershell
+git clone https://github.com/Sanjubhati1010/library-management-system.git
+cd "libary management systems"
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+Update `.env` with your `SECRET_KEY`, `DEBUG=True`, `ALLOWED_HOSTS=localhost,127.0.0.1`, and optional keys (`ANTHROPIC_API_KEY`, SMTP credentials, `REDIS_URL`).
 
-2. **Create and activate a virtual environment**
-   ```powershell
-   python -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   ```
+### 2. Migrate & Seed Data
+Choose **Demo Mode** (complete showcase dataset across every feature) or clean base seed data:
+```powershell
+python manage.py migrate
+python manage.py seed_demo      # Full demo data: 104 books, Basic/Premium plans, demo fines, rooms, capsules, feed
+# OR: python manage.py seed_data
+python manage.py createsuperuser
+```
 
-3. **Install dependencies**
-   ```powershell
-   pip install -r requirements.txt
-   ```
+### 3. Run Server, Linter & Tests
+```powershell
+python manage.py runserver
+```
+Open `http://127.0.0.1:8000/`.
 
-4. **Configure environment variables**
-   Copy `.env.example` to `.env` and fill in `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, and any optional keys (`ANTHROPIC_API_KEY`, SMTP settings):
-   ```powershell
-   Copy-Item .env.example .env
-   ```
+Run verification commands anytime:
+```powershell
+python manage.py check
+python manage.py makemigrations --check --dry-run
+ruff check .
+python manage.py test -v 2
+```
 
-5. **Run database migrations**
-   ```powershell
-   python manage.py migrate
-   ```
+### Scheduled & Operational Management Commands
+```powershell
+python manage.py expire_reservations
+python manage.py deliver_capsules
+python manage.py send_due_reminders
+python manage.py send_weekly_summary
+python manage.py backup_db
+python manage.py generate_book_insights
+```
 
-6. **Seed sample data** *(8 categories, 104 books, 20 members, sample issues, and 150+ borrower reviews)*
-   ```powershell
-   python manage.py seed_data
-   ```
+---
 
-7. **Create a superuser**
-   ```powershell
-   python manage.py createsuperuser
-   ```
+## Docker Deployment (`docker compose up`)
 
-8. **Run the development server**
-   ```powershell
-   python manage.py runserver
-   ```
-   Visit `http://127.0.0.1:8000/`.
+`Dockerfile` (Python 3.12 slim + Gunicorn + WhiteNoise), `entrypoint.sh` (`migrate`, `collectstatic`, optional seeding), `docker-compose.yml`, and `.dockerignore` are included.
 
-9. **Optional management commands & full test suite**
-   ```powershell
-   python manage.py expire_reservations
-   python manage.py deliver_capsules
-   python manage.py send_due_reminders
-   python manage.py send_weekly_summary
-   python manage.py generate_book_insights
-   python manage.py test -v 2
-   ```
+```powershell
+Copy-Item .env.example .env
+docker compose up --build
+```
+
+To seed initial sample data inside the container:
+```powershell
+$env:RUN_SEED_DATA="true"; docker compose up --build
+```
+Access the app at `http://localhost:8000/` and interactive API docs at `http://localhost:8000/api/docs/`.
+
+---
+
+## Deploy to Render (Free Tier)
+
+This repository includes [render.yaml](render.yaml) and [build.sh](build.sh) for zero-cost deployment on Render using **PostgreSQL**, **WhiteNoise**, and **Gunicorn**.
+
+### Option A: Blueprint Deploy (Recommended)
+1. Push your repository to GitHub.
+2. In the **Render Dashboard**, click **New + → Blueprint**, connect your GitHub repository, and approve the `render.yaml` resources (`libraryhub` web service + `libraryhub-db` free PostgreSQL database).
+3. Render automatically runs `bash build.sh` (`pip install`, `collectstatic --noinput`, `migrate --noinput`, and optional one-time `seed_demo --if-empty`) and starts `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2`.
+4. Render probes `GET /health/` to verify HTTP `200` and PostgreSQL readiness.
+
+### Option B: Manual Web Service + PostgreSQL Setup
+- **Runtime:** Python 3.12 (`PYTHON_VERSION=3.12.7`)
+- **Build Command:** `bash build.sh` *(or `pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate --noinput`)*
+- **Start Command:** `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2`
+- **Health Check Path:** `/health/`
+
+### Required & Optional Environment Variables
+
+| Variable | Example / Source | Purpose |
+| --- | --- | --- |
+| `SECRET_KEY` | *(Render auto-generated 50+ chars)* | Django cryptographic signing key |
+| `DEBUG` | `False` | Enables HTTPS redirect, secure cookies, HSTS, and WhiteNoise caching |
+| `DATABASE_URL` | *Render Postgres `Internal Database URL`* | Connects Django to PostgreSQL via `dj-database-url` (falls back to SQLite locally when unset) |
+| `ALLOWED_HOSTS` | `your-app.onrender.com` | Allowed hostnames (`RENDER_EXTERNAL_HOSTNAME` is also auto-allowed if set) |
+| `CSRF_TRUSTED_ORIGINS` | `https://your-app.onrender.com` | Trusted HTTPS origins for form CSRF protection |
+| `RUN_SEED_DEMO` | `true` *(first deploy)* or `false` | Runs `python manage.py seed_demo --if-empty` safely **once** after deploy when catalog is empty |
+| `SEED_ADMIN_PASSWORD` / `SEED_LIBRARIAN_PASSWORD` / `SEED_MEMBER_PASSWORD` | *(Strong passwords)* | Custom passwords assigned during `seed_demo` |
+| `ANTHROPIC_API_KEY` | `sk-ant-...` *(optional)* | Enables *"Ask this book"* and Claude chatbot fallback |
+| `EMAIL_BACKEND` / `EMAIL_HOST` / `EMAIL_PORT` / `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | SMTP config *(optional)* | Enables email reminders and weekly summaries |
+
+> **Free-Tier Media Files Note:** Render's free web service uses an **ephemeral filesystem** — any local files saved under `MEDIA_ROOT` (`/media/`) are wiped on redeploys or instance restarts. For production book covers on the free tier, always store external HTTPS cover URLs in `Book.cover_url` (automatically populated by Open Library ISBN auto-fill and `seed_demo`), or rely on LibraryHub's built-in CSS typographic spine fallback covers. Static files (CSS, JS, PWA assets) are compressed and served directly via **WhiteNoise**.
 
 ---
 
@@ -118,69 +173,42 @@ A full-featured Django Library Management System styled as **The Living Archive*
 - **Swagger UI:** `http://127.0.0.1:8000/api/docs/`
 - **OpenAPI Schema:** `http://127.0.0.1:8000/api/schema/`
 
-### Authentication
-Use your logged-in Django session or obtain a DRF Token via `POST /api/token/`:
-
+Obtain an API token via `POST /api/token/`:
 ```powershell
 curl -X POST http://127.0.0.1:8000/api/token/ `
   -H "Content-Type: application/json" `
   -d '{"username":"member01","password":"member123"}'
 ```
 
-Pass the token on subsequent requests:
-
+Call authenticated read-only endpoints:
 ```powershell
 curl http://127.0.0.1:8000/api/books/?q=clean `
   -H "Authorization: Token <YOUR_TOKEN>"
 ```
 
-### Endpoints
-
-| Method | Endpoint | Access | Description |
+| Method | Endpoint | Scope | Description |
 | --- | --- | --- | --- |
-| `POST` | `/api/token/` | Public | Exchange username/password for an API token |
-| `GET` | `/api/books/` | Authenticated (Read-only) | Paginated catalog list with `?q=`, `?category=`, `?available_only=1` |
-| `GET` | `/api/books/<id>/` | Authenticated (Read-only) | Single book detail with ratings and shelf location |
-| `GET` | `/api/my-issues/` | Authenticated (Own data) | Paginated active/past loans (`?active_only=1`) |
-| `GET` | `/api/my-reservations/` | Authenticated (Own data) | Paginated reservations with live queue position |
-| `GET` | `/api/my-fines/` | Authenticated (Own data) | Paginated fine records plus `summary` totals |
+| `POST` | `/api/token/` | Public | Obtain DRF authentication token |
+| `GET` | `/api/books/` | Authenticated | Paginated book catalog (`?q=`, `?category=`, `?available_only=1`) |
+| `GET` | `/api/books/<id>/` | Authenticated | Book metadata, shelf location & average rating |
+| `GET` | `/api/my-issues/` | Own Data | Paginated active/past loans (`?active_only=1`) |
+| `GET` | `/api/my-reservations/` | Own Data | Paginated holds with live queue positions |
+| `GET` | `/api/my-fines/` | Own Data | Paginated fine ledger + summary totals |
 
 ---
 
-## Docker Deployment (`docker compose up`)
+## Demo Accounts
 
-The repository includes `Dockerfile` (Python 3.12 slim + Gunicorn + WhiteNoise static serving), `entrypoint.sh` (runs `migrate`, `collectstatic`, and optional `seed_data`), `docker-compose.yml`, and `.dockerignore`.
+Seeded by `python manage.py seed_demo` (or `seed_data`, configurable via `SEED_ADMIN_PASSWORD`, `SEED_LIBRARIAN_PASSWORD`, and `SEED_MEMBER_PASSWORD` in `.env`):
 
-1. **Ensure `.env` exists**
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-   Update `SECRET_KEY`, `DEBUG=False`, and `ALLOWED_HOSTS=localhost,127.0.0.1` as needed.
-
-2. **Build and start the container**
-   ```powershell
-   docker compose up --build
-   ```
-
-3. **Optional: seed sample data on startup**
-   ```powershell
-   $env:RUN_SEED_DATA="true"; docker compose up --build
-   ```
-   Visit `http://localhost:8000/` and `http://localhost:8000/api/docs/`.
-
----
-
-## Default Login Credentials
-
-After initial setup and `python manage.py seed_data` (override via `SEED_LIBRARIAN_PASSWORD` / `SEED_MEMBER_PASSWORD` in `.env` if desired):
-
-| Role | Username | Password | Notes |
+| Role | Username | Password | Pre-configured Demo State |
 | --- | --- | --- | --- |
-| **Admin** | `admin` *(or your superuser)* | *(set during `createsuperuser`)* | Full admin desk, Audit Logs & Django Admin |
-| **Librarian** | `librarian` | `librarian123` | Created by `seed_data` |
-| **Member** | `member01` (`member01`–`member20`) | `member123` | Created by `seed_data` (`member01` includes badges & reading goal) |
+| **Admin** | `admin` | `admin123` | Superuser / Admin (`seed_demo`; or created via `createsuperuser`) |
+| **Librarian** | `librarian` | `librarian123` | Staff circulation desk, catalog curation & shelf map |
+| **Member (Premium)** | `member01` | `member123` | Premium plan (`7 books / 30d`), badges, reading goal, demo unpaid fine, Year in Review, Reading Twin |
+| **Member (Basic / More)** | `member02`–`member20` | `member123` | Mix of Basic & Premium plans (`member20` seeded with an expired plan for expiry testing) |
 
-> **Security Note**: Change all default credentials before deploying outside a local development environment.
+> **Security Note:** Change default demo credentials and `SECRET_KEY` before exposing any deployment publicly.
 
 ---
 
@@ -188,90 +216,49 @@ After initial setup and `python manage.py seed_data` (override via `SEED_LIBRARI
 
 ```text
 .
-├── accounts/                  # Custom User model, 2FA, ReadingGoal, Reading Twin, auth, QR card & Command Palette API
-│   ├── migrations/            # 0001_initial .. 0004_user_reading_twin_*
-│   ├── admin.py
-│   ├── context_processors.py  # Breadcrumbs, active sidebar drawer group, one-time stamp slips
-│   ├── forms.py
-│   ├── middleware.py          # Optional REQUIRE_ADMIN_2FA enforcement
-│   ├── models.py
-│   ├── permissions.py         # Role decorators & CBV mixins
-│   ├── tests.py
-│   ├── urls.py
-│   └── views.py
-├── api/                       # DRF REST endpoints, serializers, read-only permissions, Swagger schema
-│   ├── permissions.py
-│   ├── serializers.py
-│   ├── tests.py
-│   ├── urls.py
-│   └── views.py
-├── analytics/                 # AuditLog, CommunityGoal, Bento metrics, Live Activity Feed, Shelf Map SVG, exports
-│   ├── migrations/            # 0001_initial .. 0004_communitygoal
-│   ├── management/commands/
-│   │   └── send_weekly_summary.py
-│   ├── admin.py
-│   ├── exports.py
-│   ├── models.py
-│   ├── services.py
-│   ├── tests.py
-│   ├── urls.py
-│   └── views.py
-├── catalog/                   # Category, Book, Reviews, Requests, Donations, BookNote, BookInsight (Claude AI), smart search
-│   ├── management/commands/
-│   │   ├── generate_book_insights.py
-│   │   └── seed_data.py
-│   ├── migrations/            # 0001_initial .. 0007_bookinsight_bookquestionlog
-│   ├── ai_services.py
-│   ├── admin.py
-│   ├── forms.py
-│   ├── models.py
-│   ├── services.py
-│   ├── tests.py
-│   ├── urls.py
-│   └── views.py
-├── chatbot/                   # Floating library assistant (rule-based + difflib + optional Claude fallback)
-│   ├── services.py
-│   ├── tests.py
-│   ├── urls.py
-│   └── views.py
-├── circulation/               # Issue, Reservation, Notification, Wishlist, Study Rooms, Blind Date, Time Capsules
-│   ├── management/commands/
-│   │   ├── deliver_capsules.py
-│   │   ├── expire_reservations.py
-│   │   └── send_due_reminders.py
-│   ├── migrations/            # 0001_initial .. 0005_blinddatepick_timecapsule
-│   ├── admin.py
-│   ├── context_processors.py
-│   ├── forms.py
-│   ├── models.py
-│   ├── room_services.py
-│   ├── services.py
-│   ├── tests.py
-│   ├── urls.py
-│   └── views.py
-├── config/                    # Project settings (.env loaded), root URLs, i18n, PWA manifest/sw routes, WSGI/ASGI
-│   ├── settings.py
-│   └── urls.py
-├── locale/                    # English & Hindi translations (django.po / compiled django.mo)
-├── static/
-│   ├── css/theme.css          # "The Living Archive" tokens, components & GPU motion rules
-│   ├── js/motion.js           # Staggered reveals, KPI count-up, cover open swing, page turns, confetti
-│   ├── icons/                 # PWA app icons
-│   └── manifest.json
-├── templates/
-│   ├── includes/              # _staff_sidebar, _member_nav, _header_controls, _command_palette, _empty_state
-│   ├── accounts/              # Auth, My Shelf member home, Bento admin/librarian desks, directory, QR card
-│   ├── analytics/             # Staff bento widgets, Chart.js scripts, Shelf Map, Reports, Audit Logs
-│   ├── catalog/               # Catalog grid, 5-tab Book Detail, generated covers, Requests, Donations
-│   ├── chatbot/               # Floating assistant widget
-│   ├── circulation/           # Issue/Return scanner, Blind Date, Time Capsules, Study Rooms, Holds, Wishlist
-│   ├── emails/                # Due reminder & weekly summary email templates
-│   └── pwa/                   # Service worker & offline fallback page
-├── .dockerignore
-├── .env.example               # Template placeholders for all settings variables (no real secrets)
-├── .gitignore                 # Excludes .venv, venv, __pycache__, *.pyc, db.sqlite3, media, .env, staticfiles, *.log
-├── Dockerfile                 # Python 3.12 slim + Gunicorn + WhiteNoise
+├── .github/workflows/tests.yml    # GitHub Actions CI: Ruff lint, check, migrations check & tests
+├── docs/                          # Documentation suite (ER diagram, architecture, features, user guide, banner)
+├── build.sh                       # Render build script: pip install, collectstatic, migrate, optional seed_demo
+├── render.yaml                    # Render Blueprint spec (free web service + PostgreSQL + /health/)
+├── accounts/                      # Custom User, Basic/Premium plans, 2FA, ReadingGoal, Reading Twin, Year in Review, QR ID
+├── analytics/                     # AuditLog, CommunityGoal, Bento dashboard, Live Activity Feed, Shelf Map, exports
+├── api/                           # DRF REST API + drf-spectacular OpenAPI / Swagger UI
+├── catalog/                       # Books, Categories, Reviews, Requests, Donations, Notes, Bulk Import, Labels PDF, seed_demo
+├── chatbot/                       # Rule-based + difflib floating library assistant + optional Claude fallback
+├── circulation/                   # Atomic Issue/Return/Renew, Demo UPI Pay + Receipt PDF, Holds, Rooms, Blind Date, Capsules
+├── config/                        # Settings (.env), security/upload middleware, rate limiting, cache invalidation, PWA routes
+├── locale/                        # Compiled English & Hindi i18n message catalogs
+├── static/                        # Living Archive CSS tokens (theme.css), GPU motion (motion.js), PWA manifest & icons
+├── templates/                     # Semantic Living Archive templates across all apps + emails + offline PWA
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+├── LICENSE                        # MIT License
+├── Dockerfile
 ├── docker-compose.yml
-├── entrypoint.sh              # Runs migrate, collectstatic, optional seed_data
+├── entrypoint.sh
 ├── manage.py
-└── requirements.txt
+├── requirements.txt
+└── ruff.toml                      # Linter & import sorting rules
+```
+
+---
+
+## Roadmap
+
+- [x] Core Auth, Roles, Catalog, Circulation, Reservations, Analytics & Badges
+- [x] Living Archive UI Redesign, Staff Drawer Sidebar, Member My Shelf & `Ctrl+K` Command Palette
+- [x] Unique Features (Book Passport, Pass-It-On Notes, Blind Date, Time Capsules, Reading Twin, Shelf Map, Ask This Book)
+- [x] Bulk CSV/Excel Import, Printable QR/ISBN Label PDFs, Membership Plans, UPI Fine Pay Demo & Year in Review PNG
+- [x] GitHub Actions CI, Ruff Linting, Service Type Hints & Full Documentation Suite
+- [ ] Optional PostgreSQL / Celery async worker profile for multi-campus deployments
+- [ ] Automated screenshot capture pipeline populating `docs/screenshots/`
+
+---
+
+## Contributing
+
+Contributions, bug reports, and pull requests are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR and ensure `ruff check .`, `python manage.py check`, and `python manage.py test -v 2` pass cleanly.
+
+## License
+
+Licensed under the **MIT License** — see [LICENSE](LICENSE) for full terms.

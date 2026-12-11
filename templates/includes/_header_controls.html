@@ -159,6 +159,11 @@
                             <i class="bi bi-people-fill"></i>{% trans "Reading Twin" %}
                         </a>
                     </li>
+                    <li>
+                        <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:year_in_review' %}">
+                            <i class="bi bi-calendar2-heart"></i>{% trans "Year in Review" %}
+                        </a>
+                    </li>
                 {% endif %}
                 <li>
                     <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'accounts:two_factor_setup' %}">
@@ -170,6 +175,18 @@
                         <i class="bi bi-sliders"></i>{% trans "Edit Profile" %}
                     </a>
                 </li>
+                <li>
+                    <a class="dropdown-item d-flex align-items-center gap-2" href="{% url 'help_faq' %}">
+                        <i class="bi bi-question-circle"></i>{% trans "Help & FAQ" %}
+                    </a>
+                </li>
+                {% if user.role == 'member' and not user.is_superuser %}
+                    <li>
+                        <button type="button" class="dropdown-item d-flex align-items-center gap-2" data-open-onboarding-tour>
+                            <i class="bi bi-compass"></i>{% trans "Welcome Tour" %}
+                        </button>
+                    </li>
+                {% endif %}
                 <li><hr class="dropdown-divider"></li>
                 <li>
                     <button

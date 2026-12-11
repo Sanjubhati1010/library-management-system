@@ -1079,3 +1079,227 @@ class CatalogTests(TestCase):
             self.assertEqual(ai_resp.status_code, 200)
             self.assertContains(ai_resp, 'id="ask-tab"')
             self.assertEqual(ai_resp.context['active_tab'], 'ask')
+
+    def test_qa_review_and_donor_privacy_for_members(self):
+        from catalog.models import BookDonation, BookReview
+
+        review_book = Book.objects.create(
+            title='Privacy Ledger',
+            author='Vault Author',
+            isbn='9780777111222',
+            category=self.fiction,
+        )
+        reviewer = User.objects.create_user(
+            username='secret_reviewer',
+            password='Password123!',
+            first_name='Clara',
+            last_name='Oswald',
+            email='clara.secret@example.com',
+            role=User.Role.MEMBER,
+        )
+        today = timezone.localdate()
+        Issue.objects.create(book=review_book, member=reviewer, due_date=today, return_date=today)
+        BookReview.objects.create(
+            book=review_book,
+            member=reviewer,
+            rating=5,
+            comment='Super engaging archival read.',
+        )
+        BookDonation.objects.create(
+            member=reviewer,
+            title='Donated Volume',
+            author='Gift Author',
+            status=BookDonation.Status.APPROVED,
+            points_awarded=50,
+        )
+        reviewer.reward_points = 50
+        reviewer.save(update_fields=['reward_points'])
+
+        # Member never sees other member's full name, email, or username on reviews or top donors
+        self.client.force_login(self.member)
+        detail = self.client.get(reverse('catalog:book_detail', args=[review_book.pk]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, 'Reader C.O.')
+        self.assertNotContains(detail, 'Clara Oswald')
+        self.assertNotContains(detail, 'secret_reviewer')
+        self.assertNotContains(detail, 'clara.secret@example.com')
+
+        donors_page = self.client.get(reverse('catalog:donation_list'))
+        self.assertEqual(donors_page.status_code, 200)
+        self.assertContains(donors_page, 'Donor C.O.')
+        self.assertNotContains(donors_page, 'Clara Oswald')
+        self.assertNotContains(donors_page, 'secret_reviewer')
+
+        # Staff continues to see real reviewer identity
+        self.client.force_login(self.librarian)
+        staff_detail = self.client.get(reverse('catalog:book_detail', args=[review_book.pk]))
+        self.assertContains(staff_detail, 'Clara Oswald')
+
+    def test_qa_empty_search_and_book_list_query_ceiling(self):
+        for idx in range(15):
+            Book.objects.create(
+                title=f'Shelf Entry {idx}',
+                author=f'Author {idx}',
+                isbn=f'9780333000{idx:03d}',
+                category=self.fiction,
+            )
+
+        from django.core.cache import cache
+
+        self.client.force_login(self.member)
+        empty = self.client.get(reverse('catalog:book_list'), {'q': 'zzzz_no_such_title_xyz'})
+        self.assertEqual(empty.status_code, 200)
+        self.assertContains(empty, 'lms-empty-state')
+
+        cache.clear()
+        try:
+            # Cold load stays bounded cleanly (no N+1 per book card) and warm cache cuts queries further
+            with self.assertNumQueries(11):
+                cold_resp = self.client.get(reverse('catalog:book_list'))
+                self.assertEqual(cold_resp.status_code, 200)
+            with self.assertNumQueries(8):
+                warm_resp = self.client.get(reverse('catalog:book_list'))
+                self.assertEqual(warm_resp.status_code, 200)
+        finally:
+            cache.clear()
+
+    def test_upload_validation_ugc_sanitization_and_endpoint_rate_limits(self):
+        from io import BytesIO
+
+        from django.core.cache import cache
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+
+        from catalog.forms import BookRequestForm, BookReviewForm
+        from config.security import sanitize_plain_text, validate_uploaded_image
+
+        # 1. Image upload validation accepts valid small PNG and rejects SVG/script/oversized uploads
+        img_buf = BytesIO()
+        Image.new('RGB', (20, 20), color=(30, 80, 120)).save(img_buf, format='PNG')
+        valid_png = SimpleUploadedFile('cover.png', img_buf.getvalue(), content_type='image/png')
+        validate_uploaded_image(valid_png)
+
+        fake_png = SimpleUploadedFile('evil.png', b'<script>alert(1)</script>', content_type='image/png')
+        with self.assertRaises(ValidationError):
+            validate_uploaded_image(fake_png)
+
+        self.client.force_login(self.member)
+        bad_upload_resp = self.client.post(
+            reverse('catalog:book_request_list'),
+            {
+                'title': 'Upload Probe',
+                'author': 'Tester',
+                'file': SimpleUploadedFile('payload.html', b'<html><script>x</script></html>', content_type='text/html'),
+            },
+        )
+        self.assertEqual(bad_upload_resp.status_code, 400)
+
+        # 2. UGC sanitization strips HTML & scripts while preserving normal punctuation
+        self.assertEqual(
+            sanitize_plain_text('<script>alert(1)</script>Great <b>read</b>! O\'Reilly & Co.'),
+            "Great read! O'Reilly & Co.",
+        )
+        rev_form = BookReviewForm(
+            data={'rating': 5, 'comment': '<img src=x onerror=alert(1)>Insightful edition.'}
+        )
+        self.assertTrue(rev_form.is_valid())
+        self.assertEqual(rev_form.cleaned_data['comment'], 'Insightful edition.')
+
+        req_form = BookRequestForm(
+            data={
+                'title': '<b>Gödel</b>, Escher, Bach',
+                'author': '<script>xss()</script>Douglas Hofstadter',
+                'reason': 'Essential <a href="javascript:alert(1)">classic</a>.',
+            }
+        )
+        self.assertTrue(req_form.is_valid())
+        self.assertEqual(req_form.cleaned_data['title'], 'Gödel, Escher, Bach')
+        self.assertEqual(req_form.cleaned_data['author'], 'Douglas Hofstadter')
+        self.assertEqual(req_form.cleaned_data['reason'], 'Essential classic.')
+
+        # 3. Rate limiting on chatbot, Ask this book, and catalog search endpoints
+        cache.clear()
+        try:
+            for _ in range(20):
+                r = self.client.post(
+                    reverse('chatbot:ask'),
+                    data=json.dumps({'message': 'help'}),
+                    content_type='application/json',
+                )
+                self.assertEqual(r.status_code, 200)
+            blocked_chat = self.client.post(
+                reverse('chatbot:ask'),
+                data=json.dumps({'message': 'help'}),
+                content_type='application/json',
+            )
+            self.assertEqual(blocked_chat.status_code, 429)
+
+            search_book = Book.objects.create(
+                title='Rate Limit Volume',
+                author='Limit Author',
+                isbn='9780666777888',
+                category=self.fiction,
+            )
+            with override_settings(ANTHROPIC_API_KEY='sk-ant-rate-test'):
+                for _ in range(15):
+                    ai_r = self.client.post(
+                        reverse('catalog:ask_book_ai', args=[search_book.pk]),
+                        data=json.dumps({'question': ''}),
+                        content_type='application/json',
+                    )
+                    self.assertNotEqual(ai_r.status_code, 429)
+                blocked_ai = self.client.post(
+                    reverse('catalog:ask_book_ai', args=[search_book.pk]),
+                    data=json.dumps({'question': ''}),
+                    content_type='application/json',
+                )
+                self.assertEqual(blocked_ai.status_code, 429)
+
+            for _ in range(45):
+                s_r = self.client.get(reverse('catalog:book_list'), {'q': 'Rate'})
+                self.assertEqual(s_r.status_code, 200)
+            blocked_search = self.client.get(reverse('catalog:book_list'), {'q': 'Rate'})
+            self.assertEqual(blocked_search.status_code, 429)
+        finally:
+            cache.clear()
+
+    def test_lazy_images_attributes_and_list_pagination(self):
+        from catalog.models import BookRequest
+
+        for idx in range(28):
+            Category.objects.create(name=f'Paged Genre {idx:02d}')
+            BookRequest.objects.create(
+                member=self.member,
+                title=f'Requested Book {idx:02d}',
+                author=f'Req Author {idx:02d}',
+            )
+
+        sample = Book.objects.create(
+            title='Lazy Image Book',
+            author='Media Author',
+            isbn='9780445566778',
+            category=self.fiction,
+        )
+
+        # Covers include loading="lazy", decoding="async", width, and height
+        self.client.force_login(self.member)
+        list_resp = self.client.get(reverse('catalog:book_list'))
+        self.assertContains(list_resp, 'loading="lazy"')
+        self.assertContains(list_resp, 'decoding="async"')
+        self.assertContains(list_resp, 'width="240"')
+        self.assertContains(list_resp, 'height="235"')
+
+        detail_resp = self.client.get(reverse('catalog:book_detail', args=[sample.pk]))
+        self.assertContains(detail_resp, 'width="260"')
+        self.assertContains(detail_resp, 'height="360"')
+        self.assertContains(detail_resp, 'decoding="async"')
+
+        # Previously unpaginated lists now paginate cleanly
+        req_page2 = self.client.get(reverse('catalog:book_request_list'), {'page': 2})
+        self.assertEqual(req_page2.status_code, 200)
+        self.assertTrue(req_page2.context['page_obj'].has_previous())
+
+        self.client.force_login(self.librarian)
+        cat_page2 = self.client.get(reverse('catalog:category_list'), {'page': 2})
+        self.assertEqual(cat_page2.status_code, 200)
+        self.assertTrue(cat_page2.context['page_obj'].has_previous())

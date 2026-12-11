@@ -1,0 +1,123 @@
+{% extends 'base.html' %}
+{% load i18n %}
+
+{% block title %}{% trans "Bulk Import Books" %} - LibraryHub{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+    <div>
+        <div class="lms-eyebrow mb-1">{% trans "Catalog Administration" %}</div>
+        <h1 class="h2 font-serif fw-bold mb-1">
+            <i class="bi bi-file-earmark-arrow-up text-warning me-2"></i>{% trans "Bulk Import Books" %}
+        </h1>
+        <p class="text-body-secondary small mb-0">
+            {% trans "Upload a CSV or Excel (.xlsx) spreadsheet to validate every row before importing into the catalog." %}
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{% url 'catalog:bulk_import_sample' %}?format=csv" class="btn btn-lms-brass btn-sm px-3">
+            <i class="bi bi-download me-1"></i>{% trans "Sample CSV" %}
+        </a>
+        <a href="{% url 'catalog:bulk_import_sample' %}?format=xlsx" class="btn btn-lms-brass btn-sm px-3">
+            <i class="bi bi-file-earmark-excel me-1"></i>{% trans "Sample Excel" %}
+        </a>
+        <a href="{% url 'catalog:book_list' %}" class="btn btn-lms-brass btn-sm px-3">
+            <i class="bi bi-arrow-left me-1"></i>{% trans "Catalog" %}
+        </a>
+    </div>
+</div>
+
+<div class="lms-card lms-card-accent-top p-4 mb-4">
+    <h2 class="h5 font-serif fw-bold mb-2">{% trans "Step 1: Upload CSV or Excel File" %}</h2>
+    <p class="small text-body-secondary mb-3">
+        Required columns: <span class="lms-mono">title, author, isbn, category, copies</span> (optional: <span class="lms-mono">shelf_location</span>). Existing ISBNs will automatically receive additional copies.
+    </p>
+    <form method="post" enctype="multipart/form-data" class="row g-3 align-items-end">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="preview">
+        <div class="col-md-8">
+            <label for="bulkImportFile" class="form-label small fw-medium">{% trans "Spreadsheet File (.csv or .xlsx)" %}</label>
+            <input
+                type="file"
+                id="bulkImportFile"
+                name="file"
+                accept=".csv,.xlsx"
+                required
+                class="form-control"
+            >
+        </div>
+        <div class="col-md-4">
+            <button type="submit" class="btn btn-lms-primary w-100">
+                <i class="bi bi-eye me-1"></i>{% trans "Upload & Preview Rows" %}
+            </button>
+        </div>
+    </form>
+</div>
+
+{% if preview %}
+    <div class="lms-card p-4">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-3">
+            <div>
+                <h2 class="h5 font-serif fw-bold mb-1">{% trans "Step 2: Validation Preview" %}</h2>
+                <div class="d-flex flex-wrap gap-2 small">
+                    <span class="lms-pill lms-pill-neutral lms-mono">{{ preview.total_count }} row(s)</span>
+                    <span class="lms-pill lms-pill-success lms-mono">{{ preview.valid_count }} valid</span>
+                    {% if preview.error_count > 0 %}
+                        <span class="lms-pill lms-pill-danger lms-mono">{{ preview.error_count }} with errors</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% if preview.valid_count > 0 %}
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="confirm">
+                    <button type="submit" class="btn btn-lms-primary px-4">
+                        <i class="bi bi-check2-circle me-1"></i>Import {{ preview.valid_count }} Valid Row{{ preview.valid_count|pluralize }}
+                    </button>
+                </form>
+            {% endif %}
+        </div>
+
+        <div class="lms-table-wrap">
+            <table class="table table-striped table-hover align-middle lms-table lms-table-compact">
+                <thead>
+                    <tr>
+                        <th>Row</th>
+                        <th>Title &amp; Author</th>
+                        <th>ISBN</th>
+                        <th>Category</th>
+                        <th>Copies</th>
+                        <th>Validation Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in preview.preview_rows %}
+                        <tr class="{% if not row.is_valid %}table-danger{% endif %}">
+                            <td class="lms-mono small">#{{ row.line }}</td>
+                            <td>
+                                <div class="fw-semibold small">{{ row.title|default:"—" }}</div>
+                                <div class="small text-body-secondary">{{ row.author|default:"—" }}</div>
+                            </td>
+                            <td class="lms-mono small">{{ row.isbn|default:"—" }}</td>
+                            <td><span class="lms-pill lms-pill-neutral">{{ row.category }}</span></td>
+                            <td class="lms-mono small">{{ row.copies }}</td>
+                            <td>
+                                {% if row.is_valid %}
+                                    {% if row.is_existing %}
+                                        <span class="lms-pill lms-pill-warning">Valid (+copies)</span>
+                                    {% else %}
+                                        <span class="lms-pill lms-pill-success">Valid (New)</span>
+                                    {% endif %}
+                                {% else %}
+                                    <div class="text-danger small fw-semibold">{{ row.errors|join:" " }}</div>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}

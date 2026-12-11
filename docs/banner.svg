@@ -1,0 +1,45 @@
+<svg width="1200" height="320" viewBox="0 0 1200 320" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="LibraryHub — The Living Archive">
+  <rect width="1200" height="320" rx="16" fill="#0F1115"/>
+  <rect x="24" y="24" width="1152" height="272" rx="12" fill="#171A21" stroke="#2D3446" stroke-width="1.5"/>
+  <rect x="24" y="24" width="1152" height="6" rx="3" fill="#FFB020"/>
+
+  <!-- Catalog Drawer Icon Mark -->
+  <rect x="74" y="88" width="96" height="84" rx="8" fill="#1F2430" stroke="#FFB020" stroke-width="2.5"/>
+  <line x1="74" y1="130" x2="170" y2="130" stroke="#ECE7DD" stroke-width="2"/>
+  <rect x="108" y="102" width="28" height="10" rx="2" fill="#FFB020"/>
+  <rect x="108" y="144" width="28" height="10" rx="2" fill="#2DD4BF"/>
+  <circle cx="154" cy="108" r="4" fill="#FFB020"/>
+
+  <!-- Typography -->
+  <text x="198" y="114" fill="#FFB020" font-family="monospace" font-size="14" font-weight="700" letter-spacing="3">
+    THE LIVING ARCHIVE · LIBRARY MANAGEMENT SYSTEM
+  </text>
+  <text x="198" y="168" fill="#ECE7DD" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="54" font-weight="800">
+    LibraryHub
+  </text>
+  <text x="198" y="206" fill="#9A968C" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="20">
+    Atomic Circulation · Bulk Import &amp; QR Labels · Membership Plans · Smart Discovery · DRF API · PWA
+  </text>
+
+  <!-- Stamped Spec Badges -->
+  <rect x="198" y="232" width="126" height="28" rx="4" fill="#1F2430" stroke="#2DD4BF" stroke-width="1.5"/>
+  <text x="261" y="251" text-anchor="middle" fill="#2DD4BF" font-family="monospace" font-size="12" font-weight="700">DJANGO + DRF</text>
+
+  <rect x="338" y="232" width="142" height="28" rx="4" fill="#1F2430" stroke="#FFB020" stroke-width="1.5"/>
+  <text x="409" y="251" text-anchor="middle" fill="#FFB020" font-family="monospace" font-size="12" font-weight="700">98 TESTS PASS</text>
+
+  <rect x="494" y="232" width="136" height="28" rx="4" fill="#1F2430" stroke="#9A968C" stroke-width="1.5"/>
+  <text x="562" y="251" text-anchor="middle" fill="#ECE7DD" font-family="monospace" font-size="12" font-weight="700">DOCKER + PWA</text>
+
+  <!-- Right-side Due Slip Specimen -->
+  <g transform="translate(964, 72) rotate(3)">
+    <rect width="164" height="170" rx="8" fill="#1F2430" stroke="#2D3446" stroke-width="1.5"/>
+    <rect x="16" y="18" width="132" height="28" rx="4" fill="none" stroke="#C8372D" stroke-width="2"/>
+    <text x="82" y="37" text-anchor="middle" fill="#FF6B57" font-family="monospace" font-size="13" font-weight="700">ARCHIVED · 2026</text>
+    <text x="16" y="72" fill="#9A968C" font-family="monospace" font-size="11">CAT: LIVING-LIB</text>
+    <text x="16" y="94" fill="#ECE7DD" font-family="monospace" font-size="12">PLAN: PREMIUM</text>
+    <text x="16" y="116" fill="#2DD4BF" font-family="monospace" font-size="12">STATUS: READY</text>
+    <line x1="16" y1="132" x2="148" y2="132" stroke="#2D3446" stroke-width="1"/>
+    <text x="16" y="152" fill="#FFB020" font-family="monospace" font-size="11">LIB-2026-0001</text>
+  </g>
+</svg>

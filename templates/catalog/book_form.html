@@ -164,7 +164,7 @@
         <div class="lms-card p-4 text-center">
             <h2 class="h6 fw-semibold text-uppercase text-body-secondary mb-3">Cover Preview</h2>
             <div class="rounded-4 overflow-hidden bg-body-tertiary border d-flex align-items-center justify-content-center mx-auto" style="height: 280px; max-width: 210px;">
-                <img id="coverPreviewImg" src="{% if is_edit %}{{ book.cover_image_url }}{% else %}{{ form.cover_url.value|default:'' }}{% endif %}" alt="Book cover preview" loading="lazy" class="w-100 h-100 object-fit-cover {% if not is_edit and not form.cover_url.value %}d-none{% endif %}" onerror="this.classList.add('d-none'); document.getElementById('coverPreviewPlaceholder').classList.remove('d-none');">
+                <img id="coverPreviewImg" src="{% if is_edit %}{{ book.cover_image_url }}{% else %}{{ form.cover_url.value|default:'' }}{% endif %}" alt="Book cover preview" width="210" height="280" loading="lazy" decoding="async" class="w-100 h-100 object-fit-cover {% if not is_edit and not form.cover_url.value %}d-none{% endif %}" onerror="this.classList.add('d-none'); document.getElementById('coverPreviewPlaceholder').classList.remove('d-none');">
                 <div id="coverPreviewPlaceholder" class="w-100 h-100 {% if is_edit or form.cover_url.value %}d-none{% endif %}">
                     {% if is_edit %}
                         {% include 'catalog/_generated_cover.html' with book=book %}
@@ -236,7 +236,9 @@
                 const data = await response.json();
 
                 if (!response.ok) {
-                    showStatus(data.error || 'Unable to fetch book details.', 'warning');
+                    const errMsg = data.error || 'Unable to fetch book details.';
+                    showStatus(errMsg, 'warning');
+                    if (typeof window.lmsToast === 'function') window.lmsToast(errMsg, 'warning');
                     return;
                 }
 
@@ -249,8 +251,10 @@
                     updateCoverPreview(data.cover_url);
                 }
                 showStatus('Book details populated from Open Library.', 'success');
+                if (typeof window.lmsToast === 'function') window.lmsToast('Book details populated from Open Library.', 'success');
             } catch (err) {
                 showStatus('Network error while contacting the server. Please try again.', 'danger');
+                if (typeof window.lmsToast === 'function') window.lmsToast('Network error during ISBN lookup.', 'danger');
             } finally {
                 fetchBtn.disabled = false;
                 fetchBtn.innerHTML = originalHtml;

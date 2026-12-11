@@ -328,7 +328,6 @@ class MemberManagementAndQRCardTests(TestCase):
         self.assertTrue(self.member_one.check_password('NewStrongPass456!'))
 
     def test_badges_reading_goal_and_open_redirect_protection(self):
-        year = timezone.localdate().year
         cats = [Category.objects.create(name=f'Cat {i}') for i in range(5)]
         for i in range(10):
             book = Book.objects.create(
@@ -673,3 +672,334 @@ class MemberManagementAndQRCardTests(TestCase):
         action_labels = {a['label'] for a in s_all['actions']}
         self.assertIn('Issue Book', action_labels)
         self.assertIn('Add Book', action_labels)
+
+    def test_deactivated_member_blocked_from_login(self):
+        self.member_one.is_active_member = False
+        self.member_one.save(update_fields=['is_active_member'])
+
+        resp = self.client.post(
+            reverse('accounts:login'),
+            {'username': self.member_one.username, 'password': 'Password123!'},
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(resp.wsgi_request.user.is_authenticated)
+        self.assertContains(resp, 'deactivated')
+
+    def test_qa_permission_boundaries_member_and_librarian(self):
+        cat = Category.objects.create(name='Perm Genre')
+        book = Book.objects.create(
+            title='Permission Guide',
+            author='Sec Author',
+            isbn='9780444555666',
+            category=cat,
+        )
+
+        # Member must get 403 on all staff/admin endpoints
+        self.client.force_login(self.member_one)
+        member_forbidden_urls = [
+            reverse('catalog:book_create'),
+            reverse('catalog:book_update', args=[book.pk]),
+            reverse('catalog:book_delete', args=[book.pk]),
+            reverse('catalog:review_list'),
+            reverse('circulation:issue_book'),
+            reverse('circulation:return_book'),
+            reverse('analytics:reports'),
+            reverse('analytics:audit_logs'),
+            reverse('analytics:shelf_map'),
+            reverse('analytics:inventory_health'),
+            reverse('accounts:admin_dashboard'),
+            reverse('accounts:librarian_dashboard'),
+            reverse('accounts:manage_members'),
+            reverse('catalog:donation_manage'),
+            reverse('circulation:room_manage'),
+        ]
+        for url in member_forbidden_urls:
+            self.assertEqual(
+                self.client.get(url).status_code,
+                403,
+                msg=f'Expected 403 for member on {url}',
+            )
+
+        # Member & non-superuser librarian cannot access Django Admin
+        member_admin = self.client.get('/admin/')
+        self.assertNotEqual(member_admin.status_code, 200)
+
+        self.client.force_login(self.librarian)
+        lib_admin = self.client.get('/admin/')
+        self.assertNotEqual(lib_admin.status_code, 200)
+
+        # Librarian must get 403 on admin-only pages
+        librarian_forbidden_urls = [
+            reverse('accounts:admin_dashboard'),
+            reverse('analytics:audit_logs'),
+            reverse('analytics:inventory_health'),
+            reverse('analytics:set_community_goal'),
+            reverse('circulation:room_manage'),
+            reverse('catalog:donation_manage'),
+        ]
+        for url in librarian_forbidden_urls:
+            self.assertEqual(
+                self.client.get(url).status_code,
+                403,
+                msg=f'Expected 403 for librarian on {url}',
+            )
+
+    def test_qa_reading_twin_loved_books_render_on_member_home(self):
+        cat = Category.objects.create(name='Twin Genre')
+        books = [
+            Book.objects.create(
+                title=f'Twin Book {idx}',
+                author='Twin Author',
+                isbn=f'978055566600{idx}',
+                category=cat,
+            )
+            for idx in range(7)
+        ]
+        twin_user = User.objects.create_user(
+            username='twin_optin',
+            password='Password123!',
+            first_name='Hidden',
+            last_name='Name',
+            email='hidden_twin@example.com',
+            role=User.Role.MEMBER,
+            reading_twin_opt_in=True,
+            reading_twin_nickname='MidnightOwl',
+        )
+        self.member_one.reading_twin_opt_in = True
+        self.member_one.reading_twin_nickname = 'PaperFox'
+        self.member_one.save(update_fields=['reading_twin_opt_in', 'reading_twin_nickname'])
+
+        today = timezone.localdate()
+        # Share 5 books so they qualify as reading twins (>= 5 books each)
+        for b in books[:5]:
+            Issue.objects.create(book=b, member=self.member_one, due_date=today, return_date=today)
+            Issue.objects.create(book=b, member=twin_user, due_date=today, return_date=today)
+        # Twin also borrowed books[5] -> should surface under loved_books cleanly
+        Issue.objects.create(book=books[5], member=twin_user, due_date=today, return_date=today)
+
+        self.client.force_login(self.member_one)
+        dash = self.client.get(reverse('accounts:member_dashboard'))
+        self.assertEqual(dash.status_code, 200)
+        self.assertContains(dash, 'MidnightOwl')
+        self.assertContains(dash, 'Twin Book 5')
+        self.assertNotContains(dash, 'Hidden Name')
+        self.assertNotContains(dash, 'hidden_twin@example.com')
+
+    def test_qa_double_submit_and_csrf_protection_rendered(self):
+        self.client.force_login(self.librarian)
+        issue_page = self.client.get(reverse('circulation:issue_book'))
+        self.assertEqual(issue_page.status_code, 200)
+        self.assertContains(issue_page, 'js/motion.js')
+        self.assertContains(issue_page, 'csrfmiddlewaretoken')
+
+        ret_page = self.client.get(reverse('circulation:return_book'))
+        self.assertEqual(ret_page.status_code, 200)
+        self.assertContains(ret_page, 'lms-empty-state')
+
+    def test_production_login_lockout_and_strong_password_policy(self):
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.cache import cache
+        from django.core.exceptions import ValidationError
+
+        cache.clear()
+        try:
+            # 1. Weak passwords fail StrongPasswordValidator / MinimumLengthValidator
+            for weak in ('short1!', 'alllowercase123!', 'NoDigitsSpecial!', 'NoSpecialChar123'):
+                with self.assertRaises(ValidationError):
+                    validate_password(weak, user=self.member_one)
+            validate_password('ValidPass123!', user=self.member_one)
+
+            # 2. Saving a plaintext password directly still hashes it on model save
+            raw_user = User(username='raw_pass_user', role=User.Role.MEMBER)
+            raw_user.password = 'UnHashedTemp123!'
+            raw_user.save()
+            raw_user.refresh_from_db()
+            self.assertNotEqual(raw_user.password, 'UnHashedTemp123!')
+            self.assertTrue(raw_user.check_password('UnHashedTemp123!'))
+
+            # 3. 5 failed login attempts lock out further attempts (HTTP 429)
+            for idx in range(4):
+                fail_resp = self.client.post(
+                    reverse('accounts:login'),
+                    {'username': self.member_one.username, 'password': f'WrongPass{idx}!'},
+                )
+                self.assertEqual(fail_resp.status_code, 200)
+
+            fifth_resp = self.client.post(
+                reverse('accounts:login'),
+                {'username': self.member_one.username, 'password': 'WrongPass4!'},
+            )
+            self.assertEqual(fifth_resp.status_code, 429)
+            self.assertContains(fifth_resp, 'temporarily locked', status_code=429)
+
+            # Even with the correct password, locked user stays blocked
+            blocked_ok = self.client.post(
+                reverse('accounts:login'),
+                {'username': self.member_one.username, 'password': 'Password123!'},
+            )
+            self.assertEqual(blocked_ok.status_code, 429)
+            self.assertFalse(blocked_ok.wsgi_request.user.is_authenticated)
+        finally:
+            cache.clear()
+
+    def test_command_search_rate_limit_and_backup_db_retention_7(self):
+        import sqlite3
+        import tempfile
+        from io import StringIO
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from django.conf import settings
+        from django.core.cache import cache
+        from django.core.management import call_command
+
+        self.assertEqual(settings.X_FRAME_OPTIONS, 'DENY')
+        self.assertTrue(settings.SECURE_CONTENT_TYPE_NOSNIFF)
+
+        cache.clear()
+        try:
+            self.client.force_login(self.member_one)
+            for _ in range(45):
+                ok = self.client.get(reverse('accounts:command_search'), {'q': 'cat'})
+                self.assertEqual(ok.status_code, 200)
+            limited = self.client.get(reverse('accounts:command_search'), {'q': 'cat'})
+            self.assertEqual(limited.status_code, 429)
+        finally:
+            cache.clear()
+
+        # backup_db creates atomic integrity-verified SQLite snapshots & retains newest 7
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            source_db = tmp_path / 'test_live.sqlite3'
+            backup_dir = tmp_path / 'backups'
+            conn = sqlite3.connect(str(source_db))
+            conn.execute('CREATE TABLE sample_check (id INTEGER PRIMARY KEY, label TEXT);')
+            conn.execute("INSERT INTO sample_check (label) VALUES ('archive-ok');")
+            conn.commit()
+            conn.close()
+
+            with (
+                patch.dict(settings.DATABASES['default'], {'NAME': source_db}),
+                override_settings(BACKUP_DIR=backup_dir),
+            ):
+                for _ in range(9):
+                    out = StringIO()
+                    call_command('backup_db', keep=7, stdout=out)
+                    self.assertIn('Backup created:', out.getvalue())
+
+            backups = sorted(backup_dir.glob('libraryhub-db-*.sqlite3'))
+            self.assertEqual(len(backups), 7)
+            verify_conn = sqlite3.connect(str(backups[-1]))
+            try:
+                self.assertEqual(verify_conn.execute('PRAGMA integrity_check;').fetchone()[0], 'ok')
+                row = verify_conn.execute('SELECT label FROM sample_check;').fetchone()
+                self.assertEqual(row[0], 'archive-ok')
+            finally:
+                verify_conn.close()
+
+    def test_caching_invalidation_gzip_and_versioned_service_worker(self):
+        from django.core.cache import cache
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from circulation.services import issue_book, return_book
+
+        cache.clear()
+        try:
+            cat = Category.objects.create(name='Perf Genre')
+            book = Book.objects.create(
+                title='Speed Handbook',
+                author='Perf Author',
+                isbn='9780112233445',
+                category=cat,
+                total_copies=2,
+                available_copies=2,
+            )
+
+            # 1. Staff dashboard warms cache and sharply cuts repeated SQL queries
+            self.client.force_login(self.librarian)
+            with CaptureQueriesContext(connection) as cold_ctx:
+                r1 = self.client.get(reverse('accounts:librarian_dashboard'))
+            with CaptureQueriesContext(connection) as warm_ctx:
+                r2 = self.client.get(reverse('accounts:librarian_dashboard'))
+            self.assertEqual(r1.status_code, 200)
+            self.assertEqual(r2.status_code, 200)
+            self.assertLess(len(warm_ctx), len(cold_ctx))
+            self.assertEqual(r2.context['currently_issued'], 0)
+
+            # 2. Issuing & returning a book immediately invalidates cached dashboard stats
+            issue = issue_book(book_id=book.pk, member_id=self.member_one.pk, actor=self.librarian)
+            after_issue = self.client.get(reverse('accounts:librarian_dashboard'))
+            self.assertEqual(after_issue.context['currently_issued'], 1)
+
+            return_book(issue_id=issue.pk, actor=self.librarian)
+            after_return = self.client.get(reverse('accounts:librarian_dashboard'))
+            self.assertEqual(after_return.context['currently_issued'], 0)
+
+            # 3. GZipMiddleware compresses responses cleanly when client accepts gzip
+            gz_resp = self.client.get(
+                reverse('accounts:librarian_dashboard'),
+                HTTP_ACCEPT_ENCODING='gzip',
+            )
+            self.assertEqual(gz_resp.status_code, 200)
+            self.assertEqual(gz_resp.headers.get('Content-Encoding'), 'gzip')
+
+            # 4. Versioned service worker bypasses stale HTTP caches & sets no-store navigation
+            sw_resp = self.client.get(reverse('pwa_sw'))
+            self.assertEqual(sw_resp.status_code, 200)
+            self.assertIn('no-store', sw_resp.headers.get('Cache-Control', ''))
+            self.assertContains(sw_resp, "cache: 'no-store'")
+            self.assertContains(sw_resp, 'self.skipWaiting()')
+            self.assertContains(sw_resp, 'self.clients.claim()')
+        finally:
+            cache.clear()
+
+    def test_ui_polish_help_onboarding_500_toasts_and_confirm_dialogs(self):
+        from django.test import RequestFactory
+
+        from config.urls import custom_500_view
+
+        # 1. Custom 500 error page matches Living Archive theme
+        req = RequestFactory().get('/broken/')
+        err_500 = custom_500_view(req)
+        self.assertEqual(err_500.status_code, 500)
+        self.assertIn(b'Internal Server Error (500)', err_500.content)
+        self.assertIn(b'Something slipped in the stacks', err_500.content)
+
+        # 2. Help / FAQ page accessible cleanly for guests and authenticated members
+        guest_help = self.client.get(reverse('help_faq'))
+        self.assertEqual(guest_help.status_code, 200)
+        self.assertContains(guest_help, 'Help & Frequently Asked Questions')
+        self.assertContains(guest_help, 'Rs 2 per day')
+        self.assertContains(guest_help, 'Ctrl+K')
+
+        # 3. Member gets live toast region, confirm modal, onboarding tour, and replay button
+        self.client.force_login(self.member_one)
+        m_help = self.client.get(reverse('accounts:help'))
+        self.assertContains(m_help, 'data-open-onboarding-tour')
+
+        m_dash = self.client.get(reverse('accounts:member_dashboard'))
+        self.assertContains(m_dash, 'id="lmsToastContainer"')
+        self.assertContains(m_dash, 'aria-live="polite"')
+        self.assertContains(m_dash, 'id="lmsConfirmModal"')
+        self.assertContains(m_dash, 'id="lmsOnboardingModal"')
+
+        # 4. Staff receives confirmation attributes on destructive actions and does NOT see member tour
+        from catalog.models import BookReview
+
+        rev_cat = Category.objects.create(name='Moderation Cat')
+        rev_book = Book.objects.create(
+            title='Moderated Book',
+            author='Mod Author',
+            isbn='9780888999000',
+            category=rev_cat,
+        )
+        BookReview.objects.create(book=rev_book, member=self.member_one, rating=4, comment='Clean review')
+
+        self.client.force_login(self.librarian)
+        s_dash = self.client.get(reverse('accounts:librarian_dashboard'))
+        self.assertNotContains(s_dash, 'id="lmsOnboardingModal"')
+        members_page = self.client.get(reverse('accounts:manage_members'))
+        self.assertContains(members_page, 'data-lms-confirm=')
+        reviews_page = self.client.get(reverse('catalog:review_list'))
+        self.assertContains(reviews_page, 'data-lms-confirm=')

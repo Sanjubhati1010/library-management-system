@@ -37,7 +37,7 @@ class Book(models.Model):
 
     title = models.CharField(max_length=255)
     author = models.CharField(max_length=255)
-    isbn = models.CharField(max_length=13, unique=True)
+    isbn = models.CharField(max_length=13, unique=True, db_index=True)
     category = models.ForeignKey(
         Category,
         on_delete=models.SET_NULL,
@@ -58,6 +58,9 @@ class Book(models.Model):
 
     class Meta:
         ordering = ['-created_at', 'title']
+        indexes = [
+            models.Index(fields=['isbn'], name='catalog_book_isbn_idx'),
+        ]
 
     def clean(self):
         super().clean()
